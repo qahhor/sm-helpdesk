@@ -1,8 +1,10 @@
+import { searchRank } from '@/lib/search';
+import { normalize } from '@/lib/search-words';
 import { firstParam } from '@/lib/search-params';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 
 export const GROUPS = ['waiting', 'mine', 'ai'] as const;
-export const VIEWS = ['all', ...GROUPS] as const;
+export const VIEWS = ['all', ...GROUPS, 'reply'] as const;
 
 export type ChatLocation = { view: (typeof VIEWS)[number]; order: 'waiting' | 'recent'; q: string };
 type Search = Partial<Record<'view' | 'order' | 'q', string | string[]>>;
@@ -47,12 +49,14 @@ export function readChatSource(source: string): ChatLocation | null {
 export const needsReply = (row: ChatRow) => row.group !== 'ai' && row.lastAuthor === 'client';
 
 export function chatRows(rows: ChatRow[], location: ChatLocation): ChatRow[] {
-  const query = location.q.trim().toLowerCase();
+  const terms = normalize(location.q).split(/\s+/u).filter(Boolean);
   const rank = (row: ChatRow) => needsReply(row) ? 0 : row.group === 'ai' ? 2 : 1;
-  return rows.filter((row) =>
-    (location.view === 'all' || location.view === row.group) &&
-    (!query || [formatTicketRef(row.number), row.contact, row.name, row.title, row.preview].some((field) => field.toLowerCase().includes(query))),
-  ).sort((a, b) => location.order === 'recent'
+  return rows.filter((row) => {
+    if (location.view === 'reply' ? !needsReply(row) : location.view !== 'all' && location.view !== row.group) return false;
+    if (!terms.length) return true;
+    const text = normalize([formatTicketRef(row.number), row.contact, row.name, row.title, row.preview].join(' '));
+    return terms.every((term) => /^#\d+$/.test(term) ? String(row.number) === term.slice(1) : searchRank(text,term) !== null || searchRank(row.name+' '+row.contact,term,'name') !== null);
+  }).sort((a, b) => location.order === 'recent'
     ? b.since - a.since || b.number - a.number
     : rank(a) - rank(b) || a.since - b.since || a.number - b.number);
 }

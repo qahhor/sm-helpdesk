@@ -11,6 +11,8 @@ import { publishSolution } from '@/modules/hdk/api/publish';
 import { runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { setEmbedderForTests } from '@/modules/hdk/embeddings';
 import { createStubEmbedder } from '@/modules/hdk/embeddings/stub';
+import { dispatchOutbox } from '@/modules/hdn/api/outbox';
+import { createMemoryEmailProvider } from '@/modules/hdn/testing';
 import { createTicket, replyToTicket } from '@/modules/hdt/api';
 import { errorSignatureOf } from '@/modules/hdk/api/signature-text';
 import { saveAnnouncement } from '@/modules/hdp/api/announcements';
@@ -76,6 +78,35 @@ async function ticket(description: string, over: Record<string, unknown> = {}) {
 }
 const row = (ticketId: string) => pools.root.query(`select status, ai_state, ai_reply_count, ai_handoff_reason from hdt_tickets where ticket_id = $1`, [ticketId]).then((r) => r.rows[0]);
 const aiMessages = (ticketId: string) => pools.root.query(`select ai_payload from hdt_ticket_messages where ticket_id = $1 and author_type = 'ai' order by created_on`, [ticketId]).then((r) => r.rows.map((m) => m.ai_payload));
+
+test('SRCH1-R7 пока модель отвечала, решение стало внутренним', async () => {
+  const s = await STOCK();
+  const { ticketId } = await ticket(STOCK_TEXT);
+  setAiClientForTests({
+    async complete(request) {
+      await pools.root.query("update hdk_articles set audience = 'internal' where article_id = $1", [s.articleId]);
+      return stub.complete(request);
+    },
+  });
+  expect(await runFirstLine(SYSTEM, ticketId)).toMatchObject({ status: 'handed_off' });
+  expect(await aiMessages(ticketId)).not.toContainEqual(expect.objectContaining({ kind: 'answer' }));
+  expect((await pools.root.query("select 1 from hdn_outbox where ticket_id = $1 and template = 'tez_answer'", [ticketId])).rows).toEqual([]);
+});
+
+test.each(['ok', 'internal', 'revoked', 'legacy'])('SRCH1-R7 перед отправкой письма Теза решение должно быть доступно автору (%s)', async (mode) => {
+  const s = await STOCK();
+  await pools.root.query('update auth."user" set "emailVerified" = true where id = $1', [f.aUser.userId]);
+  const { ticketId } = await ticket(STOCK_TEXT);
+  expect(await runFirstLine(SYSTEM, ticketId)).toEqual({ status: 'answered', articleId: s.articleId });
+  if (mode === 'internal') await pools.root.query("update hdk_articles set audience = 'internal' where article_id = $1", [s.articleId]);
+  if (mode === 'revoked') await pools.root.query("update hdu_memberships set state = 'passive' where user_id = $1", [f.aUser.userId]);
+  if (mode === 'legacy') await pools.root.query("update hdn_outbox set message_id = null where ticket_id = $1 and template = 'tez_answer'", [ticketId]);
+  const provider = createMemoryEmailProvider();
+  await dispatchOutbox({ type: 'system', job: 'outbox.dispatch' }, new Date(), provider);
+  const result = await pools.root.query("select status from hdn_outbox where ticket_id = $1 and template = 'tez_answer' and channel = 'email'", [ticketId]);
+  expect(result.rows).toEqual([{ status: mode === 'ok' ? 'sent' : 'skipped' }]);
+  expect(provider.sent.some(({ message }) => message.text.includes('Откройте Склад'))).toBe(mode === 'ok');
+});
 
 test('ответ решением: только из найденных, вход модели без данных клиента, решение кода в журнале', async () => {
   const s = await STOCK();

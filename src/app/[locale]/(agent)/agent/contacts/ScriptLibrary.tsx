@@ -16,14 +16,36 @@ import { QA_CRITERIA } from '@/modules/hdt/api/contact-quality';
 import { listActiveModules } from '@/modules/hdr/api';
 import { listRegulations } from '@/modules/hdk/api/regulations';
 import type { StaffContext } from '@/modules/hdc/api';
-import { TextLink } from '@/ui/components/TextLink';
+import { notFound } from 'next/navigation';
+import { Link } from '@/i18n/navigation';
+import { ScriptDirectory, GoalIcon } from './ScriptDirectory';
+import { NewScript } from './ScriptDialogs';
+import { libraryFields, libraryParams, libraryRoot } from './script-directory';
 import { ScriptEditor } from './ScriptEditor';
 import { root, type View } from './view';
 
-export async function Library({ ctx, v, goal }: { ctx: StaffContext; v: View; goal?: string }) {
+export async function ScriptCreate({ v }: { v: View }) {
+  const w = await getTranslations('agent.ccScripts.workspace');
+  return (
+    <NewScript title={w('newScript')} hint={w('explain')} choose={w('chooseGoal')} close={w('close')}>
+      {goals.map(goal => <Link key={goal} href={libraryRoot+'&goal='+goal+'&edition=base'}
+        className="flex min-w-0 items-center gap-2 rounded-control border border-border p-2 font-medium text-link hover:border-ring hover:bg-card-soft">
+        <GoalIcon goal={goal} />{v.t(goal)}
+      </Link>)}
+    </NewScript>
+  );
+}
+
+export async function Library({ ctx, v, q }: { ctx: StaffContext; v: View; q: (key:string) => string | undefined }) {
   const { t, extra, d, board } = v;
   const plus = await getTranslations('agent.ccPlus');
-  const selected = goals.find((g) => g === goal) ?? 'help';
+  const selected = goals.find(g => g === q('goal'));
+  const query = Object.fromEntries(libraryFields.map(k => [k,q(k)?.trim().slice(0,120)]));
+  if (!selected) {
+    const [all, active] = await Promise.all([listScripts(ctx), listActiveModules(ctx.actor,d.locale)]);
+    return <ScriptDirectory v={v} rows={all} query={query} modules={new Map(active.map(m => [m.moduleId,m.name]))} />;
+  }
+  const w = await getTranslations('agent.ccScripts.workspace');
   const [s, agent, rows, modules, regulations, flow] = await Promise.all([
     getTranslations('agent.ccScripts'),
     getTranslations('agent'),
@@ -33,6 +55,12 @@ export async function Library({ ctx, v, goal }: { ctx: StaffContext; v: View; go
     getTranslations('agent.ccFlow'),
   ]);
   const texts = {
+    ...Object.fromEntries([
+      'template', 'steps', 'stepName', 'languages', 'operator', 'say', 'answer', 'target', 'nextStep', 'outcome',
+      'savedDraft', 'newVersion', 'dirty', 'discard', 'emptyHistory', 'removeHint', 'cancel', 'close', 'revokeHint',
+      'needFix', 'valid', 'dates', 'testOnly', 'rehearsalHint', 'ready', 'detail', 'deadline', 'editorHelp', 'network',
+      'reviewWait', 'changed', 'duplicateVersion', 'backList',
+    ].map(key => [key, w(key)])),
     ...Object.fromEntries(
       [...requirements, 'checklistRules', 'conditionsHint', 'qualityRules', 'missingBranches'].map((k) => [k, flow(k)]),
     ),
@@ -114,7 +142,6 @@ export async function Library({ ctx, v, goal }: { ctx: StaffContext; v: View; go
     ...Object.fromEntries(v.options([...decisions, ...ends, 'phone', 'chat', 'all', 'version', 'invalid', 'denied', 'previous'])),
     ...Object.fromEntries(['bug', 'question', 'service_request'].map((k) => ['type_' + k, agent('ticket.types.' + k)])),
   };
-  const ext = await getTranslations('agent.ccPlus');
   const versions = rows.map((r) => ({
     id: r.scriptId,
     revision: r.revision,
@@ -124,38 +151,19 @@ export async function Library({ ctx, v, goal }: { ctx: StaffContext; v: View; go
     strictEvidence:r.strictEvidence,
     steps: r.steps,
     owner: v.owner(r.owner || r.createdBy),
-    mine: r.owner === ctx.actor.userId,
+    mine: (r.owner || r.createdBy) === ctx.actor.userId,
     review: r.review?.paths,
     created: d.dateTime(r.createdOn),
   }));
   const commandId = randomUUID();
+  const edition = q('edition');
+  const current = edition ? versions.find(row => row.id === edition) : versions.find(row => row.status === 'published');
+  if (edition && edition !== 'base' && !current) notFound();
   return (
-    <>
-      <nav className="flex flex-wrap gap-3">
-        {goals.map((g) => (
-          <TextLink key={g} aria-current={selected === g ? 'page' : undefined} href={root + '?view=library&goal=' + g}>
-            {t(g)}
-          </TextLink>
-        ))}
-      </nav>
-      {rows.slice(0, -1).map((r, i) => {
-        const other = rows[i + 1]!;
-        const keys = new Set([...r.steps, ...other.steps].map(step => step.key));
-        const changes = [...keys].filter(key =>
-          JSON.stringify(r.steps.find(s => s.key === key)) !== JSON.stringify(other.steps.find(s => s.key === key)));
-        return <details key={r.scriptId}>
-          <summary>{ext('changed')} · {other.revision} → {r.revision} · {changes.length}</summary>
-          {changes.map(key => <div className="grid gap-1 p-2" key={key}>
-            <strong>{key}</strong>
-            {[other, r].map(rev => {
-              const step = rev.steps.find(s => s.key === key);
-              return <p key={rev.scriptId}>{rev.revision} · {step?.prompt[d.locale] ?? '-'} · {step?.hint?.[d.locale]}
-                {step && Object.entries(step.routes).map(([answer, to]) => ' · ' + t(answer) + ' → ' + to)}</p>;
-            })}
-          </div>)}
-        </details>;
-      })}
       <ScriptEditor
+        initial={current?.id}
+        practice={q('panel') === 'practice'}
+        returnTo={root + '?' + libraryParams(query).toString()}
         key={commandId}
         {...{ versions, texts, commandId, defaultChecklist, opening, closing, requirements }}
         criteria={QA_CRITERIA.map((key) => extra(key))}
@@ -172,6 +180,5 @@ export async function Library({ ctx, v, goal }: { ctx: StaffContext; v: View; go
         modules={modules.map((m) => [m.moduleId, m.name])}
         links={Array.from(new Map(regulations.filter((r) => r.published).map((r) => [r.number, r.title])))}
       />
-    </>
   );
 }

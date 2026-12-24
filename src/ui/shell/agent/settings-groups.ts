@@ -1,3 +1,4 @@
+import { searchRows } from '@/lib/search';
 import type { AuditGroupKey } from '@/modules/hdc/api';
 
 // Разделы "Настроек" группами левой колонки и палитры команд (план U1, решение 8; аудит 08.12.2026, Н-06; решения 0305, 0316): "Команда",
@@ -81,12 +82,9 @@ export function settingsGroupsFor(role: string): { key: SettingsGroupKey; items:
   );
 }
 
-/** Поиск по разделам на главной настроек: все слова запроса в названии или описании, без учёта регистра. */
+/** Поиск в доступных разделах. Начало названия важнее совпадения внутри описания. */
 export function searchSettings<T extends { label: string; text: string }>(items: T[], query: string): T[] {
-  const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return items;
-  return items.filter((item) => {
-    const haystack = `${item.label} ${item.text}`.toLocaleLowerCase();
-    return words.every((word) => haystack.includes(word));
-  });
+  // Свёртка повторов превращает длинную цепочку одной буквы в односимвольный запрос.
+  const profile = /(\p{L})\1{2,}/iu.test(query) ? 'literal' : 'text';
+  return searchRows(items, query, (item) => item.label + ' ' + item.text, profile);
 }

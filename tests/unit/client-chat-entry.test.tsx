@@ -21,7 +21,22 @@ test('значок чата в шапке: есть при включённом 
   expect(renderToStaticMarkup(<ChatLink label="Чат с поддержкой" enabled={false} />)).toBe('');
 });
 
-const labels = { label: 'Опишите проблему', hint: 'Подсказка', report: 'Сообщить о проблеме', suggest: { title: 'Похоже', exact: 'Точно', notHelped: 'Не помогло' } };
+const labels = {
+  label: 'Опишите проблему', hint: 'Подсказка', report: 'Сообщить о проблеме',
+  search: 'Найти', clear: 'Очистить вопрос', short: 'Допишите', long: 'Сократите', contact: 'Поддержка',
+  feedback: { pending: 'Ищем', empty: 'Нет подсказок', unavailable: 'Нет связи' },
+  suggest: { title: 'Похоже', exact: 'Точно', notHelped: 'Не помогло' },
+};
+
+test('главная без скриптов: поиск в кабинете и переход к обращению доступны из одного поля', () => {
+  const out = renderToStaticMarkup(<DescribeBox sessionId="s" labels={{ ...labels, chat: null }} />);
+  expect(out).toContain('action="/ru/tickets/new"');
+  expect(out).toContain('formAction="/ru/help/search"');
+  expect(out).toContain('name="q"');
+  expect(out).toContain('name="s" value="s"');
+  expect(out.match(/data-variant="primary"/g)).toHaveLength(1);
+  expect(out).not.toContain('Очистить вопрос');
+});
 
 test('кнопка "Чат с поддержкой" на главной: есть при включённом чате, нет при выключенном', () => {
   const on = renderToStaticMarkup(<DescribeBox sessionId="s" labels={{ ...labels, chat: 'Чат с поддержкой' }} />);
@@ -45,7 +60,6 @@ const frame = (chatEnabled: boolean) =>
         hints: {},
         labels: { 'panel.tabChat': 'Чат', 'panel.tabHome': 'Главная', 'panel.tabTickets': 'Мои обращения', 'release.title': 'Новое' },
         request: async () => new Response(null),
-        authHeaders: () => ({}),
         ticketCreated: () => {},
         close: null,
         nav,

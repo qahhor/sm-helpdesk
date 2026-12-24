@@ -2,8 +2,8 @@
 # в вехе M2 (решение 0028), TEI с моделью BGE-M3 в вехе M5 (решение 0053). Настройка и первый запуск по шагам:
 # docs/runbooks/launch.md.
 #
-#   docker compose -f compose.prod.yaml run --rm bootstrap   # один раз: роли и база
-#   docker compose -f compose.prod.yaml run --rm migrate     # при каждой выкладке
+#   docker compose -f compose.prod.yaml --profile bootstrap run --rm bootstrap   # один раз: роли и база
+#   docker compose -f compose.prod.yaml --profile tools run --rm migrate     # при каждой выкладке
 #   docker compose -f compose.prod.yaml up -d
 
 services:
@@ -58,7 +58,7 @@ services:
       retries: 3
 
   # Вторая копия портала (аудит 23.11.2026, находка O6): те же настройки, запускается профилем replica:
-  #   HUB_UPSTREAMS="web:3000 web2:3000" DB_POOL_MAX=6 в .env, затем hubc --profile replica up -d
+  #   HUB_UPSTREAMS="web:3000 web2:3000" DB_POOL_MAX=10 в .env, затем hubc --profile replica up -d
   # Выкладка без простоя: копии перезапускаются по одной, Caddy шлёт запросы готовой.
   web2:
     <<: *web
@@ -70,7 +70,14 @@ services:
     image: ${HUB_IMAGE:?задайте HUB_IMAGE}
     restart: unless-stopped
     command: ['node', 'worker.mjs']
+    healthcheck:
+      test: ['CMD', 'node', 'scripts/worker-healthcheck.mjs']
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 90s
     environment:
+      HUB_WORKER_PROBE: '1'
       KB_EXPORT_RENDER_SOCKET: /run/kb-export/render.sock
     volumes: ['export_socket:/run/kb-export:ro']
     # Ключ Claude API только у фонового процесса (ТЗ 13.5, решение 97; план M5, решение 3): файл .env.worker с
@@ -283,7 +290,7 @@ services:
   # Начальная настройка базы под суперпользователем: роли, база, расширения. Один раз на сервер.
   bootstrap:
     image: ${HUB_IMAGE:?задайте HUB_IMAGE}
-    profiles: ['tools']
+    profiles: ['bootstrap']
     command: ['node', 'scripts/db/bootstrap.mjs']
     env_file: ['.env.bootstrap']
     user: '1001:1001'

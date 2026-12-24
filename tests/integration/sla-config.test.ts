@@ -213,7 +213,10 @@ test('настройки сроков читаются один раз на тр
       return [first, await readSlaConfig(tx), await readSlaConfig(tx)] as const;
     }),
   );
-  expect(hdrReads(queries)).toBe(3);
+  // Все три справочника в одном запросе, затем используются копии до конца транзакции.
+  expect(hdrReads(queries)).toBe(1);
+  for (const name of ['sla_policies', 'sla_category_policies', 'business_calendars'])
+    expect(queries.some(q => q.text.includes(`from "hdr_${name}"`))).toBe(true);
   expect(result[1].policies.p1.firstResponseMinutes).toBe(15);
   expect(result[2]).toEqual(result[1]);
   // Сохранённое администратором видит следующая транзакция.

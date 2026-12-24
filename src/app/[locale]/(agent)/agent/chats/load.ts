@@ -20,13 +20,14 @@ export function boardRows(board: ChatsBoard, visitor: string): ChatRow[] {
   })));
 }
 
-export async function loadInbox(staff: StaffContext, stamp?: string) {
+export async function loadInbox(staff: StaffContext, stamp?: string, query = '') {
   // Отметка до чтения: изменение во время подготовки попадёт в следующий опрос.
   const next = await chatsBoardStamp(staff);
   if (next === stamp) return null;
-  const [board, t] = await Promise.all([chatsBoard(staff), getTranslations('agent.chats')]);
+  const t = await getTranslations('agent.chats');
+  const board = await chatsBoard(staff,query,t('visitor'));
   return {
-    stamp: next, me: board.me, online: t('online', { count: board.online }),
+    query, limited: board.limited, stamp: next, me: board.me, online: t('online', { count: board.online }),
     rows: boardRows(board, t('visitor')), now: Date.now(),
   };
 }

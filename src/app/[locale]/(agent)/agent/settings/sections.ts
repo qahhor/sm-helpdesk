@@ -14,11 +14,11 @@ export type { SettingsSectionKey } from '@/ui/shell/agent/settings-groups';
 export async function settingsNav(current: SettingsSectionKey | null) {
   const t = await getTranslations('agent.settings');
   const staff = await requireStaffActor({ roles: ['admin', 'care'] });
-  const groups: SectionNavGroup[] = settingsGroupsFor(staff.actor.staffRole).map((group) => ({
+  const groups = settingsGroupsFor(staff.actor.staffRole).map((group) => ({
     key: group.key,
     title: t(`groups.${group.key}`),
     items: group.items.map((item) => ({ ...item, label: t(`sections.${item.key}.title`) })),
-  }));
+  })) satisfies SectionNavGroup[];
   const open = groups.flatMap((group) => group.items).find((item) => item.key === current);
   // "История изменений" раздела: журнал аудита с отбором по группе действий раздела. Журнал открывает только
   // администратор, поэтому другим ролям ссылки нет (UX7, решение 5 плана, Н6).

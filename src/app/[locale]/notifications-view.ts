@@ -63,10 +63,10 @@ export async function bellLabels() {
 }
 
 /** Следующая страница списка: время последнего уведомления страницы. */
-export function moreHrefOf(path: string, rows: NotificationRow[], pageSize: number, unread = false): string | null {
+export function moreHrefOf(path: string, rows: NotificationRow[], pageSize: number, unread = false, find = ''): string | null {
   const last = rows[rows.length - 1];
   const show = unread ? 'show=unread&' : '';
-  return rows.length >= pageSize && last ? `${path}?${show}before=${encodeURIComponent(last.notificationId)}` : null;
+  return rows.length >= pageSize && last ? `${path}?${show}before=${encodeURIComponent(last.notificationId)}${find ? '&find=' + encodeURIComponent(find) : ''}` : null;
 }
 
 /** Отбор "Все / Непрочитанные" (U2-6, решение 0389): show=unread в адресе, работает без скриптов. */

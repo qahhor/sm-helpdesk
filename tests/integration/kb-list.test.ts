@@ -57,6 +57,10 @@ test('list shows articles of visible spaces only with breadcrumbs', async () => 
   const blind = await staffWithRole('agent_l1');
   await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $1, 0 from hdk_spaces where code = 'internal'`, [blind.userId]);
   expect((await listKbArticles(staffCtx(blind))).map((r) => r.number).sort()).toEqual([returned.number, loose.number].sort());
+  expect(await listKbArticles(staffCtx(blind), { q: '#' + inner.number, state: 'draft' })).toEqual([]);
+  expect((await listKbArticles(author, { q: 'проводится   ВОЗВРАТ', state: 'draft' })).map((r) => r.number)).toEqual([returned.number]);
+  expect((await listKbArticles(author, { q: '#' + inner.number })).map((r) => r.number)).toEqual([inner.number]);
+  expect((await listKbArticles(author, { q: String(loose.number) })).map((r) => r.number)).toEqual([loose.number]);
   const spaces = await visibleSections(staffCtx(blind));
   expect(spaces.map((space) => space.code)).toEqual(['help', 'clients']);
   // Польза: доля "помогло" среди исходов; без исходов пусто.

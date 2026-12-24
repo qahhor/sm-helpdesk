@@ -17,7 +17,7 @@ import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
 export async function LanguageTabs({ number, current, languages }: { number: number; current: string; languages: SolutionLanguage[] }) {
   const s = await getTranslations('agent.solutions');
   return (
-    <nav aria-label={s('translations.tabsLabel')} className="flex flex-wrap gap-2" data-testid="solution-languages">
+    <nav aria-label={s('translations.tabsLabel')} className="grid grid-cols-3 gap-1 tablet:flex tablet:flex-wrap tablet:gap-2" data-testid="solution-languages">
       {languages.map((lang) => {
         const status = lang.isOriginal ? null : lang.status && lang.published ? lang.status : lang.draft ? 'draft' : 'none';
         return (
@@ -26,13 +26,14 @@ export async function LanguageTabs({ number, current, languages }: { number: num
             href={`/agent/solutions/${number}?locale=${lang.locale}`}
             aria-current={lang.locale === current ? 'page' : undefined}
             data-locale={lang.locale}
-            className={cn('flex items-center gap-2 rounded-control border px-3 py-1 text-sm', lang.locale === current ? 'border-primary font-semibold' : 'border-border')}
+            className={cn('flex min-h-control min-w-0 flex-col items-center justify-center gap-1 rounded-control border px-1 py-1 text-xs tablet:flex-row tablet:flex-wrap tablet:gap-2 tablet:px-3 tablet:text-sm', lang.locale === current ? 'border-transparent bg-selected font-semibold text-selected-foreground' : 'border-border hover:bg-card-soft')}
           >
-            {s(`locales.${lang.locale}`)}
+            <span className="max-tablet:sr-only">{s(`locales.${lang.locale}`)}</span>
+            <span aria-hidden className="font-semibold tablet:hidden">{lang.locale.toUpperCase()}</span>
             {lang.isOriginal ? (
               <span className="text-secondary-foreground">{s('translations.original')}</span>
             ) : (
-              <StatusLabel tone={status === 'reviewed' ? 'green' : status === 'machine' ? 'purple' : status === 'outdated' ? 'orange' : status === 'draft' ? 'blue' : 'gray'}>
+              <StatusLabel className="max-tablet:max-w-full max-tablet:whitespace-normal max-tablet:border-0 max-tablet:p-0 max-tablet:text-center max-tablet:wrap-anywhere" tone={status === 'reviewed' ? 'green' : status === 'machine' ? 'purple' : status === 'outdated' ? 'orange' : status === 'draft' ? 'blue' : 'gray'}>
                 {s(`translations.statuses.${status}`)}
               </StatusLabel>
             )}

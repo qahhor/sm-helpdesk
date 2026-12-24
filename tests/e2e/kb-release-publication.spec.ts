@@ -9,6 +9,10 @@ test('продуктовая команда публикует сохранён�
   const title = `Оформление заказа в версии ${version}`;
   const item = 'В новом заказе можно выбрать склад.';
   await page.goto('/ru/agent/releases');
+  const query = page.locator('#release-q');
+  await query.fill(version);
+  await query.press('Enter');
+  await expect(page).toHaveURL(/q=/);
   await page.getByRole('link', { name: 'Создать релиз' }).click();
   await page.getByLabel('Версия Smartup').fill(version);
   await page.getByLabel('Дата выпуска').fill('2026-12-03');
@@ -31,6 +35,13 @@ test('продуктовая команда публикует сохранён�
     expect(response?.headers()['content-security-policy']).toBeTruthy();
     await expect(publicPage.getByRole('heading', { name: title })).toBeVisible();
     await expect(publicPage.getByText(item, { exact: true })).toBeVisible();
+    await page.getByTestId('release-back').click();
+    await expect(query).toHaveValue(version);
+    const row = page.locator('[data-release-version="' + version + '"]');
+    await expect(row).toContainText(title);
+    await expect(row).toContainText('Опубликован');
+    await page.setViewportSize({ width: 360, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally {
     await visitor.close();
   }

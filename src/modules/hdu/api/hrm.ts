@@ -3,7 +3,7 @@ import * as z from 'zod';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { readSetting, writeAudit, writeSettingTx } from '@/modules/hdc/api';
-import { dropOldWorkdaysTx, linkStaffHrmTx, replaceWorkdaysTx, type StaffHrmLink, staffHrmLinksTx, staffOfEmployeeTx, unlinkStaffHrmTx, workdaysOfTx } from '../core/hrm';
+import { dropOldWorkdaysTx, linkStaffHrmTx, readHrmWeekTx, replaceWorkdaysTx, type StaffHrmLink, staffHrmLinksTx, staffOfEmployeeTx, unlinkStaffHrmTx, workdaysOfTx } from '../core/hrm';
 import { HduError } from '../error';
 import { mapUniqueViolation } from '../util';
 import { getHrm } from '../hrm';
@@ -40,7 +40,16 @@ export async function hrmSettingsView(ctx: StaffContext): Promise<HrmSettingsVie
   };
 }
 
-const linkInput = z.object({ userId: uuidInput, employeeId: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER) });
+/** Неделя для администратора. Сохранённые дни, без обращения к Verifix. */
+export async function hrmWeek(ctx: StaffContext, input: string) {
+  requireAdmin(ctx);
+  const from = parseInput(z.iso.date(), input);
+  const to = new Date(Date.parse(from) + 6 * DAY_MS).toISOString().slice(0, 10);
+  return withActor(ctx.actor, (tx) => readHrmWeekTx(tx, from, to));
+}
+
+const employeeIdInput = z.union([z.number(), z.string().regex(/^[0-9]{1,15}$/)]).pipe(z.coerce.number<string | number>().int().positive().max(Number.MAX_SAFE_INTEGER));
+const linkInput = z.object({ userId: uuidInput, employeeId: employeeIdInput });
 
 /** Привязка сотрудника портала к сотруднику Verifix. Уже привязан (он или сотрудник Verifix): hrm_taken. */
 export async function linkStaffHrm(ctx: StaffContext, input: unknown): Promise<void> {
@@ -56,10 +65,11 @@ export async function linkStaffHrm(ctx: StaffContext, input: unknown): Promise<v
   }), 'hrm_taken');
 }
 
-export async function unlinkStaffHrm(ctx: StaffContext, userIdInput: unknown): Promise<void> {
+export async function unlinkStaffHrm(ctx: StaffContext, userIdInput: unknown, expectedId?: unknown): Promise<void> {
   requireAdmin(ctx);
   const userId = parseInput(uuidInput, userIdInput);
-  if (!(await withActor(ctx.actor, (tx) => unlinkStaffHrmTx(tx, userId)))) throw new HduError('not_found');
+  const expected = parseInput(employeeIdInput.optional(), expectedId);
+  if (!(await withActor(ctx.actor, (tx) => unlinkStaffHrmTx(tx, userId, expected)))) throw new HduError('not_found');
 }
 
 /** Выключатель выгрузки KPI в Verifix; запись в журнал как у любой настройки (settings.changed). */

@@ -16,6 +16,7 @@ import { KB_LIST_LIMIT, SPACE_CODE_PATTERN, TRANSLATION_LIST_KINDS } from '../pr
 export type { TranslationWorkRow } from '../core/kb-list';
 
 const input = z.strictObject({
+  q: z.string().trim().max(100).optional(),
   kind: z.enum(TRANSLATION_LIST_KINDS),
   locale: z.enum(LOCALES).optional(),
   spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
@@ -30,6 +31,6 @@ export async function listTranslationWork(ctx: StaffContext, value: unknown): Pr
   return withActor(ctx.actor, async (tx) => {
     const space = data.spaceCode ? await spaceByCodeTx(tx, data.spaceCode) : null;
     if (data.spaceCode && !space) return [];
-    return translationWorkTx(tx, { kinds: [data.kind], ...(data.locale ? { locale: data.locale } : {}), ...(space ? { spaceId: space.spaceId } : {}), limit: KB_LIST_LIMIT });
+    return translationWorkTx(tx, { ...(data.q ? {q:data.q} : {}), kinds: [data.kind], ...(data.locale ? { locale: data.locale } : {}), ...(space ? { spaceId: space.spaceId } : {}), limit: KB_LIST_LIMIT });
   });
 }

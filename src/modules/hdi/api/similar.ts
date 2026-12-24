@@ -3,7 +3,7 @@ import { withActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
 import { consumeRateLimit, problemResponse, rateKey } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
-import { searchIdeaDocuments } from '@/modules/hdk/api/idea-search';
+import { searchIdeaDocuments, timeIdeaSearch } from '@/modules/hdk/api/idea-search';
 import { type ClientContext, currentClient } from '@/modules/hdu/api';
 import { ideaCardsTx } from '../core/cards';
 import { HdiError, isHdiError } from '../error';
@@ -27,8 +27,9 @@ export async function similarIdeas(ctx: Pick<ClientContext, 'actor'>, input: unk
   if (wordCount(text) < SIMILAR_MIN_WORDS) return [];
   const limit = await consumeRateLimit(rateKey('idea-search:user', ctx.actor.userId), RATE_RULES.ideaSearchPerUser);
   if (!limit.allowed) throw new HdiError('rate_limited', { retryAfterSec: limit.retryAfterSec });
-  const hits = await searchIdeaDocuments(ctx.actor, { text, locale: data.locale as Locale, limit: SIMILAR_LIMIT * 2 });
-  const cards = await withActor(ctx.actor, (tx) => ideaCardsTx(tx, hits.map((hit) => hit.ideaId), { locale: data.locale, userId: ctx.actor.userId, exclude: HIDDEN }));
+  const hits = await timeIdeaSearch('searchIdeaDocuments', () => searchIdeaDocuments(ctx.actor, { text, locale: data.locale as Locale, limit: SIMILAR_LIMIT * 2 }));
+  const cards = await withActor(ctx.actor, tx => timeIdeaSearch('ideaCardsTx', () =>
+    ideaCardsTx(tx, hits.map(hit => hit.ideaId), { locale: data.locale, userId: ctx.actor.userId, exclude: HIDDEN })));
   return cards.slice(0, SIMILAR_LIMIT).map((card) => ({ number: card.number, title: card.title, voteCount: card.voteCount, status: card.status, voted: card.voted, isMachine: card.isMachine }));
 }
 

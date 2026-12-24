@@ -10,6 +10,7 @@ import { checkChangedSince } from './poll-check';
 
 export type LiveSignal = 'changed' | 'presence' | 'created' | 'resync' | 'poll' | 'typing' | 'call';
 type Handler = (signal: LiveSignal) => void;
+export type LiveRequest = (url: string, init?: RequestInit) => Promise<Response>;
 
 const POLL_MS = 5_000;
 const OPEN_WAIT_MS = 10_000;
@@ -31,8 +32,8 @@ class HeaderSource implements Source {
   readyState = 0;
   private readonly listeners = new Map<string, Set<() => void>>();
   private readonly controller = new AbortController();
-  constructor(url: string, headers: Record<string, string>) {
-    void this.run(url, headers);
+  constructor(url: string, request: LiveRequest) {
+    void this.run(url, request);
   }
   addEventListener(type: string, listener: () => void): void {
     if (!this.listeners.has(type)) this.listeners.set(type, new Set());
@@ -45,9 +46,9 @@ class HeaderSource implements Source {
   private fire(type: string): void {
     for (const listener of this.listeners.get(type) ?? []) listener();
   }
-  private async run(url: string, headers: Record<string, string>): Promise<void> {
+  private async run(url: string, request: LiveRequest): Promise<void> {
     try {
-      const response = await fetch(url, { headers: { ...headers, accept: 'text/event-stream' }, signal: this.controller.signal, cache: 'no-store' });
+      const response = await request(url, { headers: { accept: 'text/event-stream' }, signal: this.controller.signal, cache: 'no-store' });
       if (!response.ok || !response.body) throw new Error('stream');
       this.readyState = 1;
       this.fire('open');
@@ -76,8 +77,8 @@ class HeaderSource implements Source {
 
 type Channel = {
   url: string;
-  /** Заголовки запроса потока: у виджета токен (C3), берутся заново при каждом открытии (токен продлевается). */
-  headers: (() => Record<string, string>) | null;
+  /** Запрос через сессию виджета или посетителя. Она берёт текущий токен и обрабатывает отказ доступа. */
+  request: LiveRequest | null;
   /** Время показа страницы: при первом открытии сервер сообщит, если обращение изменилось после него. */
   since: string | null;
   /**
@@ -140,8 +141,8 @@ function close(channel: Channel): void {
 function open(channel: Channel): void {
   close(channel);
   const address = channel.since ? `${channel.url}&since=${encodeURIComponent(channel.since)}` : channel.url;
-  if (!channel.headers && typeof EventSource === 'undefined') return startPolling(channel);
-  const source: Source = channel.headers ? new HeaderSource(address, channel.headers()) : new EventSource(address);
+  if (!channel.request && typeof EventSource === 'undefined') return startPolling(channel);
+  const source: Source = channel.request ? new HeaderSource(address, channel.request) : new EventSource(address);
   channel.openedSince = channel.since;
   channel.since = null;
   channel.source = source;
@@ -183,18 +184,17 @@ function catchUp(channel: Channel, since: string, handler: Handler): void {
     return;
   }
   if (channel.openedSince !== null && !earlier(since, channel.openedSince)) return;
-  const request = (target: string, init?: RequestInit) => fetch(target, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...channel.headers?.() } });
-  void checkChangedSince(channel.url, since, request).then((check) => {
+  void checkChangedSince(channel.url, since, channel.request ?? fetch).then((check) => {
     if (check?.changed && channel.handlers.has(handler)) handler('changed');
   });
 }
 
-export function subscribeLive(url: string, handler: Handler, since: string | null = null, headers: (() => Record<string, string>) | null = null): () => void {
+export function subscribeLive(url: string, handler: Handler, since: string | null = null, request: LiveRequest | null = null): () => void {
   let channel = channels.get(url);
   if (!channel) {
     const created: Channel = {
       url,
-      headers,
+      request,
       since,
       openedSince: undefined,
       source: null,
@@ -237,14 +237,14 @@ export function subscribeLive(url: string, handler: Handler, since: string | nul
 }
 
 /** Подписка компонента. Обработчик берётся последний, переподписки на каждый показ нет. */
-export function useLive(url: string | null, handler: Handler, since: string | null = null, headers: (() => Record<string, string>) | null = null): void {
+export function useLive(url: string | null, handler: Handler, since: string | null = null, request: LiveRequest | null = null): void {
   const latest = useRef(handler);
   useEffect(() => {
     latest.current = handler;
   });
   useEffect(() => {
     if (!url) return;
-    return subscribeLive(url, (signal) => latest.current(signal), since, headers);
+    return subscribeLive(url, (signal) => latest.current(signal), since, request);
     // since нужен только при подписке: смена времени показа поток не переоткрывает.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url]);

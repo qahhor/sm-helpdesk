@@ -126,9 +126,16 @@ test('SK7: expired article is in the owner\'s tasks and marked in the list, read
 
     // Шаг 3: владелец подтверждает одним нажатием. Срок продлён, пометка снята, задача закрыта.
     await owner.goto('/ru/agent/kb/tasks');
+    const filters = owner.getByTestId('kb-tasks');
+    await filters.locator('#task-q').fill('#' + number);
+    await filters.getByRole('button', { name: /^Просрочено/ }).click();
+    await expect(owner).toHaveURL(/due=overdue/);
+    await expect(task).toHaveAttribute('data-priority', 'urgent');
     await task.getByRole('button', { name: 'Проверено' }).click();
     await expect(main(owner).getByText('Актуальность подтверждена, срок продлён.')).toBeVisible();
     await expect(task).toHaveCount(0);
+    await expect(filters.locator('#task-q')).toHaveValue('#' + number);
+    await expect(filters.getByRole('button', { name: /^Просрочено/ })).toHaveAttribute('aria-pressed', 'true');
     expect(await freshness(number)).toMatchObject({ reason: null, until: day!.d, escalated: false });
     const audit = await dbRows(`select 1 from hdc_audit_log where action = 'kb.verified' and (diff->>'number')::bigint = $1`, [number]);
     expect(audit).toHaveLength(1);

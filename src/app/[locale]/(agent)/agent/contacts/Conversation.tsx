@@ -1,9 +1,12 @@
+import { LockKeyhole, ClipboardCheck, MessageSquare, Phone, UserRound } from 'lucide-react';
+import { StatusLabel } from '@/ui/components/StatusLabel';
+import { toneFor } from './desk';
 import type { StaffContext } from '@/modules/hdc/api';
 import { memberForStaff } from '@/modules/hdu/api';
 import { confirmedParticipant, reconciliationCandidates } from '@/modules/hdh/api/contact-calls';
 import { getTranslations } from 'next-intl/server';
 import { checkFlow, defaultChecklist, type Checklist } from '@/modules/hdr/api/contact-scripts';
-import { opening, closing, nextStep, outcomes } from '@/modules/hdt/api/contacts';
+import { goals, opening, closing, nextStep, outcomes } from '@/modules/hdt/api/contacts';
 import { CARE_REASONS } from '@/modules/hdt/api/client-care';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -11,7 +14,8 @@ import { Alert } from '@/ui/components/alert';
 import { Card } from '@/ui/components/card';
 import { TextLink } from '@/ui/components/TextLink';
 import { Form, ConversationForms } from './Form';
-import { Check, Choice, Due, Fields, Goal, Text, type View, type Item } from './view';
+import { Replacement, ScriptChoice } from './ScriptChoices';
+import { Check, Choice, Due, Fields, Text, type View, type Item } from './view';
 
 export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx: StaffContext }) {
   const { t, d, board, org, owner, errors, owners, options } = v;
@@ -24,6 +28,7 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
       : board.context?.participant;
   const party = partyId ? await memberForStaff(ctx, orgId, partyId) : null;
   const fields = <Fields orgId={orgId} id={contactId} version={version} />;
+  const workspace = await getTranslations('agent.ccScripts.workspace');
   const sc = await getTranslations('agent.ccScripts');
   const cc = await getTranslations('agent.ccNext');
   const labText = await getTranslations('agent.ccLab');
@@ -54,20 +59,34 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
   };
   const requirements = script.checklist ?? defaultChecklist;
   if (!checkFlow(script.steps)) return <Alert tone="danger">{t('invalid')}</Alert>;
-  const step = nextStep(script.steps, answers.path);
+  const steps = script.steps;
+  const step = nextStep(steps, answers.path);
   const editable = item.status === 'open' && item.ownerId === board.current.userId;
   const entry = 'step' in step ? answers.entries?.find(e => !e.stale && e.key === step.step.key) : undefined;
+  const Channel = item.channel === 'phone' ? Phone : MessageSquare;
   const offered = 'step' in step ? Object.keys(step.step.routes) : [];
   return (
     <ConversationForms>
-      <div className="grid min-w-0 items-start gap-4 desktop:grid-cols-2">
-        <Card className="grid min-w-0 gap-3 p-4">
-          <h2 className="text-base font-semibold">
-            {org(orgId)} · {t(item.channel)}
-          </h2>
-          <p>
-            {owner(item.ownerId)} · {d.dateTime(item.startedOn)} · {t(item.status)}
-          </p>
+      <div className="@container min-w-0 wrap-anywhere">
+        <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-2">
+        <Card className="grid min-w-0 gap-3 p-3 tablet:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="inline-flex items-center gap-2 text-base font-semibold">
+              <Channel aria-hidden className="size-5 shrink-0 text-link" />{org(orgId)}
+            </h2>
+            <StatusLabel tone={toneFor(item.status === 'open' && answers.wrapOn ? 'wrap' : item.status)}>
+              {item.status === 'open' && answers.wrapOn ? cc('wrap') : t(item.status)}
+            </StatusLabel>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-secondary-foreground">
+            <span>{t(item.channel)}</span>
+            <span className="inline-flex items-center gap-1"><UserRound aria-hidden className="size-4 shrink-0" />{owner(item.ownerId)}</span>
+            <time dateTime={item.startedOn.toISOString()}>{d.dateTime(item.startedOn)}</time>
+          </div>
+          {editable && <div className="flex flex-wrap gap-x-4 text-sm font-medium text-link @4xl:hidden">
+            <a className="inline-flex min-h-control-small items-center hover:underline" href={'#script-' + contactId}>{t('desk.script')}</a>
+            <a className="inline-flex min-h-control-small items-center hover:underline" href={'#outcome-' + contactId}>{t('closing')}</a>
+          </div>}
           <div className="flex flex-wrap gap-3">
             <TextLink href={'/agent/organizations/' + orgId} target="_blank" rel="noopener noreferrer">
               {t('details')} · {links('newTab')}
@@ -78,12 +97,14 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
               </TextLink>
             )}
           </div>
-          <section className="grid gap-2">
+          <section className="grid min-w-0 gap-2 rounded-control bg-card-soft p-3 text-sm">
             <h3 className="font-semibold">{summary('title')}</h3>
-            <p>
-              {summary(answers.checked.includes('identity') ? 'identity' : 'unknown')}
+            <div>
+              <StatusLabel className="max-w-full whitespace-normal" tone={answers.checked.includes('identity') ? 'green' : 'orange'}>
+                {summary(answers.checked.includes('identity') ? 'identity' : 'unknown')}
+              </StatusLabel>
               {answers.checked.includes('identity') && <> · {detail(answers.identityMethod ?? 'legacy')}</>}
-            </p>
+            </div>
             {party?.state === 'active' ? (
               <TextLink
                 target="_blank"
@@ -144,10 +165,32 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
               </TextLink>
             ))}
           </section>
-          <strong>
-            {t(item.goal)} · {t('version')} {script.revision}
-          </strong>
-          {script.reason && <p>{['manual', 'untranslated'].includes(script.reason) ? flow(script.reason) : sc(script.reason)}</p>}
+          <div id={'script-' + contactId} className="grid min-w-0 scroll-mt-16 gap-2 border-t border-border pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong>{t(item.goal)}</strong>
+              <StatusLabel tone={script.revision ? 'blue' : 'gray'}>
+                {script.revision ? t('version')+' '+script.revision : sc('fallback')}
+              </StatusLabel>
+            </div>
+            {script.reason && script.reason !== 'fallback' && <p className="text-sm text-secondary-foreground">
+              {['manual','untranslated'].includes(script.reason) ? flow(script.reason) : sc(script.reason)}
+            </p>}
+            {editable && (
+              <details>
+                <summary className="min-h-control-small cursor-pointer text-sm font-medium text-link">{t('changeScript')}</summary>
+                <Form kind="changeScript" contactId={contactId} label={t('changeScript')} errors={errors}>
+                  {fields}
+                  <Replacement initial={item.goal} fixed={!!answers.taskId} goals={options(goals)}
+                    versions={(script.options ?? []).map(option=>[option.scriptId,t('version')+' '+option.revision])}
+                    labels={{goal:t('goal'),version:cc('script'),auto:cc('auto')}} />
+                  <Text name="reason" label={t('reason')} />
+                </Form>
+              </details>
+            )}
+          </div>
+          {!!(answers.previous?.length || answers.entries?.length) && (
+            <details className="min-w-0 text-sm">
+              <summary className="min-h-control-small cursor-pointer font-medium text-link">{workspace('previousAnswers')}</summary>
           {answers.previous?.map((old, i) => (
             <p key={old.at + i}>
               {work('history')} · {t('version')} {old.revision} ·{' '}
@@ -160,18 +203,31 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
               {old.staleFrom !== undefined && <> · {detail('stale')}</>}
             </p>
           ))}
-          {answers.agreementMessage && item.number && <TextLink href={'/agent/tickets/'+item.number+'#message-'+answers.agreementMessage}>
-            {plus('evidence')}</TextLink>}
+
           {answers.entries?.map((e, i) => (
             <p key={i} className="break-words">{owner(e.author)} · {e.key} · {e.skip ? plus('bypass') : plus('reply')} ·{' '}
               {e.stale ? <s>{e.skip || e.answer}</s> : e.skip || e.answer}</p>
           ))}
+            </details>
+          )}
+          {answers.agreementMessage && item.number && <TextLink href={'/agent/tickets/'+item.number+'#message-'+answers.agreementMessage}>
+            {plus('evidence')}</TextLink>}
           {!editable && <>
             {answers.recording && <p>{plus('warn')} · {plus(answers.recording)}</p>}
             {answers.feedback && <p>{plus('feedback')} · {plus(answers.feedback)}</p>}
             {answers.questions && <p>{plus('open')} · {answers.questions}</p>}
           </>}
-          <p>{answers.path.map((k) => t(k)).join(' / ')}</p>
+          {answers.path.length > 0 && <p className="text-sm text-secondary-foreground">{answers.path.map(k=>t(k)).join(' / ')}</p>}
+          {editable && item.channel==='chat' && !answers.wrapOn && answers.checked.includes('identity') && 'step' in step && (
+            <details className="rounded-control border border-border p-3">
+              <summary className="min-h-control-small cursor-pointer font-medium text-link">{work('manual')}</summary>
+              <Form kind="insert" contactId={contactId} label={work('manual')} errors={errors}>
+                {fields}
+                <p className="whitespace-pre-wrap">{step.step.prompt[d.locale]}</p>
+                <p className="text-sm text-secondary-foreground">{workspace('linkDraft')}</p>
+              </Form>
+            </details>
+          )}
           {item.status === 'open' && answers.wrapOn && (
             <Alert>
               {cc('wrapHint')} · {d.dateTime(new Date(answers.wrapOn))}
@@ -184,11 +240,16 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
               {answers.path.map((key, index) => (
                 <input key={index} type="hidden" name="path" value={key} />
               ))}
-              <p className="whitespace-pre-wrap break-words font-semibold">
+              <strong className="text-sm">
+                {'step' in step ? sc('step')+' '+(answers.path.length+1)+' · '+workspace('say') : workspace('outcome')}
+              </strong>
+              <p className="rounded-control border-s-2 border-primary bg-selected p-3 font-semibold whitespace-pre-wrap text-selected-foreground">
                 {'step' in step ? step.step.prompt[d.locale] : t(step.outcome)}
               </p>
               {'step' in step && (
                 <>
+                  <div className="grid gap-1.5 rounded-control bg-card-soft p-3 text-sm">
+                    <strong className="inline-flex items-center gap-2"><LockKeyhole aria-hidden className="size-4" />{workspace('operator')}</strong>
                   {step.step.purpose && (
                     <p>
                       {sc('title')} · {step.step.purpose[d.locale]}
@@ -199,6 +260,7 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
                       {sc('hint')} · {step.step.hint[d.locale]}
                     </p>
                   )}
+                  </div>
                   {step.step.regulation && (
                     <TextLink href={'/agent/solutions/' + step.step.regulation}>
                       {sc('regulation')} {step.step.regulation}
@@ -218,11 +280,14 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
                   <p>{plus('newStep')}</p>
                 </details>
               </>}
-              <Choice
-                name="choice"
-                label={t('step')}
-                empty={t('stay')}
-                choices={options([...offered, ...(answers.path.length ? ['back'] : [])])}
+              <ScriptChoice
+                labels={{choice:t('step'),stay:t('stay')}}
+                options={[...offered,...(answers.path.length ? ['back'] : [])].map(value=>{
+                  const route = nextStep(steps,value==='back' ? answers.path.slice(0,-1) : [...answers.path,value]);
+                  return { value, label:t(value), next:'step' in route
+                    ? (value==='back' ? t('previous') : workspace('nextStep'))+' · '+route.step.prompt[d.locale]
+                    : workspace('outcome')+' · '+t(route.outcome) };
+                })}
               />
               {(
                 [
@@ -230,8 +295,8 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
                   ['closing', closing],
                 ] as const
               ).map(([title, list]) => (
-                <fieldset key={title}>
-                  <legend className="font-semibold">
+                <fieldset key={title} className="grid min-w-0 gap-2 rounded-control border border-border p-3">
+                  <legend className="px-1 font-semibold text-link">
                     {t(title)} · {list.filter((k) => answers.checked.includes(k)).length}/{list.length}
                   </legend>
                   {list.map((k) => (
@@ -286,9 +351,11 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
             </Form>
           ) : (
             <>
-              <p>{item.outcome && t(item.outcome)}</p>
-              <p className="whitespace-pre-wrap break-words">{item.summary}</p>
-              <p className="whitespace-pre-wrap break-words">{answers.reason}</p>
+              {item.outcome && <div className="flex flex-wrap items-center gap-2 font-semibold">{t('summary')}
+                <StatusLabel tone={toneFor(item.outcome)}>{t(item.outcome)}</StatusLabel>
+              </div>}
+              {item.summary && <p className="whitespace-pre-wrap break-words">{item.summary}</p>}
+              {answers.reason && <p className="whitespace-pre-wrap break-words">{answers.reason}</p>}
               {Object.entries(answers.marks).map(([key, mark]) => (
                 <p key={key}>
                   {key.startsWith('skip.')
@@ -304,7 +371,26 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
             </>
           )}
         </Card>
-        <Card className="grid min-w-0 gap-4 p-4">
+        <Card id={'outcome-' + contactId} className="grid min-w-0 scroll-mt-16 gap-3 p-3 tablet:p-4">
+          {editable && <h2 className="flex items-center gap-2 text-base font-semibold">
+            <ClipboardCheck aria-hidden className="size-5 shrink-0 text-link" />{t('closing')}
+          </h2>}
+          {!editable && !!board.tasks.length && (
+            <section className="grid min-w-0 gap-2">
+              <h2 className="text-base font-semibold">{t('desk.next')}</h2>
+              {board.tasks.map(task => (
+                <div key={task.taskId} className="grid min-w-0 gap-1.5 rounded-control bg-card-soft p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <TextLink href={'/agent/contacts?taskId=' + task.taskId}>{t(task.goal)}</TextLink>
+                    <StatusLabel tone={toneFor(task.status)}>{t(task.status)}</StatusLabel>
+                  </div>
+                  <p>{task.note}</p>
+                  <span className="text-sm text-secondary-foreground">{owner(task.ownerId)} · {d.dateTime(task.dueOn)}</span>
+                  {!task.finishedOn && task.dueOn < d.now && <span className="font-semibold text-destructive-on-bg">{t('overdue')}</span>}
+                </div>
+              ))}
+            </section>
+          )}
           {editable && (
             <>
               {!answers.wrapOn && (
@@ -312,31 +398,7 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
                   {fields}
                 </Form>
               )}
-              <details>
-                <summary className="cursor-pointer font-semibold">{t('changeScript')}</summary>
-                <Form kind="changeScript" contactId={contactId} label={t('changeScript')} errors={errors}>
-                  {fields}
-                  <Goal v={v} value={item.goal} />
-                  {!!script.options?.length && (
-                    <Choice
-                      name="manualScriptId"
-                      label={cc('script')}
-                      empty={cc('auto')}
-                      choices={script.options.map((option) => [option.scriptId, t('version') + ' ' + option.revision])}
-                    />
-                  )}
-
-                  <Text name="reason" label={t('reason')} />
-                </Form>
-              </details>
-              {item.channel === 'chat' && !answers.wrapOn && answers.checked.includes('identity') && 'step' in step && (
-                <Form kind="insert" contactId={contactId} label={work('manual')} errors={errors}>
-                  {fields}
-                  <p className="whitespace-pre-wrap break-words">{step.step.prompt[d.locale]}</p>
-                </Form>
-              )}
-              <h2 className="font-semibold">{t('closing')}</h2>
-              <p>{t('exception')}</p>
+              <p className="rounded-control bg-card-soft p-3 text-sm text-secondary-foreground">{t('exception')}</p>
               <Form kind="finish" contactId={contactId} label={t('finish')} errors={errors}>
                 {fields}
                 <Choice
@@ -414,10 +476,10 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
               </Form>
             </details>
           )}
-          <details>
-            <summary className="cursor-pointer font-semibold">{t('events')}</summary>
+          <details open={!editable && !board.tasks.length} className="min-w-0 text-sm">
+            <summary className="min-h-control-small cursor-pointer font-semibold text-link">{t('events')}</summary>
             {board.events.map((event) => (
-              <p className="break-words" key={event.eventId}>
+              <p className="border-t border-border py-2 break-words" key={event.eventId}>
                 {d.dateTime(event.createdOn)} · {owner(event.actorId)} ·{' '}
                 {event.eventKind === 'ended'
                   ? cc('ended')
@@ -436,6 +498,7 @@ export async function Conversation({ item, v, ctx }: { item: Item; v: View; ctx:
             ))}
           </details>
         </Card>
+        </div>
       </div>
     </ConversationForms>
   );

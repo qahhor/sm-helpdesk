@@ -1,9 +1,9 @@
 import 'server-only';
-import { count, desc, eq, gt, lt } from 'drizzle-orm';
+import { count, desc, eq, gt, lt, sql } from 'drizzle-orm';
 import type { ClientActor, SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
-import { consumeRateLimit, deleteInBatches, rateKey, type StaffContext } from '@/modules/hdc/api';
+import { consumeRateLimitTx, deleteInBatches, rateKey, type StaffContext } from '@/modules/hdc/api';
 import { findInText } from '../checks';
 import { logEvent } from '@/lib/log';
 import { errorCodeOf, HdkError } from '../error';
@@ -45,19 +45,38 @@ export async function noteSuggestOutcome(actor: ClientActor, input: { sessionId:
     if (!queryText) return;
     // Предел новых сессий за сутки на пользователя и организацию (независимая проверка W6, M5): один клиент не
     // вытесняет из сводки остальных. Своя сессия обновляет строку без траты предела.
-    const known = await withActor(SYSTEM, (tx) => tx.select({ id: kbSuggestMisses.missId }).from(kbSuggestMisses).where(eq(kbSuggestMisses.sessionId, input.sessionId)).limit(1));
-    if (known.length === 0) {
-      const perUser = await consumeRateLimit(rateKey('kb-miss:user', actor.userId), MISSES_PER_USER_DAY);
-      if (!perUser.allowed) return;
-      const perOrg = await consumeRateLimit(rateKey('kb-miss:org', actor.orgId), MISSES_PER_ORG_DAY);
-      if (!perOrg.allowed) return;
-    }
-    await withActor(SYSTEM, (tx) =>
-      tx
-        .insert(kbSuggestMisses)
-        .values({ sessionId: input.sessionId, locale: input.locale, moduleId: input.moduleId, queryText })
-        .onConflictDoUpdate({ target: kbSuggestMisses.sessionId, set: { queryText, locale: input.locale, moduleId: input.moduleId } }),
-    );
+    const values = { queryText, locale: input.locale, moduleId: input.moduleId };
+    const code = await withActor(SYSTEM, async (tx) => {
+      // Уточнение по-прежнему занимает одну команду. Для новой сессии берём
+      // блокировку той же командой, только если обновлять было нечего (0644).
+      const locked = await tx.execute(sql`
+        with changed as (
+          update hdk_suggest_misses set query_text = ${queryText}, locale = ${input.locale}, module_id = ${input.moduleId}
+           where session_id = ${input.sessionId}::uuid returning 1
+        )
+        select pg_advisory_xact_lock(hashtextextended('hdk.miss:' || ${input.sessionId}::uuid::text, 0))
+         where not exists (select 1 from changed)`);
+      if (!locked.rows.length) return;
+      // После ожидания нужна отдельная команда со свежим снимком READ COMMITTED.
+      const updated = await tx.update(kbSuggestMisses).set(values)
+        .where(eq(kbSuggestMisses.sessionId, input.sessionId)).returning({ id: kbSuggestMisses.missId });
+      if (updated.length) return;
+      const user = await consumeRateLimitTx(tx, rateKey('kb-miss:user', actor.userId), MISSES_PER_USER_DAY, new Date());
+      if (!user.allowed) return;
+      // Каждая точка сохранения оставляет предыдущие списания при сбое следующей команды.
+      try {
+        const org = await tx.transaction(point =>
+          consumeRateLimitTx(point, rateKey('kb-miss:org', actor.orgId), MISSES_PER_ORG_DAY, new Date()));
+        if (!org.allowed) return;
+        await tx.transaction(async point => {
+          await point.insert(kbSuggestMisses).values({ sessionId: input.sessionId, ...values })
+            .onConflictDoUpdate({ target: kbSuggestMisses.sessionId, set: values });
+        });
+      } catch (error) {
+        return errorCodeOf(error);
+      }
+    });
+    if (code) logEvent('warn', 'kb.miss_record_failed', { code });
   } catch (error) {
     // Сводка вспомогательная: сбой записи не должен мешать подсказке, но виден в журнале (HDK1 К3).
     logEvent('warn', 'kb.miss_record_failed', { code: errorCodeOf(error) });

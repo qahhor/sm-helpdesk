@@ -1,3 +1,4 @@
+// 22.12.2026. Dark ink2, ink3 and bar updated from kernel/src/styles/_smartup-web-tokens.scss.
 // Smartup Web - «Заказы»: design tokens, one to one from the prototype (prototype/assets/shell.css, root `.ws`).
 // Light theme is the default; `.dk` on the root switches to dark.
 
@@ -33,9 +34,9 @@
 }
 
 .ws.dk {
-  --bg: #0A0B0B; --card: #14191A; --ink: #FBFEFF; --ink2: #C3CACC; --ink3: #9AA4A6;
+  --bg: #0A0B0B; --card: #14191A; --ink: #FBFEFF; --ink2: #DCE2E4; --ink3: #B6BFC1;
   --line: #2A3336; --line2: #3A4447; --soft: #1B2224; --link: #79CBE9;
-  --tint: rgba(1, 146, 201, .22); --tintink: #79CBE9; --bar: #050D12;
+  --tint: rgba(1, 146, 201, .22); --tintink: #79CBE9; --bar: #072030;
   --red: #FF8A8A; --redbg: rgba(229, 72, 77, .18); --grn: #5DD49D; --grnbg: rgba(31, 175, 106, .18);
   --amb: #F5C16C; --ambbg: rgba(245, 193, 108, .16); --shadow: rgba(0, 0, 0, .5);
 }

@@ -36,8 +36,11 @@ export function QueueKeys() {
       const target = event.target as Element | null;
       if (!target || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || target.closest(CONTROLS)) return;
       const link = target.closest('tr[data-number]')?.querySelector<HTMLAnchorElement>('[data-row-link]');
-      if (!link?.dataset.preview || !sideBySide()) return;
-      router.replace(link.dataset.preview, { scroll: false });
+      if (!link?.dataset.preview || !document.getSelection()?.isCollapsed) return;
+      if (target.closest('td')?.querySelector('input[type="checkbox"]')) return;
+      // Номер открывает полную карточку. Остальная строка использует тот же краткий вид, что и кнопка с глазом.
+      if (sideBySide()) router.replace(link.dataset.preview, { scroll: false });
+      else link.closest('tr')?.querySelector<HTMLAnchorElement>('[data-peek]')?.click();
     };
     document.addEventListener('click', onClick);
     return () => document.removeEventListener('click', onClick);

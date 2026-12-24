@@ -6,7 +6,7 @@ import { AUDIT_EXPORT_MAX_ROWS, AUDIT_OBJECT_TYPES, isHdcError, isOwnNavigation 
 import { buildCsv } from '@/modules/hdt/api';
 import { currentStaff, exportAuditNamed } from '@/modules/hdu/api';
 import { diffLines } from '../diff';
-import { auditInput, readAuditFilters } from '../query';
+import { auditInput, auditPeriodError, readAuditFilters } from '../query';
 
 // Выгрузка журнала аудита в CSV (аудит удобства 06.12.2026, А6; решение 0290). Сессия сотрудника; права (только
 // администратор), свежий вход, предел частоты и запись самой выгрузки в журнал держит модуль hdc. Отказ возвращает на
@@ -32,6 +32,7 @@ export async function GET(request: NextRequest, { params }: RouteContext<'/[loca
     url.searchParams.set('exportError', code);
     return new Response(null, { status: 303, headers: { Location: url.toString(), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
   };
+  if (auditPeriodError(filters)) return back('invalid_input');
   try {
     const out = await exportAuditNamed(staff, await auditInput(staff.actor, filters));
     const t = await getTranslations({ locale, namespace: 'agent.settings.audit' });

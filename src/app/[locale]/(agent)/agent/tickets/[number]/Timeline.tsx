@@ -1,6 +1,8 @@
-import { LockKeyhole } from 'lucide-react';
+import { Download, Eye, FileText, LockKeyhole } from 'lucide-react';
+import { ThreadHistory } from './TicketWorkspace';
+import type { ThreadItem } from './workspace';
 import type { ReactNode } from 'react';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { type AgentFileView, type AgentTicketView, type AgentTimelineEntry, earlierLink, queueReturnHref, TIMELINE_PAGE } from '@/modules/hdt/api';
 import { ChannelIcon } from './ChannelIcon';
@@ -54,25 +56,39 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
   const when = (date: Date) => d.dateTime(date);
   const statusName = (status: unknown) => (typeof status === 'string' && t.has(`queues.statuses.${status}`) ? t(`queues.statuses.${status}`) : String(status ?? ''));
 
+  const locale = await getLocale();
+  const sizeOf = (bytes: number) => {
+    const mb = bytes >= 1024 * 1024;
+    const kb = bytes >= 1024;
+    return new Intl.NumberFormat(locale, {
+      style: 'unit', unit: mb ? 'megabyte' : kb ? 'kilobyte' : 'byte', maximumFractionDigits: 1,
+    }).format(bytes / (mb ? 1024 * 1024 : kb ? 1024 : 1));
+  };
   const files = (list: AgentFileView[]) =>
     list.length > 0 && (
-      <ul className="flex flex-wrap gap-3" aria-label={t('ticket.files')}>
+      <ul className="mt-1 flex min-w-0 flex-col gap-1.5" aria-label={t('ticket.files')}>
         {list.map((file) => (
-          <li key={file.attachmentId} className="flex max-w-full flex-col gap-1 text-sm">
+          <li key={file.attachmentId} data-thread-file="" className="flex min-w-0 max-w-full flex-col gap-1 rounded-control border border-border bg-card px-2 py-1.5 text-sm">
+            <span className="flex flex-wrap items-center gap-1.5 text-xs text-secondary-foreground">
+              <FileText aria-hidden className="size-4 text-link" />
+              <span className="tabular-nums">{sizeOf(file.size)}</span>
+              {file.isInternal && <span className="inline-flex items-center gap-1 font-semibold"><LockKeyhole aria-hidden className="size-3.5" />{t('ticket.internalFile')}</span>}
+            </span>
             {file.canOpen ? (
               <>
                 <span className="flex flex-wrap items-center gap-2">
-                  <a href={`/api/attachments/${file.attachmentId}`} className="break-all text-link underline-offset-2 hover:underline">
-                    {file.fileName}
+                  <a href={`/api/attachments/${file.attachmentId}`} className="inline-flex min-h-control-small min-w-0 flex-1 items-center gap-1.5 font-medium text-link hover:underline">
+                    <Download aria-hidden className="size-4 shrink-0" />
+                    <span className="min-w-0 wrap-anywhere">{file.fileName}</span>
                   </a>
                   {file.canPreview && (
                     <a
                       href={`/api/attachments/${file.attachmentId}?inline=1`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-xs text-link underline-offset-2 hover:underline"
+                      className="inline-flex min-h-control-small items-center gap-1 rounded-control bg-selected px-2 text-xs font-semibold text-selected-foreground hover:underline"
                     >
-                      {t('ticket.preview')}
+                      <Eye aria-hidden className="size-4" />{t('ticket.preview')}
                     </a>
                   )}
                   {voiceTranscripts && file.mime.startsWith('audio/') && (
@@ -93,7 +109,6 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
                 {file.fileName} <span className="text-muted-foreground">({t(`ticket.scan.${file.scanStatus}`)})</span>
               </span>
             )}
-            {file.isInternal && <span className="text-xs text-muted-foreground">{t('ticket.internalFile')}</span>}
           </li>
         ))}
       </ul>
@@ -182,12 +197,13 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
     }
   };
 
-  type Row = { at: Date; key: string; node: ReactNode; message: boolean };
+  type Row = ThreadItem & { at: Date; key: string; node: ReactNode };
   const rows: Row[] = [
     {
       at: ticket.createdOn,
       key: 'description',
-      message: true,
+      kind: 'dialog' as const,
+      files: ticket.attachments.length,
       node: (
         <ThreadMessage name={ticket.author.name ?? t('ticket.client')} author="client" timestamp={threadTime(d, ticket.createdOn)}>
           <Markdown text={ticket.description} />
@@ -198,7 +214,8 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
     ...ticket.timeline.map((entry): Row => ({
       at: entry.createdOn,
       key: entry.id,
-      message: entry.type === 'message',
+      kind: entry.type === 'message' ? (entry.isInternal ? 'note' : 'dialog') : 'event',
+      files: entry.type === 'message' ? entry.attachments.length : 0,
       node:
         entry.type === 'message' ? (
           <ThreadMessage
@@ -208,7 +225,7 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
             internal={entry.isInternal}
             timestamp={threadTime(d, entry.createdOn)}
             badges={<>
-              {entry.isInternal && <span className="inline-flex items-center gap-1 font-semibold text-foreground"><LockKeyhole className="size-3.5" aria-hidden />{t('ticket.note')}</span>}
+              {entry.isInternal && <span className="inline-flex items-center gap-1 font-semibold text-foreground"><LockKeyhole className="size-3.5" aria-hidden />{t('ticket.note')} · {t('ticket.workspace.onlyTeam')}</span>}
               {entry.isAuto && <StatusLabel tone="gray">{t('ticket.auto')}</StatusLabel>}
               {entry.authorType === 'agent' && <AgentMark label={t('aiStaff.mark')} />}
               {entry.agentNoteKind === 'handoff_memo' && <StatusLabel tone="gray">{t('aiStaff.memoTitle')}</StatusLabel>}
@@ -285,11 +302,21 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
         ),
     })),
   ].sort((a, b) => a.at.getTime() - b.at.getTime());
-  // Переход к реплике, даже если после неё есть служебные записи о статусе или назначении.
-  const latest = rows.findLast((row) => row.message);
-
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-3 px-2 py-3 tablet:px-4" data-timeline="">
+    <ThreadHistory
+      key={ticket.number + ':' + ticket.version}
+      compact={from.inbox === 'chats'}
+      rows={rows.map(({ at, ...row }) => ({ ...row, day: d.date(at), date: threadDay(d, at) }))}
+      labels={{
+        label: t('ticket.workspace.label'),
+        all: t('ticket.workspace.all'),
+        dialog: t('ticket.workspace.dialog'),
+        note: t('ticket.workspace.note'),
+        files: t('ticket.workspace.files'),
+        latest: t('ticket.workspace.latest'),
+        partial: ticket.hasEarlier ? t('ticket.workspace.partial') : '',
+      }}
+    >
         {earlierLink(ticket.shown, ticket.hasEarlier) === 'limit' && <p className="text-sm text-muted-foreground">{t('ticket.earlierLimit', { count: ticket.shown })}</p>}
         {earlierLink(ticket.shown, ticket.hasEarlier) === 'link' && (
           // История читается частями (аудит 23.11.2026, находка P11): ссылка добавляет ещё 50 записей.
@@ -300,12 +327,6 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
             {t('ticket.showEarlier')}
           </Link>
         )}
-        {rows.map((row, index) => (
-          <div key={row.key} id={row === latest ? 'latest-message' : undefined} className="scroll-mt-header">
-            {threadDay(d, row.at, rows[index - 1]?.at)}
-            {row.node}
-          </div>
-        ))}
-    </div>
+    </ThreadHistory>
   );
 }

@@ -22,7 +22,8 @@ test('версии не ниже порогов раздела 9.2 ТЗ', () => 
     engines?: { node?: string };
     packageManager?: string;
   };
-  expect(p.dependencies.next).toBe('16.4.6');
+  expect(p.dependencies.next).toBe('16.5.2');
+  expect(pkg.devDependencies['eslint-config-next']).toBe(p.dependencies.next);
   expect(p.dependencies.react).toBe('19.3.1');
   expect(p.dependencies['react-dom']).toBe('19.3.1');
   expect(p.engines?.node).toBe('>=26 <27');

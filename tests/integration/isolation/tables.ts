@@ -342,6 +342,7 @@ hda_code_analysis_requests: { client: 'none', app: IUD },
   // hdk_exports и hdk_import_runs и UPDATE hdk_import_items выданы на отдельные столбцы, их точный набор закрепляет
   // tests/integration/kb-exports.test.ts (решение 0253). Удаляет только система ночной очисткой (решение 0330).
   hdk_exports: { client: 'own-user', app: ['delete'] },
+  hdk_release_links: { client: 'none', app: ['insert', 'delete'] },
   hdk_release_review_queue: { client: 'none', app: ['insert', 'delete'] },
   hdk_material_reviews: { client: 'none', app: ['insert', 'delete'] },
   hdk_inventory_reviews: { client: 'none', app: ['insert', 'delete'] },

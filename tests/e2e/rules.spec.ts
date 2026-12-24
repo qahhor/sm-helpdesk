@@ -293,3 +293,33 @@ test('HDW1 Б: вход устарел при сохранении, после �
   await expect(page.getByLabel('Название правила')).toHaveValue('');
   await expect(main(page).locator('[data-editor-draft]')).toHaveCount(0);
 });
+
+test('UX9: поиск, приоритет P1, порядок действий и сброс прогона после правки', async ({ page }) => {
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto('/ru/agent/settings/rules?find=P1&event=ticket_created');
+  const area = main(page);
+  await expect(area.locator('#list-q')).toHaveValue('P1');
+  await area.getByRole('link', { name: 'Новое правило' }).click();
+  await area.locator('#rule-name').fill('Проверка приоритета');
+  await area.getByRole('button', { name: 'Приоритет P1' }).click();
+  await expect(area.locator('[data-picked]')).toHaveText(['P1']);
+  await area.getByRole('button', { name: 'Действие', exact: true }).click();
+  await area.getByLabel('Действие 1: Очередь').selectOption('l2');
+  await area.getByRole('button', { name: 'Текст заметки', exact: true }).click();
+  await area.getByLabel('Действие 2: Текст заметки').fill('Проверить договор');
+  await area.getByRole('button', { name: 'Поднять действие 2' }).click();
+  await expect(area.locator('[data-rule-preview] ol li').first()).toContainText('Проверить договор');
+  const value = area.getByRole('combobox', { name: 'Условие 1: Значение', exact: true });
+  await value.selectOption('p2');
+  await area.getByRole('button', { name: 'Запустить прогон' }).click();
+  await expect(value).toBeFocused();
+  await expect(area.locator('[data-dry-basis]')).toHaveCount(0);
+  await value.selectOption('');
+  await area.getByRole('button', { name: 'Запустить прогон' }).click();
+  await expect(area.locator('[data-dry-basis]')).toBeVisible();
+  await area.getByLabel('Условие 1: Сравнение').selectOption('is_not');
+  await expect(area.locator('[data-dry-basis]')).toHaveCount(0);
+  await expect(area.getByRole('link', { name: 'К списку' })).toHaveAttribute('href', /\/rules\?find=P1&event=ticket_created$/);
+  await area.getByRole('button', { name: 'Отменить изменения' }).click();
+  await expect(area.locator('[data-condition], [data-action]')).toHaveCount(0);
+});

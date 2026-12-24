@@ -5,7 +5,7 @@ import { noProtoKeys } from '@/lib/no-proto';
 import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import { type Priority, readSlaConfig, type SlaConfig } from '@/modules/hdr/api';
-import { type HrmKpiRow, hrmKpiExportTargets, listStaffDirectory, namesOf, sendHrmKpi, type StaffContext, staffWorkdays } from '@/modules/hdu/api';
+import { type HrmKpiRow, hrmKpiExportTargets, hrmSettingsView, listStaffDirectory, namesOf, sendHrmKpi, type StaffContext, staffWorkdays } from '@/modules/hdu/api';
 import { auditAsStaff, type Range } from '../core/metrics';
 import { calendarFor } from '../core/sla';
 import { sampled } from '../staff-kpi-util';
@@ -204,16 +204,29 @@ export function previousMonth(now: Date, timeZone: string): string {
 export async function exportStaffKpiToHrm(now: Date = new Date()): Promise<{ month: string | null; staff: number; result: string }> {
   const targets = await hrmKpiExportTargets();
   if (!targets.enabled) return { month: null, staff: 0, result: 'disabled' };
-  const actor: Actor = { type: 'system', job: 'hrm.kpi_export' };
+  const { month, rows } = await hrmBatch({ type: 'system', job: 'hrm.kpi_export' }, targets.links, now);
+  if (!rows.length) return { month, staff: 0, result: 'empty' };
+  return { month, staff: rows.length, result: await sendHrmKpi(month, rows) };
+}
+
+/** Проверка прошлой выгрузочной выборки из текущих привязок. Только администратор, без записи и вызова HRM. */
+export async function previewHrmKpi(ctx: StaffContext, now: Date = new Date()) {
+  const view = await hrmSettingsView(ctx);
+  const links = view.staff.flatMap(({ userId, employeeId }) => employeeId === null ? [] : [{ userId, employeeId }]);
+  return { view, batch: await hrmBatch(ctx.actor, links, now) };
+}
+
+async function hrmBatch(actor: Actor, links: { userId: string; employeeId: number }[], now: Date) {
   const config = await withActor(actor, readSlaConfig);
   const month = previousMonth(now, config.calendar.timeZone);
   const [year, monthNo] = month.split('-').map(Number) as [number, number];
   const lastDay = new Date(Date.UTC(year, monthNo, 0)).getUTCDate();
   const period = parsePeriod({ period: 'custom', from: `${month}-01`, to: `${month}-${String(lastDay).padStart(2, '0')}` }, now, config.calendar.timeZone);
-  if (!period || targets.links.length === 0) return { month, staff: 0, result: 'empty' };
+  const dates = { month, fromDay: month + '-01', toDay: month + '-' + lastDay };
+  if (!period || !links.length) return { ...dates, rows: [] as HrmKpiRow[], capped: false };
   const raw = await kpiData(actor, { from: period.from, to: period.to }, now);
-  const rowOf = kpiRowsOf(raw, config, new Set(targets.links.map((link) => link.userId)));
-  const rows = targets.links.map((link): HrmKpiRow => {
+  const rowOf = kpiRowsOf(raw, config, new Set(links.map((link) => link.userId)));
+  const rows = links.map((link): HrmKpiRow => {
     const r = rowOf(link.userId);
     return {
       employeeId: link.employeeId,
@@ -230,5 +243,5 @@ export async function exportStaffKpiToHrm(now: Date = new Date()): Promise<{ mon
       notes: r.notes,
     };
   });
-  return { month, staff: rows.length, result: await sendHrmKpi(month, rows) };
+  return { ...dates, rows, capped: raw.responders.length > FIRST_RESPONSE_ROW_CAP };
 }

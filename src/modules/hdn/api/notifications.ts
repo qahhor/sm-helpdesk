@@ -40,14 +40,15 @@ export async function unreadTicketReplies(actor: PersonActor): Promise<{ tickets
   return unreadTicketRepliesTx(actor);
 }
 
-export async function listNotifications(actor: PersonActor, input: { before?: string; unread?: boolean }): Promise<NotificationRow[]> {
+export async function listNotifications(actor: PersonActor, input: { before?: string; unread?: boolean; q?: string }): Promise<NotificationRow[]> {
+  const q = z.string().trim().max(100).optional().parse(input.q);
   const unread = input.unread === true;
-  if (!input.before) return listNotificationsTx(actor, null, unread);
+  if (!input.before) return listNotificationsTx(actor, null, unread, q);
   // Курсор: идентификатор последней показанной строки. Время принимается ради прежних ссылок. Испорченный курсор
   // даёт первую страницу, как в очереди писем (план HDN1, К2): раньше ошибка Zod роняла страницу.
-  if (z.uuid().safeParse(input.before).success) return listNotificationsTx(actor, { afterId: input.before }, unread);
-  if (z.iso.datetime().safeParse(input.before).success) return listNotificationsTx(actor, new Date(input.before), unread);
-  return listNotificationsTx(actor, null, unread);
+  if (z.uuid().safeParse(input.before).success) return listNotificationsTx(actor, { afterId: input.before }, unread, q);
+  if (z.iso.datetime().safeParse(input.before).success) return listNotificationsTx(actor, new Date(input.before), unread, q);
+  return listNotificationsTx(actor, null, unread, q);
 }
 
 export async function markRead(actor: PersonActor, input: string[] | 'all'): Promise<void> {

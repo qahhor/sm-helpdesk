@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { listEditorReleases } from '@/modules/hdk/api/release-list';
 import { getReleaseDraft, saveReleaseDraft } from '@/modules/hdk/api/release-editor';
 import { setRoleLevel } from '@/modules/hdk/api/spaces';
 import { staffCtx } from './helpers/auth';
@@ -77,4 +78,20 @@ test('an editor who cannot see the linked article can reopen the release without
   expect(opened).toMatchObject({ readOnlyLinks: true, items: [{ articleNumber: null }] });
   await expect(saveReleaseDraft(product, { ...draft, releaseId, revision, items: opened.items })).rejects.toMatchObject({ code: 'release_hidden_link' });
   expect((await getReleaseDraft(admin, { releaseId })).items[0]?.articleNumber).toBe(hidden.number);
+});
+
+test('реестр релизов учитывает переводы и пункты, считает весь отбор и закрыт для первой линии', async () => {
+  const editor = staffCtx(await member('product'));
+  const saved = await saveReleaseDraft(editor, { ...draft, version: '72.381', audience: 'clients' });
+  const query = { q: '72.381 REPORTS Фильтр', audience: 'clients', kind: 'fixed' };
+  const rows = await listEditorReleases(editor, query);
+  expect(rows.counts).toEqual({ all: 1, draft: 1, published: 0 });
+  expect(rows.items).toMatchObject([{ ...saved, titles: { ru: 'Отчёты', en: 'Reports' }, total: 3 }]);
+  const published = await listEditorReleases(editor, { ...query, state: 'published' });
+  expect(published.items).toHaveLength(0);
+  expect(published.counts).toEqual(rows.counts);
+  for (const extra of [{ audience: 'public' }, { q: '72.381 %' }, { q: '72.381 _' }, { page: 1 }]) {
+    expect((await listEditorReleases(editor, { ...query, ...extra })).items).toEqual([]);
+  }
+  await expect(listEditorReleases(staffCtx(await member('agent_l1')), {})).rejects.toMatchObject({ code: 'forbidden' });
 });

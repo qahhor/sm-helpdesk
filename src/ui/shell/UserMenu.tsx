@@ -39,7 +39,7 @@ export function UserMenu({
    * С какой ширины имя видно рядом со значком. Кабинету клиента с 1024 px шапку делит меню разделов (план U2, шаг
    * U2-5е), поэтому имя у него с 1280 px; без этого при крупном системном шрифте шапка уезжала вбок (UX-C-12).
    */
-  nameFrom?: 'tablet' | 'desktop';
+  nameFrom?: 'tablet' | 'laptop' | 'desktop';
 }) {
   const [opened, setOpened] = useState(false);
   const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
@@ -49,7 +49,7 @@ export function UserMenu({
     <>
       <CircleUserRound className="size-5" aria-hidden />
       {/* На телефоне в шапке остаётся значок, имя читает программа экранного доступа. */}
-      <span className={cn('max-w-40 truncate', nameFrom === 'desktop' ? 'max-desktop:sr-only' : 'max-tablet:sr-only')}>{name}</span>
+      <span className={cn('max-w-40 truncate', nameFrom === 'laptop' ? 'max-laptop:sr-only' : nameFrom === 'desktop' ? 'max-desktop:sr-only' : 'max-tablet:sr-only')}>{name}</span>
     </>
   );
   // Пока клиентские скрипты в пути, профиль и разделы по правам уже доступны
@@ -103,7 +103,7 @@ export function UserMenu({
   if (!opened) return button;
   return (
     <Suspense fallback={button}>
-      <UserMenuContent label={label} name={name} detail={detail} links={links} signOutLabel={signOutLabel} signOut={signOut}>
+      <UserMenuContent label={label} name={name} nameFrom={nameFrom} detail={detail} links={links} signOutLabel={signOutLabel} signOut={signOut}>
         {content}
       </UserMenuContent>
     </Suspense>

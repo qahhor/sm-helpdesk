@@ -1,4 +1,4 @@
-import { Eye, Search as SearchIcon, X } from 'lucide-react';
+import { ArrowDownWideNarrow, Columns3, Download, Eye, Inbox, ListStart, Plus, RotateCcw, Search as SearchIcon, X } from 'lucide-react';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
@@ -48,9 +48,9 @@ import { buttonVariants } from '@/ui/components/button';
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
-import { FilterPill, PILL, PILL_OFF, PILL_ON, PILL_SELECT } from '@/ui/components/FilterPill';
+import { FilterPill, PILL_SELECT } from '@/ui/components/FilterPill';
 import { ListPage } from '@/ui/components/ListPage';
-import { ListToolbar } from '@/ui/components/ListToolbar';
+import { QueueFilters, QuickFilters } from './QueueFilters';
 import { Pagination } from '@/ui/components/Pagination';
 import { Select } from '@/ui/components/select';
 import { StatusCounters } from '@/ui/components/StatusCounters';
@@ -130,7 +130,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
   // Карточки статусов только у рабочих очередей: их строки ограничены открытыми обращениями и "Моими". У "Все" число по
   // статусам равно размеру базы, его не считаем (как и счётчик "Все" в колонке очередей, аудит 23.11.2026, P2).
   const withCounts = queue !== 'all';
-  // Список читается один раз: обещание ждут граница строк, счёт "N из M" и плашка "показаны не все". Отказ чтения
+  // Список читается один раз: обещание ждут граница строк и плашка "показаны не все". Отказ чтения
   // дойдёт до них же (до границы ошибки страницы); пустой catch только отмечает обещание обработанным, пока они не ждут.
   const list = listQueue(staff, { queue, sort, q, tag, priority, status, assignee, channel, org, ...(after ? { after } : { page }) }, { statusCounts: withCounts });
   list.catch(() => undefined);
@@ -173,143 +173,139 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
   const reset = href({ q: undefined, tag: undefined, priority: undefined, status: undefined, assignee: undefined, channel: undefined, org: undefined, page: 1 });
   const searching = Boolean(filtered || q);
 
-  // Отбор одной строкой (холст, метка М2; план U2, шаг U2-11а): поиск со значком, "Показать", фильтры пилюлями.
-  // Подписи полей скрыты, но остаются для программ экранного доступа; пустое значение пилюли называет сам фильтр.
+  // Ключ зависит только от условий. Сброс и переход по сохранённому списку обновляют
+  // defaultValue, а открытие предпросмотра не стирает незавершённый ввод.
+  const field = 'min-w-0 max-w-full tablet:flex-1 tablet:max-laptop:min-w-24';
+  // Подпись над выбранным значением помещается в высоту соседних полей.
+  const named = 'relative rounded-control [&>label]:absolute [&>label]:start-0 [&>label]:top-0.5 [&>label]:text-xs [&>label]:leading-3 [&>select]:pt-3';
+  const select = cn(PILL_SELECT, 'w-full min-w-0 truncate ps-2.5 pe-1');
+  const applied = [
+    { key: 'q', value: q },
+    { key: 'priority', value: priority && priorityText(priority) },
+    { key: 'status', value: status && t(`queues.statuses.${status}`) },
+    { key: 'assignee', value: assignee && (assignee === 'me' ? t('queues.filters.me') : assignee === 'none' ? t('queues.filters.none') : people.find((p) => p.userId === assignee)?.name ?? t('queues.filters.assignee')) },
+    { key: 'channel', value: channel && t(`metrics.sources.names.${channel}`) },
+    { key: 'tag', value: tag && (tags.find((item) => item.tagId === tag)?.name ?? t('queues.tag')) },
+    { key: 'org', value: org && (orgChosen?.name ?? t('queues.orgNotFound')) },
+  ] as const;
   const toolbar = (
-    <form method="get" role="search" aria-label={t('queues.filters.label')}>
-      <input type="hidden" name="queue" value={queue} />
-      {location.dialogs && <input type="hidden" name="view" value="dialogs" />}
-      <ListToolbar
-        search={
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <div className="relative min-w-0 flex-1 basis-48">
-              <label htmlFor="queue-q" className="sr-only">
-                {t('queues.search')}
-              </label>
-              <SearchIcon className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-              <Input id="queue-q" name="q" defaultValue={q ?? ''} placeholder={t('queues.searchHint')} className="ps-9" />
+    <Card className="min-w-0 px-3 py-2">
+      <form
+        key={href({ page: 1 }) + ':' + orgQuery}
+        id="queue-search"
+        method="get"
+        role="search"
+        aria-label={t('queues.filters.label')}
+        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 tablet:grid-cols-[minmax(0,1fr)_minmax(0,auto)_auto]"
+      >
+        <input type="hidden" name="queue" value={queue} />
+        {location.dialogs && <input type="hidden" name="view" value="dialogs" />}
+        <div className="relative min-w-0">
+          <label htmlFor="queue-q" className="sr-only">{t('queues.search')}</label>
+          <SearchIcon className="pointer-events-none absolute start-3 top-1/2 hidden size-4 -translate-y-1/2 text-muted-foreground tablet:block" aria-hidden />
+          <Input id="queue-q" name="q" type="search" defaultValue={q ?? ''} placeholder={t('queues.searchHint')} title={t('queues.searchHint')} className="peer text-ellipsis tablet:ps-9 laptop:max-burger:placeholder:text-xs max-laptop:placeholder:text-transparent" />
+          <span aria-hidden className="pointer-events-none absolute inset-x-3 top-1/2 hidden -translate-y-1/2 truncate text-sm text-muted-foreground tablet:ps-6 max-laptop:peer-placeholder-shown:block">{t('queues.workspace.search')}</span>
+        </div>
+        <SubmitButton className="max-tablet:size-11 max-tablet:px-0 tablet:col-start-3 tablet:row-start-1">
+          <SearchIcon className="size-5 tablet:hidden" aria-hidden />
+          <span className="max-tablet:sr-only">{t('queues.show')}</span>
+        </SubmitButton>
+        <QueueFilters
+          label={t('queues.workspace.moreFilters')}
+          sort={
+            <div className="relative min-w-0 flex-1 tablet:w-52">
+              <label htmlFor="queue-sort" className="sr-only">{t('queues.sort')}</label>
+              <ArrowDownWideNarrow className="pointer-events-none absolute start-3 top-1/2 hidden size-4 -translate-y-1/2 text-muted-foreground tablet:block" aria-hidden />
+              <Select id="queue-sort" name="sort" defaultValue={sort} className="truncate pe-1 ps-2 text-sm tablet:ps-9" title={t(`queues.sorts.${sort}`)}>
+                {QUEUE_SORTS.map((key) => <option key={key} value={key} title={t(`queues.sorts.${key}`)}>{t(`queues.workspace.sorts.${key}`)}</option>)}
+              </Select>
             </div>
-            <SubmitButton>{t('queues.show')}</SubmitButton>
-            <FilterPill id="queue-sort" label={t('queues.sort')} active={false}>
-              <Select id="queue-sort" name="sort" defaultValue={sort} className={PILL_SELECT}>
-                {QUEUE_SORTS.map((key) => (
-                  <option key={key} value={key}>
-                    {t(`queues.sorts.${key}`)}
-                  </option>
-                ))}
+          }
+        >
+          <QuickFilters
+            className="col-span-full flex tablet:hidden"
+            urgent={priority === 'p1'}
+            unassigned={assignee === 'none'}
+            urgentLabel={t('queues.workspace.urgent')}
+            unassignedLabel={t('queues.filters.none')}
+          />
+          <FilterPill id="queue-priority" label={t('queues.filters.priority')} active={Boolean(priority)} className={cn(field, 'tablet:grow-[1.12] tablet:max-laptop:min-w-32')}>
+            <Select id="queue-priority" name="priority" defaultValue={priority ?? ''} className={select}>
+              <option value="">{t('queues.filters.priority')}</option>
+              {PRIORITIES.map((value) => <option key={value} value={value}>{priorityText(value)}</option>)}
+            </Select>
+          </FilterPill>
+          <FilterPill id="queue-status" label={t('queues.filters.status')} active={Boolean(status)} className={cn(field, 'tablet:grow-[0.9]')}>
+            <Select id="queue-status" name="status" defaultValue={status ?? ''} className={select}>
+              <option value="">{t('queues.filters.status')}</option>
+              {TICKET_STATUSES.map((value) => <option key={value} value={value}>{t(`queues.statuses.${value}`)}</option>)}
+            </Select>
+          </FilterPill>
+          <FilterPill id="queue-assignee" label={t('queues.filters.assignee')} active={Boolean(assignee)} shownLabel={Boolean(assignee)} className={cn(field, 'tablet:grow-[1.3] tablet:max-laptop:min-w-40', assignee && named)}>
+            <Select id="queue-assignee" name="assignee" defaultValue={assignee ?? ''} className={select}>
+              <option value="">{t('queues.filters.assignee')}</option>
+              <option value="me">{t('queues.filters.me')}</option>
+              <option value="none">{t('queues.filters.none')}</option>
+              {people.filter((person) => person.userId !== staff.actor.userId || person.userId === assignee).map((person) => (
+                <option key={person.userId} value={person.userId}>{person.name}</option>
+              ))}
+            </Select>
+          </FilterPill>
+          <FilterPill id="queue-channel" label={t('queues.filters.channel')} active={Boolean(channel)} shownLabel={Boolean(channel)} className={cn(field, 'tablet:grow-[0.86]', channel && named)}>
+            <Select id="queue-channel" name="channel" defaultValue={channel ?? ''} className={select}>
+              <option value="">{t('queues.filters.channel')}</option>
+              {TICKET_SOURCES.filter((value) => value !== 'test' || channel === 'test').map((value) => (
+                <option key={value} value={value}>{t(`metrics.sources.names.${value}`)}</option>
+              ))}
+            </Select>
+          </FilterPill>
+          {org ? <input type="hidden" name="org" value={org} /> : (
+            <FilterPill id="queue-org" label={t('queues.filters.org')} active={Boolean(orgQuery)} className={cn(field, 'col-span-full tablet:grow-[1.52] tablet:max-laptop:min-w-44')}>
+              <input
+                id="queue-org" name="orgq" defaultValue={orgQuery} maxLength={100}
+                placeholder={t('queues.filters.orgSearch')} title={t('queues.filters.org')}
+                className="field-sizing-content h-full min-w-0 flex-auto text-ellipsis bg-transparent px-3 text-sm text-foreground outline-none placeholder:text-muted-foreground"
+              />
+            </FilterPill>
+          )}
+          {(queue === 'all' || tag) && tags.length > 0 && (
+            <FilterPill id="queue-tag" label={t('queues.tag')} active={Boolean(tag)} className={field}>
+              <Select id="queue-tag" name="tag" defaultValue={tag ?? ''} className={select}>
+                <option value="">{t('queues.tag')}</option>
+                {tags.map((item) => <option key={item.tagId} value={item.tagId}>{item.name}</option>)}
               </Select>
             </FilterPill>
-            {searching && (
-              <Link href={reset} className="py-2 text-sm text-link underline-offset-2 hover:underline" data-reset-filters="">
-                {c('list.resetFilters')}
+          )}
+        </QueueFilters>
+      </form>
+      {(searching || orgQuery) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
+          {applied.map(({ key, value }) => value && (
+            <span key={key} className="max-w-full" {...(key === 'org' ? { role: 'group', 'aria-label': t('queues.filters.org'), 'data-org-filter': org } : {})}>
+              <Link
+                href={href({ [key]: undefined, page: 1 })}
+                aria-label={key === 'org' ? t('queues.filters.orgClear', { name: value }) : t('queues.workspace.clearOne', { value })}
+                data-remove-filter={key}
+                title={value}
+                className="inline-flex min-h-control-small max-w-full items-center gap-2 rounded-chip bg-selected px-3 text-sm font-medium text-selected-foreground hover:underline"
+              >
+                <span className="truncate">{value}</span><X className="size-4 shrink-0" aria-hidden />
               </Link>
-            )}
-          </div>
-        }
-        filters={
-          <>
-            <FilterPill id="queue-priority" label={t('queues.filters.priority')} active={Boolean(priority)}>
-              <Select id="queue-priority" name="priority" defaultValue={priority ?? ''} className={PILL_SELECT}>
-                <option value="">{t('queues.filters.priority')}</option>
-                {PRIORITIES.map((value) => (
-                  <option key={value} value={value}>
-                    {priorityText(value)}
-                  </option>
-                ))}
-              </Select>
-            </FilterPill>
-            <FilterPill id="queue-status" label={t('queues.filters.status')} active={Boolean(status)}>
-              <Select id="queue-status" name="status" defaultValue={status ?? ''} className={PILL_SELECT}>
-                <option value="">{t('queues.filters.status')}</option>
-                {TICKET_STATUSES.map((value) => (
-                  <option key={value} value={value}>
-                    {t(`queues.statuses.${value}`)}
-                  </option>
-                ))}
-              </Select>
-            </FilterPill>
-            <FilterPill id="queue-assignee" label={t('queues.filters.assignee')} active={Boolean(assignee)} shownLabel={Boolean(assignee)}>
-              <Select id="queue-assignee" name="assignee" defaultValue={assignee ?? ''} className={PILL_SELECT}>
-                <option value="">{t('queues.filters.assignee')}</option>
-                <option value="me">{t('queues.filters.me')}</option>
-                <option value="none">{t('queues.filters.none')}</option>
-                {people
-                  .filter((person) => person.userId !== staff.actor.userId)
-                  .map((person) => (
-                    <option key={person.userId} value={person.userId}>
-                      {person.name}
-                    </option>
-                  ))}
-              </Select>
-            </FilterPill>
-            <FilterPill id="queue-channel" label={t('queues.filters.channel')} active={Boolean(channel)} shownLabel={Boolean(channel)}>
-              <Select id="queue-channel" name="channel" defaultValue={channel ?? ''} className={PILL_SELECT}>
-                <option value="">{t('queues.filters.channel')}</option>
-                {TICKET_SOURCES.filter((value) => value !== 'test' || channel === 'test').map((value) => (
-                  <option key={value} value={value}>
-                    {t(`metrics.sources.names.${value}`)}
-                  </option>
-                ))}
-              </Select>
-            </FilterPill>
-            {org ? (
-              <>
-                <span id="queue-org-label" className="sr-only">
-                  {t('queues.filters.org')}
-                </span>
-                <input type="hidden" name="org" value={org} />
-                <span role="group" aria-labelledby="queue-org-label" className={cn(PILL, PILL_ON, 'max-w-56 gap-1 pe-2')} data-org-filter={org}>
-                  <span className="min-w-0 flex-1 truncate font-semibold" title={orgChosen?.name}>
-                    {orgChosen?.name ?? t('queues.orgNotFound')}
-                  </span>
-                  <Link href={href({ org: undefined, page: 1 })} aria-label={t('queues.filters.orgClear', { name: orgChosen?.name ?? '' })} className="rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                    <X className="size-4" aria-hidden />
-                  </Link>
-                </span>
-              </>
-            ) : (
-              <span className={cn(PILL, PILL_OFF, 'min-w-44')}>
-                <label htmlFor="queue-org" className="sr-only">
-                  {t('queues.filters.org')}
-                </label>
-                <input
-                  id="queue-org"
-                  name="orgq"
-                  defaultValue={orgQuery}
-                  maxLength={100}
-                  placeholder={t('queues.filters.orgSearch')}
-                  title={t('queues.filters.org')}
-                  className="field-sizing-content h-full w-full min-w-0 bg-transparent px-3 text-sm text-foreground outline-none placeholder:text-muted-foreground"
-                />
-              </span>
-            )}
-            {(queue === 'all' || tag) && tags.length > 0 && (
-              <FilterPill id="queue-tag" label={t('queues.tag')} active={Boolean(tag)}>
-                <Select id="queue-tag" name="tag" defaultValue={tag ?? ''} className={PILL_SELECT}>
-                  <option value="">{t('queues.tag')}</option>
-                  {tags.map((item) => (
-                    <option key={item.tagId} value={item.tagId}>
-                      {item.name}
-                    </option>
-                  ))}
-                </Select>
-              </FilterPill>
-            )}
-          </>
-        }
-        count={
-          <Suspense key={listKey} fallback={null}>
-            <QueueCount list={list} status={status} />
-          </Suspense>
-        }
-      />
-    </form>
+            </span>
+          ))}
+          <Link href={reset} className="inline-flex min-h-control-small items-center gap-1 rounded-control px-1 text-sm text-link hover:underline" data-reset-filters="">
+            <RotateCcw className="size-4" aria-hidden />{c('list.resetFilters')}
+          </Link>
+        </div>
+      )}
+    </Card>
   );
 
   return (
     <>
       <ListPage
-        title={t('queues.title')}
+        className="max-tablet:gap-2"
+        title={<span className="inline-flex items-center gap-2"><Inbox aria-hidden className="size-6 text-link" />{t('queues.title')}</span>}
         breadcrumbs={[{ label: t('nav.groups.work') }, { label: t('queues.title') }]}
         breadcrumbsLabel={t('breadcrumbs')}
         action={
@@ -318,11 +314,13 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
             <WorkButton user={staff.user.id} />
             {/* Режим разбора очереди (CR-9, решение 0529): первое обращение списка с полосой разбора. */}
             <Suspense key={listKey} fallback={null}>
-              <QueueTriage list={list} location={location} label={t('queues.triageStart')} />
+              <QueueTriage list={list} location={location} label={t('queues.triageStart')} shortLabel={t('queues.workspace.process')} />
             </Suspense>
             {canWrite && (
-              <Link href="/agent/tickets/new" className={buttonVariants({ variant: 'primary' })}>
-                {t('newTicket.open')}
+              <Link href="/agent/tickets/new" className={buttonVariants({ variant: 'primary' })} title={t('newTicket.open')}>
+                <Plus className="size-4" aria-hidden />
+                <span className="hidden tablet:inline">{t('newTicket.open')}</span>
+                <span className="tablet:hidden">{t('queues.workspace.create')}</span>
               </Link>
             )}
           </>
@@ -376,7 +374,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
               </Alert>
             )}
             <Suspense key={listKey} fallback={null}>
-              <QueueTruncated list={list} text={t('queues.searchTruncated')} />
+              <QueueTruncated list={list} text={t('queues.searchTruncated')} basic={c('searchBasicAgent')} />
             </Suspense>
           </>
         }
@@ -386,12 +384,12 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
           <Suspense key={listKey} fallback={<QueueRowsSkeleton label={c('loading')} headers={columns.map((column) => (column === 'select' ? '' : header[column]))} />}>
             <QueueList staff={staff} location={location} list={list} openNumber={openNumber} canWrite={canWrite} header={header} searching={searching} reset={reset} hidden={view.hidden} />
             {/* Панель под таблицей появляется вместе со строками, иначе загрузка списка уводит её за край окна. */}
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-start gap-2">
               {/* Столбцы и выгрузка очереди в CSV (MR12, решение 0509; правило интерфейса 5 ТЗ). */}
-              <div className="flex flex-wrap items-start gap-3">
-                {!location.dialogs && <details className="rounded-control border border-border bg-card p-3" data-queue-columns="">
-                  <DisclosureSummary className="text-sm font-medium">{t('queues.columnsTitle')}</DisclosureSummary>
-                  <form action={saveQueueViewAction} className="mt-3 flex flex-col gap-2">
+              <div className="contents">
+                {!location.dialogs && <details className="min-w-0 max-w-full rounded-control bg-card px-3 shadow-hairline open:basis-full open:pb-3" data-queue-columns="">
+                  <DisclosureSummary className="text-sm font-medium"><Columns3 className="size-4" aria-hidden />{t('queues.columnsTitle')}</DisclosureSummary>
+                  <form action={saveQueueViewAction} className="mt-2 flex flex-wrap items-center gap-3">
                     <input type="hidden" name="queue" value={queue} />
                     <input type="hidden" name="sort" value={sort} />
                     {q && <input type="hidden" name="q" value={q} />}
@@ -413,7 +411,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                 </details>}
                 {canExport && (
                   <a href={`/${locale}${href({ page: 1 }).replace('/agent/queues?', '/agent/queues/export?')}`} download className={buttonVariants({ variant: 'secondary', size: 'small' })} data-queue-export="">
-                    {t('queues.exportCsv')}
+                    <Download aria-hidden className="size-4" />{t('queues.exportCsv')}
                   </a>
                 )}
               </div>
@@ -422,7 +420,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                   {t('zc4.title')}
                 </Link>
               )}
-              <details className="rounded-control border border-border bg-card p-3">
+              <details className="min-w-0 max-w-full rounded-control bg-card px-3 shadow-hairline open:basis-full open:pb-3">
                 <DisclosureSummary className="text-sm font-medium">{t('queues.saveTitle')}</DisclosureSummary>
                 <form action={saveFilterAction} className="mt-3 flex flex-wrap items-end gap-2">
                   <input type="hidden" name="queue" value={queue} />
@@ -483,19 +481,23 @@ async function QueueCount({ list, status }: { list: Promise<List>; status: Locat
 }
 
 /** "Разобрать по очереди" (CR-9, решение 0529): ведёт на первое обращение текущего списка в режиме разбора. */
-async function QueueTriage({ list, location, label }: { list: Promise<List>; location: Location; label: string }) {
+async function QueueTriage({ list, location, label, shortLabel }: { list: Promise<List>; location: Location; label: string; shortLabel: string }) {
   const first = (await list).items[0];
   if (!first) return null;
   return (
     <Link href={triageTicketHref(first.number, location)} className={buttonVariants({ variant: 'secondary' })} data-triage-start="">
-      {label}
+      <ListStart className="size-4" aria-hidden />
+      <span className="hidden tablet:inline">{label}</span>
+      <span className="tablet:hidden">{shortLabel}</span>
     </Link>
   );
 }
 
 /** Поиск упёрся в предел строк: плашка над списком. */
-async function QueueTruncated({ list, text }: { list: Promise<List>; text: string }) {
-  return (await list).searchTruncated ? <Alert tone="info">{text}</Alert> : null;
+async function QueueTruncated({ list, text, basic }: { list: Promise<List>; text: string; basic: string }) {
+  const result = await list;
+  if (result.searchBasic) return <Alert tone="info">{basic}</Alert>;
+  return result.searchTruncated ? <Alert tone="info">{text}</Alert> : null;
 }
 
 /**
@@ -528,7 +530,7 @@ async function QueueList({
   const d = await getDates();
   const locale = await getLocale();
   const [list, assignable] = await Promise.all([pending, canWrite && !location.dialogs ? listAssignableStaff(staff) : Promise.resolve([])]);
-  const { queue, sort, q, status, page, after } = location;
+  const { queue, sort, q, priority, assignee, status, page, after } = location;
   const filtered = hasQueueFilters(location);
   const href = (next: QueueTarget) => queueHref(location, next);
   const slaText = (minutesLeft: number | null, overdue: boolean, clock: 'business' | '24x7') => {
@@ -552,6 +554,7 @@ async function QueueList({
   const counters =
     statusCounts && countsTotal ? (
       <StatusCounters
+        compact
         label={t('queues.counters.label')}
         current={status ?? 'all'}
         items={[
@@ -650,19 +653,19 @@ async function QueueList({
         // Тема одной строкой, под ней "организация · канал" (холст, метка М3; план U2, шаг U2-11а).
         return (
           <>
-            <span className="block truncate font-semibold" title={row.title}>
+            <span className="block truncate font-semibold group-hover:text-link" title={row.title}>
               {row.title}
             </span>
-            <span className="block truncate text-xs text-muted-foreground" data-row-meta="">
+            <span className="block truncate text-caption text-muted-foreground" data-row-meta="">
               {[row.orgName, t(`metrics.sources.names.${row.source}`)].filter(Boolean).join(' · ')}
             </span>
             {titleExtras(row)}
           </>
         );
       case 'priority':
-        return <PriorityBadge priority={row.priority} />;
+        return <PriorityBadge priority={row.priority} className={row.priority === 'p1' ? '[&>span]:bg-destructive-bg' : undefined} />;
       case 'status':
-        return <TicketStatusLabel status={row.status} label={t(`queues.statuses.${row.status}`)} />;
+        return <TicketStatusLabel className="inline-flex w-max max-w-28 burger:max-w-32" status={row.status} label={t(`queues.statuses.${row.status}`)} />;
       case 'sla':
         return (
           <SlaBadge
@@ -673,11 +676,11 @@ async function QueueList({
         );
       case 'assignee':
         return row.assigneeName ? (
-          <span className="block max-w-32 truncate" title={row.assigneeName}>
+          <span className="block max-w-28 truncate font-medium wide:max-w-40" title={row.assigneeName}>
             {row.assigneeName}
           </span>
         ) : (
-          <span className="text-muted-foreground">{t('queues.unassigned')}</span>
+          <span className="text-caption text-muted-foreground">{t('queues.unassigned')}</span>
         );
     }
   };
@@ -714,7 +717,21 @@ async function QueueList({
 
   return (
     <>
-      {counters}
+      <div className={cn('flex items-center gap-2 tablet:flex-wrap', !counters && 'max-tablet:hidden')}>
+        {counters}
+        <QuickFilters
+          className={cn('hidden tablet:flex', counters && 'ms-auto')}
+          urgent={priority === 'p1'}
+          unassigned={assignee === 'none'}
+          urgentLabel={t('queues.workspace.urgent')}
+          unassignedLabel={t('queues.filters.none')}
+        />
+        {counters && (
+          <span className="text-caption font-medium tabular-nums text-muted-foreground max-tablet:ms-auto max-tablet:shrink-0">
+            <QueueCount list={pending} status={status} />
+          </span>
+        )}
+      </div>
       {!empty && soonTip && <div data-testid="queue-sla-soon">{soonTip}</div>}
       {empty ? (
         <Card>{empty}</Card>
@@ -726,22 +743,26 @@ async function QueueList({
         <>
           {/* Выбор нескольких строк есть только у таблицы (от 1024 px): на телефоне карточки без флажков (решение 0351). */}
           {canWrite && (
-            <div className="max-laptop:hidden">
+            <div className="max-laptop:hidden has-[form.hidden]:hidden">
               <BulkBar
+                selfId={staff.actor.userId}
                 staff={assignable.map((person) => ({ value: person.userId, label: person.name }))}
                 reasons={TRANSFER_REASONS.map((value) => ({ value, label: t(`ticket.transfer.reasons.${value}`) }))}
                 labels={{
                   title: t('queues.bulk.title'),
+                  self: t('queues.workspace.self'),
                   action: t('queues.bulk.action'),
                   actions: {
                     assign: t('queues.bulk.actions.assign'),
+                    unassign: t('queues.workspace.unassign'),
                     queue_l2: t('queues.bulk.actions.queue_l2'),
                     queue_l1: t('queues.bulk.actions.queue_l1'),
                     duplicate: t('queues.bulk.actions.duplicate'),
                     link_problem: t('queues.bulk.actions.link_problem'),
                   },
                   assignee: t('ticket.controls.assignee'),
-                  unassigned: t('queues.unassigned'),
+                  choose: t('queues.workspace.choose'),
+                  unassignText: t.raw('queues.workspace.unassignText') as string,
                   reason: t('ticket.transfer.reason'),
                   reasonHint: t('ticket.transfer.reasonHint'),
                   checked: t('ticket.transfer.checked'),
@@ -778,7 +799,11 @@ async function QueueList({
             footer={after ? undefined : await listFooter({ ...listRange(page, QUEUE_PAGE_SIZE, list.items.length), ...(statusCounts && countsTotal !== null ? { total: status ? (statusCounts[status] ?? 0) : countsTotal } : {}), select: canWrite, ownKeys: true })}
           >
             {/* С открытой панелью на 1440 px оставляем в поле зрения столбец срока. */}
-            <Table data-queue-table="" className={openNumber !== null ? 'wide:[&_th]:px-1.5 wide:[&_td]:px-1.5' : undefined}>
+            <Table data-queue-table="" className={cn(
+              'max-burger:[&_th]:px-1 max-burger:[&_td]:px-1 burger:max-wide:[&_th]:px-1.5 burger:max-wide:[&_td]:px-1.5',
+              '[&_[data-sla=breached]>span]:bg-destructive-bg [&_[data-sla=soon]>span]:font-bold',
+              openNumber !== null && 'wide:[&_th]:px-1.5 wide:[&_td]:px-1.5',
+            )}>
               <caption className="sr-only">{t(`queues.names.${queue}`)}</caption>
               <THead>
                 <tr>
@@ -805,9 +830,17 @@ async function QueueList({
               </THead>
               <tbody>
                 {list.items.map((row) => (
-                  <Tr key={row.number} data-number={row.number} selected={openNumber === row.number}>
+                  <Tr
+                    key={row.number}
+                    data-number={row.number}
+                    selected={openNumber === row.number}
+                    className="group cursor-pointer has-checked:bg-selected has-checked:text-selected-foreground"
+                  >
                     {columns.map((column) => (
-                      <Td key={column} className={column === 'title' ? cn('w-full max-w-0 min-w-48', openNumber !== null && 'wide:min-w-40') : 'whitespace-nowrap'}>
+                      <Td key={column} className={cn(
+                        column === 'title' ? 'w-full max-w-0 min-w-32 burger:min-w-36' : 'whitespace-nowrap',
+                        column === 'select' && 'cursor-default',
+                      )} title={column === 'title' ? t('queues.workspace.quickPreview') : undefined}>
                         {cell(row, column)}
                       </Td>
                     ))}
@@ -820,11 +853,17 @@ async function QueueList({
                   {/* Приоритет стоит до темы (план U2, шаг U2-11а): итог "P1: N" под ним, "Итого" под темой. */}
                   {columns.map((column) =>
                     column === 'title' ? (
-                      <th key={column} scope="row" className="h-row px-3 text-start font-semibold">
+                      <th key={column} scope="row" className="h-row px-3 text-start text-caption font-semibold">
                         {t('queues.summary.shown', { count: summary.shown })}
                       </th>
                     ) : (
-                      <Td key={column} className="whitespace-nowrap" data-summary={totals[column] ? column : undefined}>
+                      <Td key={column} className={cn(
+                        'text-caption',
+                        column === 'assignee' && 'whitespace-nowrap',
+                        openNumber === null && column === 'sla' && 'wide:whitespace-nowrap',
+                        column === 'sla' && totals.sla && 'font-semibold text-destructive-on-bg',
+                        column === 'priority' && totals.priority && 'font-semibold text-destructive-on-bg',
+                      )} data-summary={totals[column] ? column : undefined}>
                         {totals[column] ?? ''}
                       </Td>
                     ),
@@ -843,7 +882,7 @@ async function QueueList({
               строки, второго запроса нет. Тема карточки ведёт в обращение, цель нажатия не меньше 44 px. */}
           <ul data-queue-cards="" aria-label={t(`queues.names.${queue}`)} className="flex flex-col overflow-hidden rounded-card border border-border bg-card laptop:hidden">
             {list.items.map((row) => (
-              <li key={row.number} data-card={row.number} className="flex min-w-0 flex-col gap-1.5 border-b border-border px-4 py-3 last:border-b-0">
+              <li key={row.number} data-card={row.number} className="flex min-w-0 flex-col gap-1 border-b border-border px-3 py-2 last:border-b-0 [&_[data-sla=breached]>span]:bg-destructive-bg">
                 <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <span data-card-priority="">{cell(row, 'priority')}</span>
                   <TicketRef number={row.number} href={queueTicketHref(row.number, location, location)} />
@@ -852,7 +891,7 @@ async function QueueList({
                     {cell(row, 'status')}
                   </span>
                 </span>
-                <Link href={queueTicketHref(row.number, location, location)} className="flex min-h-11 items-center rounded-control text-base font-semibold break-words outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <Link href={queueTicketHref(row.number, location, location)} className="flex min-h-11 items-center rounded-control text-base font-semibold wrap-anywhere hover:text-link outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <span className="line-clamp-3">{row.title}</span>
                 </Link>
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-secondary-foreground">
@@ -860,7 +899,8 @@ async function QueueList({
                   <span data-card-org="" className="min-w-0 truncate">
                     {row.orgName}
                   </span>
-                  <span className="text-muted-foreground">· {row.assigneeName ?? t('queues.unassigned')}</span>
+                  <span className="text-caption text-muted-foreground">{t(`metrics.sources.names.${row.source}`)}</span>
+                  <span className="min-w-0 truncate text-caption text-muted-foreground">{row.assigneeName ?? t('queues.unassigned')}</span>
                 </span>
                 {titleExtras(row)}
               </li>

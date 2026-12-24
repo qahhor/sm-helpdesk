@@ -57,6 +57,15 @@ test('author creates an instruction from the list: space, section, template, and
     const row = page.getByTestId('kb-list').locator(`[data-article="${article!.number}"]`);
     await expect(row.getByTestId('kb-crumbs')).toHaveText(`База знаний > Для клиентов > ${name}`);
     await expect(row.locator('[data-locale="ru"]')).toHaveText('Черновик');
+    const filters = page.getByTestId('kb-filters');
+    await filters.locator('[name="state"]').selectOption('draft');
+    await filters.locator('[name="q"]').fill('#' + article!.number);
+    await filters.getByRole('button', { name: 'Показать' }).click();
+    await expect(page).toHaveURL(/state=draft/);
+    await expect(row.locator('[data-column="state"]')).toContainText('Черновик');
+    await page.setViewportSize({ width: 360, height: 800 });
+    await row.scrollIntoViewIfNeeded();
+    expect(await row.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(360);
     await expect(page.getByTestId('kb-list').locator('[data-article]')).toHaveCount(1);
   } finally {
     await dbRows(`delete from hdk_articles where article_id in (select article_id from hdk_article_versions where title = $1)`, [title]).catch(() => undefined);

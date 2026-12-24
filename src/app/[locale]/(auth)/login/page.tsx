@@ -1,4 +1,4 @@
-import { ArrowRight, Mail, Server } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, BriefcaseBusiness, ChevronRight, Mail, Send, Server, type LucideIcon } from 'lucide-react';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -6,11 +6,11 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { getEnv } from '@/env';
 import type { Locale } from '@/i18n/locales';
 import { Link } from '@/i18n/navigation';
-import { describeLoginServer, getBotLink, safeReturnPath, signedInKind } from '@/modules/hdu/api';
+import { describeLoginServer, getBotLink, safeReturnPath, signedInKind, type LoginServerState } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { FocusNotice } from '@/ui/components/FocusNotice';
 import { buttonVariants } from '@/ui/components/button';
-import { Card, CardContent, CardHeader } from '@/ui/components/card';
+import { Card, CardContent } from '@/ui/components/card';
 import { cn } from '@/ui/cn';
 import { forgetServerAction } from './actions';
 import { LoginLinkForm } from './LoginLinkForm';
@@ -20,6 +20,13 @@ import { WidgetFragmentCapture } from '@/ui/widget/WidgetFragmentCapture';
 import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('auth.login.title');
+
+// Без общего облака адрес нужен сразу. Выбор почты заменяет и эту форму, чтобы на странице был один виджет проверки.
+function loginStep(mode: string | undefined, sent: boolean, server: LoginServerState['state']) {
+  if (mode === 'link') return sent ? 'sent' : 'email';
+  if (server === 'none' || (mode === 'server' && server !== 'remembered')) return 'address';
+  return server === 'unavailable' ? 'unavailable' : 'smartup';
+}
 
 // Вход клиента (FR-ID-01..03). Клиент общего облака видит одну кнопку. Клиент выделенного сервера
 // один раз вводит адрес своего Smartup. Список серверов не показывается нигде.
@@ -32,29 +39,27 @@ export default async function LoginPage({ searchParams }: PageProps<'/[locale]/l
   if (kind === 'staff') redirect(`/${locale}/agent`);
   if (kind === 'client') redirect(next);
 
-  const t = await getTranslations('auth.login');
-  const tl = await getTranslations('auth.link');
-  // Проверка "не робот" на формах без входа (решение 0018). Без ключа сайта виджета нет.
-  const botCheck = { siteKey: getEnv().TURNSTILE_SITE_KEY, nonce: (await headers()).get('x-nonce') ?? '', locale: locale as Locale };
-  const server = await describeLoginServer({ headers: new Headers(await headers()) });
-  const showAddress = firstParam(params.mode) === 'server' || server.state === 'none';
-  const showLink = firstParam(params.mode) === 'link';
+  const [t, tl, requestHeaders] = await Promise.all([getTranslations('auth.login'), getTranslations('auth.link.request'), headers()]);
+  const server = await describeLoginServer({ headers: new Headers(requestHeaders) });
+  const step = loginStep(firstParam(params.mode), firstParam(params.sent) === '1', server.state);
+  const showChoices = step === 'smartup' || step === 'unavailable' || (step === 'address' && server.state === 'none');
   const lookup = firstParam(params.server);
   const error = firstParam(params.error);
   const reauth = firstParam(params.reauth) === '1';
-  // Вход заново после просьбы профиля (ASVS 7.5): сервер Smartup должен спросить пароль, а не войти по своей сессии.
-  const startHref = `/${locale}/login/smartup?next=${encodeURIComponent(next)}${reauth ? '&reauth=1' : ''}`;
-  const botLink = await getBotLink();
+  const query = `next=${encodeURIComponent(next)}${reauth ? '&reauth=1' : ''}`;
+  const botCheck = { siteKey: getEnv().TURNSTILE_SITE_KEY, nonce: requestHeaders.get('x-nonce') ?? '', locale: locale as Locale };
+  const botLink = showChoices ? await getBotLink() : null;
+  const title = step === 'email' || step === 'sent' ? tl('title') : step === 'address' ? t('serverTitle') : t('title');
+  const intro = step === 'email' ? tl('intro') : step === 'smartup' ? t('intro') : null;
 
   return (
-    <Card>
-      <CardHeader>
-        <WidgetFragmentCapture />
-        <PageTitle>{t('title')}</PageTitle>
-        <p className="text-secondary-foreground">{t('intro')}</p>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {/* Действие в профиле попросило недавний вход (ASVS 7.5, решение 0067): человек вышел и входит снова. */}
+    <Card data-client-login="">
+      <WidgetFragmentCapture />
+      <CardContent className="flex flex-col gap-5 px-4 py-6 tablet:px-8 tablet:pt-8">
+        <div className="flex flex-col gap-2 text-center text-balance">
+          <PageTitle>{title}</PageTitle>
+          {intro && <p className="text-sm leading-relaxed text-secondary-foreground">{intro}</p>}
+        </div>
         {reauth && <Alert tone="info">{t('reauth')}</Alert>}
         {error && (
           <FocusNotice>
@@ -72,95 +77,117 @@ export default async function LoginPage({ searchParams }: PageProps<'/[locale]/l
           </FocusNotice>
         )}
 
-        {server.state === 'unavailable' && <Alert tone="info">{t('serverUnavailable')}</Alert>}
-
-        {(server.state === 'default' || server.state === 'remembered') && (
-          // Обычная ссылка: вход начинает обработчик /login/smartup (см. его комментарий).
-          <a href={startHref} className={cn(buttonVariants(), 'h-auto min-h-control flex-col gap-0 py-2')}>
-            <span className="inline-flex items-center gap-2">{t('signInWithSmartup')}<ArrowRight aria-hidden className="size-4" /></span>
-            {server.state === 'remembered' && <span className="text-sm font-medium opacity-90">{server.host}</span>}
+        {step === 'sent' && (
+          <>
+            <FocusNotice>
+              <Alert tone="success">{tl('sent')}</Alert>
+            </FocusNotice>
+            <Link
+              href={`/login?mode=link&${query}`}
+              className={cn(buttonVariants({ variant: 'secondary', size: null }), 'min-h-control whitespace-normal px-4 py-2 text-center')}
+            >
+              {tl('changeEmail')}
+            </Link>
+          </>
+        )}
+        {step === 'email' && (
+          <LoginLinkForm next={next} reauth={reauth} variant="primary" labels={{ email: tl('email'), submit: tl('submit') }} botCheck={botCheck} />
+        )}
+        {step === 'address' && (
+          <ServerAddressForm
+            next={next}
+            reauth={reauth}
+            initialError={lookup === 'not_found' || lookup === 'rate_limited' ? lookup : undefined}
+            labels={{
+              address: t('address'),
+              hint: t('addressHint'),
+              submit: t('continue'),
+              notFound: t('errors.serverNotFound'),
+              rateLimited: t('errors.lookupRateLimited'),
+            }}
+            botCheck={botCheck}
+          />
+        )}
+        {step === 'unavailable' && <Alert tone="info">{t('serverUnavailable')}</Alert>}
+        {step === 'smartup' && (
+          // Обычная ссылка: вход начинает обработчик /login/smartup. При повторном входе он запрашивает пароль.
+          <a
+            href={`/${locale}/login/smartup?${query}`}
+            className={cn(buttonVariants({ size: null }), 'min-h-12 flex-col gap-0 whitespace-normal px-4 py-3 text-center text-base')}
+          >
+            <span className="inline-flex items-center gap-2">
+              {t('signInWithSmartup')}
+              <ArrowRight aria-hidden className="size-5 shrink-0" />
+            </span>
+            {server.state === 'remembered' && <span className="max-w-full text-sm font-medium wrap-anywhere">{server.host}</span>}
           </a>
         )}
 
-        {(server.state === 'remembered' || server.state === 'unavailable') && (
-          <form action={forgetServerAction}>
-            <input type="hidden" name="next" value={next} />
-            <button type="submit" className="text-sm font-medium text-link underline-offset-4 hover:underline">
-              {t('changeServer')}
-            </button>
-          </form>
-        )}
-
-        {server.state === 'default' && !showAddress && (
-          <Link
-            href={`/login?mode=server&next=${encodeURIComponent(next)}`}
-            className="inline-flex min-h-11 items-center gap-2 self-center text-sm font-medium text-link underline-offset-4 hover:underline"
-          >
-            <Server className="size-4" aria-hidden />
-            {t('ownServer')}
-          </Link>
-        )}
-
-        {showAddress && server.state !== 'remembered' && (
-          <section aria-labelledby="own-server" className="flex flex-col gap-3 border-t border-border pt-4">
-            <h2 id="own-server" className="text-base font-semibold">
-              {t('ownServer')}
-            </h2>
-            {(lookup === 'not_found' || lookup === 'rate_limited') && (
-              <FocusNotice>
-                <Alert tone="danger">{t(lookup === 'not_found' ? 'errors.serverNotFound' : 'errors.lookupRateLimited')}</Alert>
-              </FocusNotice>
+        {showChoices && (
+          <div>
+            {server.state !== 'unavailable' && (
+              <div className="mb-2 flex items-center gap-3 text-sm text-muted-foreground">
+                <span className="h-px flex-1 bg-border" />
+                {t('or')}
+                <span className="h-px flex-1 bg-border" />
+              </div>
             )}
-            <ServerAddressForm
-              next={next}
-              labels={{ address: t('address'), hint: t('addressHint'), submit: t('continue') }}
-              botCheck={botCheck}
-            />
-          </section>
-        )}
-
-        {/* Вход по ссылке на подтверждённый email (FR-ID-06): для тех, кто уже подтвердил адрес в портале. */}
-        {showLink ? (
-          <section aria-labelledby="login-link" className="flex flex-col gap-3 border-t border-border pt-4">
-            <h2 id="login-link" className="text-base font-semibold">
-              {tl('request.title')}
-            </h2>
-            {firstParam(params.sent) === '1' ? (
-              <FocusNotice>
-                <Alert tone="success">{tl('request.sent')}</Alert>
-              </FocusNotice>
-            ) : (
-              <p className="text-sm text-secondary-foreground">{tl('request.intro')}</p>
+            <form method="get">
+              <input type="hidden" name="mode" value="link" />
+              <input type="hidden" name="next" value={next} />
+              {reauth && <input type="hidden" name="reauth" value="1" />}
+              <button type="submit" className={optionClass}>
+                <OptionLabel icon={Mail} label={tl('open')} />
+              </button>
+            </form>
+            {server.state === 'default' && (
+              <Link href={`/login?mode=server&${query}`} className={optionClass}>
+                <OptionLabel icon={Server} label={t('ownServer')} />
+              </Link>
             )}
-            <LoginLinkForm next={next} labels={{ email: tl('request.email'), submit: tl('request.submit') }} botCheck={botCheck} />
-          </section>
-        ) : (
-          <form method="get" className="border-t border-border pt-4">
-            <input type="hidden" name="mode" value="link" />
-            <input type="hidden" name="next" value={next} />
-            <button type="submit" className={cn(buttonVariants({ variant: 'secondary' }), 'w-full')}>
-              <Mail className="size-4" aria-hidden />
-              {tl('request.open')}
-            </button>
-          </form>
+            {(server.state === 'remembered' || server.state === 'unavailable') && (
+              <form action={forgetServerAction}>
+                <input type="hidden" name="next" value={next} />
+                {reauth && <input type="hidden" name="reauth" value="1" />}
+                <button type="submit" className={optionClass}>
+                  <OptionLabel icon={Server} label={t('changeServer')} />
+                </button>
+              </form>
+            )}
+            {botLink && (
+              <a href={botLink} rel="noopener noreferrer" className={optionClass}>
+                <OptionLabel icon={Send} label={t('botLink')} hint={t('botIntro')} external />
+              </a>
+            )}
+          </div>
         )}
-
-        {/* Запасной вход из бота (FR-ID-14): Smartup недоступен, а Telegram уже привязан. */}
-        {botLink && (
-          <p className="border-t border-border pt-4 text-sm text-secondary-foreground">
-            {t('botIntro')}{' '}
-            <a href={botLink} rel="noopener noreferrer" className="font-medium text-link underline-offset-4 hover:underline">
-              {t('botLink')}
-            </a>
-          </p>
-        )}
-
-        <p className="border-t border-border pt-4 text-center text-sm text-secondary-foreground">
-          <Link href="/staff/login" className="inline-flex min-h-11 items-center font-medium text-link underline-offset-4 hover:underline">
-            {t('staffLink')}
-          </Link>
-        </p>
       </CardContent>
+
+      <div className="rounded-b-card border-t border-border bg-card-soft px-4 py-2 text-center">
+        <Link href={showChoices ? '/staff/login' : `/login?${query}`} className="inline-flex min-h-control items-center justify-center gap-2 rounded-control text-sm font-medium text-link underline-offset-4 hover:underline">
+          {showChoices ? <BriefcaseBusiness aria-hidden className="size-4 shrink-0" /> : <ArrowLeft aria-hidden className="size-4 shrink-0" />}
+          {showChoices ? t('staffLink') : t('back')}
+        </Link>
+      </div>
     </Card>
+  );
+}
+
+// Подсказка Telegram и длинные переводы увеличивают всю область нажатия.
+const optionClass = cn(buttonVariants({ variant: 'ghost', size: null }), 'flex min-h-14 w-full gap-3 whitespace-normal py-2 text-start hover:text-link');
+
+function OptionLabel({ icon: Icon, label, hint, external }: { icon: LucideIcon; label: string; hint?: string; external?: boolean }) {
+  const Arrow = external ? ArrowUpRight : ChevronRight;
+  return (
+    <>
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-selected text-link">
+        <Icon className="size-5" aria-hidden />
+      </span>
+      <span className="flex-1 text-balance">
+        {label}
+        {hint && <span className="mt-1 block font-normal text-secondary-foreground">{hint}</span>}
+      </span>
+      <Arrow className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+    </>
   );
 }

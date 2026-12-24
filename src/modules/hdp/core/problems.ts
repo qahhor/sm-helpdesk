@@ -1,6 +1,6 @@
 import 'server-only';
 import { and, asc, desc, eq, inArray, isNotNull, ne, or, type SQL, sql } from 'drizzle-orm';
-import { containsText } from '@/db/contains';
+import { searchText } from '@/db/search';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { HdpError } from '../error';
@@ -228,27 +228,53 @@ const LIST_LIMIT = 200;
 const listRank = sql<number>`case when ${problems.status} in ('fixed', 'closed') then 1 else 0 end`;
 const listSeen = sql<Date>`coalesce(${problems.lastSeenOn}, ${problems.createdOn})`;
 
-/**
- * Список проблем. after: номер последней проблемы прошлой страницы; ключ (ранг, момент, номер) берётся из её строки,
- * поэтому страницы идут без пропусков и повторов и при равных моментах. limit по умолчанию 200.
- */
-export async function listProblemsTx(
-  tx: Tx,
-  filter: { status?: ProblemStatus | 'active'; moduleId?: string; q?: string; after?: number; limit?: number },
-): Promise<ProblemRow[]> {
+type ListFilter = {
+  original?: boolean;
+  status?: ProblemStatus | 'active'; moduleId?: string; q?: string; after?: number; limit?: number;
+  kind?: ProblemKind; visibility?: 'shown' | 'hidden'; sort?: 'recent' | 'impact'; problemId?: string | null;
+};
+
+function listConditions(filter: ListFilter) {
   const where: SQL[] = [];
-  if (filter.status === 'active') where.push(inArray(problems.status, [...ACTIVE_PROBLEM_STATUSES]));
-  else if (filter.status) where.push(eq(problems.status, filter.status));
   if (filter.moduleId) where.push(eq(problems.moduleId, filter.moduleId));
+  if (filter.kind) where.push(eq(problems.kind, filter.kind));
+  if (filter.visibility) where.push(eq(problems.showToClients, filter.visibility === 'shown'));
+  if (filter.problemId !== undefined) where.push(filter.problemId ? eq(problems.problemId, filter.problemId) : sql`false`);
   const q = filter.q?.trim();
   if (q) {
     const ref = parseProblemRef(q);
-    where.push(ref ? or(eq(problems.number, ref), containsText(problems.internalTitle, q))! : containsText(problems.internalTitle, q));
+    const profile = filter.original ? 'literal' : 'text';
+    if (ref) where.push(or(eq(problems.number, ref), searchText(problems.internalTitle, q, profile))!);
+    else for (const word of new Set(q.split(/\s+/))) where.push(searchText(problems.internalTitle, word, profile));
   }
-  if (filter.after !== undefined)
-    where.push(sql`(${listRank}, -extract(epoch from ${listSeen}), -${problems.number}) > (
-      select case when c.status in ('fixed', 'closed') then 1 else 0 end, -extract(epoch from coalesce(c.last_seen_on, c.created_on)), -c.number
+  return where;
+}
+
+// Счётчики учитывают поиск и отборы, но не текущий статус и страницу.
+export async function problemCountsTx(tx: Tx, filter: ListFilter) {
+  const groups = await tx.select({ status: problems.status, total: sql<number>`count(*)::int` })
+    .from(problems).where(and(...listConditions(filter))).groupBy(problems.status);
+  const counts: Partial<Record<ProblemStatus, number>> = {};
+  for (const row of groups) counts[row.status] = row.total;
+  return counts;
+}
+
+export async function listProblemsTx(tx: Tx, filter: ListFilter): Promise<ProblemRow[]> {
+  const where = listConditions(filter);
+  if (filter.status === 'active') where.push(inArray(problems.status, [...ACTIVE_PROBLEM_STATUSES]));
+  else if (filter.status) where.push(eq(problems.status, filter.status));
+  const ref = filter.q ? parseProblemRef(filter.q) : null;
+  const exact = ref ? sql`case when ${problems.number} = ${ref} then 0 else 1 end` : sql`0::int`;
+  const exactCursor = ref ? sql`case when c.number = ${ref} then 0 else 1 end` : sql`0::int`;
+  const impact = filter.sort === 'impact';
+  // Ключ курсора повторяет порядок сортировки, включая равные счётчики и моменты.
+  if (filter.after !== undefined) {
+    const key = impact ? sql`-${problems.ticketCount}, -${problems.orgCount},` : sql`${listRank},`;
+    const cursor = impact ? sql`-c.ticket_count, -c.org_count,` : sql`case when c.status in ('fixed', 'closed') then 1 else 0 end,`;
+    where.push(sql`(${exact}, ${key} -extract(epoch from ${listSeen}), -${problems.number}) > (
+      select ${exactCursor}, ${cursor} -extract(epoch from coalesce(c.last_seen_on, c.created_on)), -c.number
       from hdp_problems c where c.number = ${filter.after})`);
+  }
   return tx
     .select({
       problemId: problems.problemId,
@@ -262,9 +288,19 @@ export async function listProblemsTx(
       firstSeenOn: problems.firstSeenOn,
       lastSeenOn: problems.lastSeenOn,
       kind: problems.kind,
+      restoredOn: problems.restoredOn,
     })
     .from(problems)
     .where(where.length > 0 ? and(...where) : undefined)
-    .orderBy(listRank, desc(listSeen), desc(problems.number))
+    .orderBy(exact,...(impact ? [desc(problems.ticketCount), desc(problems.orgCount)] : [listRank]), desc(listSeen), desc(problems.number))
     .limit(filter.limit ?? LIST_LIMIT);
+}
+
+/** Выбор источника и просмотр связей задачи разработки. Читаем только поля списка. */
+export async function devProblemRowsTx(tx: Tx, input: { ids: string[] } | { number: number } | { words: string[] }) {
+  if ('ids' in input && !input.ids.length) return [];
+  const where = 'ids' in input ? inArray(problems.problemId, input.ids) : 'number' in input ? eq(problems.number, input.number)
+    : and(...input.words.map((word) => searchText(problems.internalTitle, word)));
+  return tx.select({ id: problems.problemId, number: problems.number, title: problems.internalTitle, status: problems.status })
+    .from(problems).where(where).orderBy(desc(problems.number)).limit('ids' in input ? input.ids.length : 6);
 }

@@ -48,7 +48,16 @@ test('массовое назначение из очереди: итог по �
   await main(page).getByLabel(`Выбрать SUP-${first}`).check();
   await main(page).getByLabel(`Выбрать SUP-${second}`).check();
   const bar = main(page).getByRole('form', { name: 'Действия с выбранными' });
+  const apply = bar.getByRole('button', { name: 'Применить к выбранным' });
+  await expect(apply).toBeDisabled();
+  await bar.getByLabel('Действие').selectOption('unassign');
+  await apply.click();
+  const confirmation = page.getByRole('dialog', { name: 'Снять назначение' });
+  await expect(confirmation).toContainText('Количество обращений: 2');
+  await page.keyboard.press('Escape');
+  await expect(confirmation).toBeHidden();
   await bar.getByLabel('Действие').selectOption('assign');
+  await expect(apply).toBeDisabled();
   await bar.getByLabel('Исполнитель').selectOption({ label: 'Камила' });
   await bar.getByRole('button', { name: 'Применить к выбранным' }).click();
   await expect(bar.getByRole('status')).toContainText('Готово: 2');

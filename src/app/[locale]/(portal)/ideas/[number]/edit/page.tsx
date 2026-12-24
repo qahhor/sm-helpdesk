@@ -35,7 +35,7 @@ export default async function EditIdeaPage({ params }: { params: Promise<{ numbe
         {ideaRef(idea.number)}
       </Link>
       <PageTitle>{t('page.editTitle')}</PageTitle>
-      <Card className="p-4">
+      <Card className="p-4 tablet:p-5">
         <EditIdeaForm
           number={idea.number}
           initial={{ title: idea.original.title, body: idea.original.body, moduleId: idea.moduleId ?? '', showOrg: idea.showOrg }}

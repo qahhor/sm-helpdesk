@@ -41,9 +41,18 @@ test('очередь утверждения: новые записи выдел�
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await fits(page), `ширина ${width}`).toBe(true);
+    if (width === 360) {
+      const key = await row.getByRole('link').boundingBox();
+      const moduleCell = await row.locator('td').nth(1).boundingBox();
+      expect(key!.y + key!.height).toBeLessThanOrEqual(moduleCell!.y);
+    }
   }
   expect(await seriousAxe(page)).toEqual([]);
 
+  await main(page).locator('#code-q').fill('остатка WAREHOUSE');
+  await main(page).locator('#code-q').press('Enter');
+  await expect(page).toHaveURL(/q=/);
+  await expect(row).toContainText('Недостаточно остатка');
   await row.getByRole('link', { name: orders }).click();
   const card = main(page).locator('[data-code-card]');
   await expect(card).toContainText('Недостаточно остатка товара {product} на складе {warehouse}');
@@ -57,6 +66,9 @@ test('очередь утверждения: новые записи выдел�
   await main(page).getByRole('button', { name: 'Утвердить' }).click();
   await expect(main(page).getByText('Запись утверждена.', { exact: false })).toBeVisible();
   await expect(card).toContainText('Утверждено');
+  await expect(main(page).getByTestId('code-back')).toHaveAttribute('href', /q=/);
+  await card.getByRole('checkbox').first().check();
+  await expect(card.getByRole('checkbox').first()).toBeChecked();
   expect(await dbRows(`select status from hda_code_error_entries where key = $1`, [orders])).toEqual([{ status: 'approved' }]);
 
   await page.goto(`/ru/agent/code-knowledge/${encodeURIComponent(stock)}`);

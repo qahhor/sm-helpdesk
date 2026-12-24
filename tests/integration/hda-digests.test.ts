@@ -95,3 +95,44 @@ test('без настройки чата команды сообщения не�
   const bad = await report(reportArgs({ chat: { numbers: { hack: 1 } } }));
   expect(JSON.parse(bad.content[0]!.text)).toEqual({ error: 'invalid_arguments' });
 });
+
+test('Сводки. Сначала свежие, счётчики учитывают весь поиск, страницы не пересекаются', async () => {
+  const agent = await seedAgentToken({ tools: ['create_report'] });
+  // Одинаковое время внутри группы, разные версии UUID и порядок создания, обратный сортировке UUID.
+  const older = 'ffffffff-ffff-4fff-bfff-ffffffffffff';
+  const latest = '00000000-0000-4000-8000-000000000001';
+  await pools.root.query(
+    `insert into hda_agent_reports(report_id,kind,title,body,token_id) values ($1,'morning','Поставка','Текст',$2)`,
+    [older, agent.tokenId],
+  );
+  await pools.root.query(
+    `insert into hda_agent_reports(kind,title,body,token_id)
+     select 'morning','Поставка','Текст',$1 from generate_series(1,50)`,
+    [agent.tokenId],
+  );
+  await pools.root.query(
+    `insert into hda_agent_reports(report_id,kind,title,body,token_id,chat_fields)
+     values ($1,'morning','Поставка','Текст',$2,'{"numbers":{"sla_risk":0}}'),
+            (uuidv7(),'ideas','Поставка','Текст',$2,null),
+            (uuidv7(),'morning','Маршрут','Текст',$2,null)`,
+    [latest,agent.tokenId],
+  );
+  const ctx = staffCtx(f.l1);
+  await markDigestReviewed(ctx, {id:older});
+  const query = {q:'Поставка',kind:'morning',days:7};
+  const first = await listDigests(ctx,query);
+  expect(first.items[0]).toMatchObject({id:latest,risk:0});
+  expect(first.items[1]?.risk).toBeNull();
+  expect(first.items[0]).not.toHaveProperty('body');
+  expect(first.totals).toEqual({reviewed:1,unverified:51});
+  expect(first.items).toHaveLength(50);
+  const last = await listDigests(ctx,{...query,cursor:first.nextCursor});
+  expect(last.totals).toEqual(first.totals);
+  expect(last.items.at(-1)?.id).toBe(older);
+  expect(last.items).toHaveLength(2);
+  expect(new Set([...first.items,...last.items].map(r=>r.id)).size).toBe(52);
+  const marked = await listDigests(ctx,{...query,status:'reviewed'});
+  expect(marked.items.map(r=>r.id)).toEqual([older]);
+  expect(marked.totals).toEqual(first.totals);
+  await expect(listDigests(ctx,{...query,days:-1})).rejects.toMatchObject({code:'invalid_input'});
+});

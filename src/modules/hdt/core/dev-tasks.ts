@@ -1,5 +1,6 @@
 import 'server-only';
-import { and, eq, inArray } from 'drizzle-orm';
+import { searchText } from '@/db/search';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { StaffActor } from '@/db/with-actor';
 import { moduleCodesTx } from '@/modules/hdr/api';
@@ -140,4 +141,13 @@ async function devTaskSourceTx(tx: Tx, number: number): Promise<DevTaskSource | 
   const { moduleId, ...rest } = row;
   const moduleCode = moduleId ? ((await moduleCodesTx(tx, [moduleId])).get(moduleId) ?? null) : null;
   return { ...rest, moduleCode };
+}
+
+/** Выбор источника и просмотр связей задачи разработки. Читаем только поля списка. */
+export async function devTicketRowsTx(tx: Tx, input: { ids: string[] } | { number: number } | { words: string[] }) {
+  if ('ids' in input && !input.ids.length) return [];
+  const where = 'ids' in input ? inArray(tickets.ticketId, input.ids) : 'number' in input ? eq(tickets.number, input.number)
+    : and(...input.words.map((word) => searchText(tickets.title, word)));
+  return tx.select({ id: tickets.ticketId, number: tickets.number, title: tickets.title, status: tickets.status, orgId: tickets.orgId, mergedIntoId: tickets.mergedIntoId })
+    .from(tickets).where(where).orderBy(desc(tickets.number)).limit('ids' in input ? input.ids.length : 6);
 }

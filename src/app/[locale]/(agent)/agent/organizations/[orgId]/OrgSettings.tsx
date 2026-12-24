@@ -6,6 +6,7 @@ import { listOrgDomains, type StaffContext } from '@/modules/hdu/api';
 
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
+import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SectionCard } from '@/ui/components/SectionCard';
 import { Select } from '@/ui/components/select';
 import { setContractEndAction, setOrgAiAction, setOrgChatAction, setOrgSmartupAction, setPilotAction, updateOrgSettingsAction } from './actions';
@@ -31,19 +32,36 @@ type Org = {
   smartupVersion: string | null;
 };
 
-export async function OrgSettings({ staff, org, canManage, isAdmin, pilot }: { staff: StaffContext; org: Org; canManage: boolean; isAdmin: boolean; pilot: boolean | null }) {
+export async function OrgSettings({ staff, org, canManage, isAdmin, pilot, list }: { list: string; staff: StaffContext; org: Org; canManage: boolean; isAdmin: boolean; pilot: boolean | null }) {
   const t = await getTranslations('agent');
   const d = await getDates();
   const domains = await listOrgDomains(staff, org.orgId);
-  const hidden = <input type="hidden" name="orgId" value={org.orgId} />;
+  const hidden = <>
+    <input type="hidden" name="orgId" value={org.orgId} />
+    {list && <input type="hidden" name="list" value={list} />}
+  </>;
+  const sections = [
+    ...(canManage ? [['category', t('orgs.category')], ['ai', t('orgs.ai')]] : []),
+    ...(canManage && org.kind === 'client' ? [['chat', t('orgs.chat.title')], ['modules', t('orgs.smartup.title')]] : []),
+    ...(pilot !== null ? [['pilot', t('orgs.pilot.title')]] : []),
+    ...(canManage ? [['contract', t('orgs.contract.title')]] : []),
+    ['domains', t('orgs.domains.title')],
+    ...(org.kind === 'client' ? [['billing', t('orgs.record.billing')]] : []),
+  ];
 
   return (
     <>
+      <nav aria-label={t('orgs.record.options')} className="flex flex-wrap items-center gap-1 rounded-card border border-border bg-card p-2">
+        {sections.map(([id, label]) => (
+          <a key={id} href={'#org-' + id} className="inline-flex min-h-control-small items-center rounded-control px-2.5 text-sm font-medium text-link hover:bg-selected">{label}</a>
+        ))}
+        {!canManage && <span className="ms-auto px-2 text-xs text-secondary-foreground">{t('orgs.record.readOnly')}</span>}
+      </nav>
       {canManage && (
-        <SectionCard title={t('orgs.settingsTitle')}>
-          <form action={updateOrgSettingsAction} className="flex flex-col gap-4">
+        <SectionCard id="org-category" className="scroll-mt-16" title={t('orgs.settingsTitle')}>
+          <form action={updateOrgSettingsAction} className="flex flex-wrap items-end gap-3">
             {hidden}
-            <div className="flex max-w-md flex-col gap-1">
+            <div className="flex min-w-0 grow basis-52 flex-col gap-1">
               <Label htmlFor="field-category">{t('orgs.categoryLabel')}</Label>
               <Select id="field-category" name="category" defaultValue={org.category ?? ''}>
                 <option value="">{t('orgs.categoryNone')}</option>
@@ -54,7 +72,7 @@ export async function OrgSettings({ staff, org, canManage, isAdmin, pilot }: { s
                 ))}
               </Select>
             </div>
-            <SubmitButton className="self-start">
+            <SubmitButton className="h-field">
               {t('orgs.saveSettings')}
             </SubmitButton>
           </form>
@@ -62,7 +80,8 @@ export async function OrgSettings({ staff, org, canManage, isAdmin, pilot }: { s
       )}
 
       {canManage && (
-        <SectionCard title={t('orgs.ai')}>
+        <SectionCard id="org-ai" className="scroll-mt-16" title={t('orgs.ai')}
+          action={<StatusLabel tone={org.isAiEnabled ? 'green' : 'gray'}>{t(org.isAiEnabled ? 'orgs.aiOn' : 'orgs.aiOff')}</StatusLabel>}>
           {org.isAiEnabled ? (
             <form action={setOrgAiAction} className="flex flex-col gap-3">
               {hidden}
@@ -103,7 +122,8 @@ export async function OrgSettings({ staff, org, canManage, isAdmin, pilot }: { s
       {/* Чат с поддержкой (решение 0304): включают и выключают care и admin, служебной организации его нет. */}
       {canManage && org.kind === 'client' && (
         <div data-testid="org-chat-card">
-          <SectionCard title={t('orgs.chat.title')}>
+          <SectionCard id="org-chat" className="scroll-mt-16" title={t('orgs.chat.title')}
+            action={<StatusLabel tone={org.isChatEnabled ? 'green' : 'gray'}>{t(org.isChatEnabled ? 'orgs.chat.on' : 'orgs.chat.off')}</StatusLabel>}>
             <form action={setOrgChatAction} className="flex flex-col gap-3">
               {hidden}
               <input type="hidden" name="enabled" value={org.isChatEnabled ? 'false' : 'true'} />
@@ -122,7 +142,7 @@ export async function OrgSettings({ staff, org, canManage, isAdmin, pilot }: { s
       {canManage && org.kind === 'client' && <OrgSmartup staff={staff} org={org} hidden={hidden} />}
 
       {pilot !== null && (
-        <SectionCard title={t('orgs.pilot.title')}>
+        <SectionCard id="org-pilot" className="scroll-mt-16" title={t('orgs.pilot.title')}>
           <p className="text-sm text-secondary-foreground" data-testid="org-pilot">
             {t(pilot ? 'orgs.pilot.on' : 'orgs.pilot.off')}
           </p>
@@ -141,7 +161,7 @@ export async function OrgSettings({ staff, org, canManage, isAdmin, pilot }: { s
       {/* Дата окончания договора (ТЗ 14.6; волна 7, T2): видят care и admin, задаёт только администратор. */}
       {canManage && (
         <div data-testid="org-contract">
-          <SectionCard title={t('orgs.contract.title')} description={t('orgs.contract.hint')}>
+          <SectionCard id="org-contract" className="scroll-mt-16" title={t('orgs.contract.title')} description={t('orgs.contract.hint')}>
             <p className="text-sm text-secondary-foreground" data-testid="org-contract-end">
               {org.contractEndsOn ? t('orgs.contract.endsOn', { date: d.date(new Date(`${org.contractEndsOn}T00:00:00Z`), 'UTC') }) : t('orgs.contract.none')}
             </p>
@@ -166,7 +186,7 @@ export async function OrgSettings({ staff, org, canManage, isAdmin, pilot }: { s
         </div>
       )}
 
-      <EmailDomains orgId={org.orgId} domains={domains} canManage={canManage} />
+      <EmailDomains list={list} orgId={org.orgId} domains={domains} canManage={canManage} />
     </>
   );
 }
@@ -181,20 +201,20 @@ async function OrgSmartup({ staff, org, hidden }: { staff: StaffContext; org: Or
   const chosen = new Set(org.smartupModuleIds);
   return (
     <div data-testid="org-smartup-card">
-      <SectionCard title={t('title')}>
+      <SectionCard id="org-modules" className="scroll-mt-16" title={t('title')}>
         <form action={setOrgSmartupAction} className="flex flex-col gap-4">
           {hidden}
           <p id="org-smartup-text" className="text-sm text-secondary-foreground">
             {t('text')}
           </p>
-          <fieldset className="flex flex-col gap-2" aria-describedby="org-smartup-hint">
+          <fieldset className="flex min-w-0 flex-col gap-2" aria-describedby="org-smartup-hint">
             <legend className="mb-1 text-sm font-semibold">{t('modules')}</legend>
             {modules.length === 0 ? (
               <p className="text-sm text-secondary-foreground">{t('noModules')}</p>
             ) : (
-              <div className="grid gap-2 tablet:grid-cols-2">
+              <div className="grid min-w-0 gap-2 tablet:grid-cols-2">
                 {modules.map((m) => (
-                  <label key={m.moduleId} className="flex min-h-11 items-center gap-2 text-sm">
+                  <label key={m.moduleId} className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-control border border-border px-3 py-2 text-sm wrap-anywhere has-checked:border-primary has-checked:bg-selected has-checked:text-selected-foreground">
                     <Checkbox name="moduleIds" value={m.moduleId} defaultChecked={chosen.has(m.moduleId)} />
                     {m.name}
                   </label>

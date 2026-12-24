@@ -1,4 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { SearchField } from '@/ui/components/SearchField';
+import { listQuery } from '@/lib/list-search';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -47,6 +49,7 @@ const TONE: Record<SolutionListStatus, StatusTone> = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function SolutionsPage({ searchParams }: { searchParams: Promise<{ status?: string; module?: string; lang?: string; review?: string; space?: string; section?: string; tag?: string; verify?: string; period?: string }> }) {
+  const find = listQuery(await searchParams);
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.solutions');
@@ -76,8 +79,8 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
   const spaceNameOf = new Map(spaces.map((space) => [space.spaceId, spaceName(space.names, place, space.code)]));
   const sectionNameOf = new Map(details.flatMap((detail) => detail.sections.map((section) => [section.sectionId, spaceName(section.names, place, s('space.noSection'))] as const)));
   const [mine, all, modules] = await Promise.all([
-    listSolutions(staff, { mine: true }),
-    listSolutions(staff, {
+    listSolutions(staff, { q:find, mine: true }),
+    listSolutions(staff, { q:find,
       ...(status ? { status } : {}),
       ...(moduleId ? { moduleId } : {}),
       ...(lang ? { locale: lang } : {}),
@@ -198,6 +201,7 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
         }
       />
       <SectionNav {...await kbSectionNav(staff, 'articles', spaces)}>
+        <SearchField q={find} name="find" />
         <Tabs label={l('tabs.label')} items={kbTabs(l)} current="solutions" />
         <div className="flex flex-col gap-6">
           <p className="text-sm text-secondary-foreground" data-testid="solutions-period">{s('periodNote', { period: mt(`periods.${period === null ? 'all' : String(period)}`) })}</p>

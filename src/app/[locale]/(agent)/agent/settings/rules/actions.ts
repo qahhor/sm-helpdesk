@@ -3,7 +3,8 @@
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isHduError, requireStaffActor, searchOrganizations, type StaffContext } from '@/modules/hdu/api';
-import { deleteRule, dryRunRule, isHdwError, moveRule, restoreBuiltinRule, saveRule, setRuleEnabled } from '@/modules/hdw/api';
+import { ruleFilters, ruleQuery } from './directory';
+import { RULE_EVENTS, deleteRule, dryRunRule, isHdwError, moveRule, restoreBuiltinRule, saveRule, setRuleEnabled } from '@/modules/hdw/api';
 import type { Issue } from './rule-draft';
 import { actionTexts } from '@/ui/automation/run-text';
 import { priorityText } from '@/ui/ticket-status';
@@ -42,7 +43,7 @@ async function failure(error: unknown): Promise<RuleFormState> {
 }
 
 /** Сохранить правило из редактора. Успех: переход на страницу правила; отказ: текст и места ошибок. */
-export async function saveRuleAction(json: string): Promise<RuleFormState> {
+export async function saveRuleAction(json: string, filters: Record<string, unknown> = {}): Promise<RuleFormState> {
   const staff = await requireStaffActor({ roles: ['admin'] });
   const locale = await getLocale();
   const rule = ruleOf(json);
@@ -53,7 +54,7 @@ export async function saveRuleAction(json: string): Promise<RuleFormState> {
   } catch (error) {
     return failure(error);
   }
-  redirect(`/${locale}/agent/settings/rules/${ruleId}?done=${isNew ? 'created' : 'saved'}`);
+  redirect(`/${locale}/agent/settings/rules/${ruleId}${ruleQuery(ruleFilters(filters, RULE_EVENTS), { done: isNew ? 'created' : 'saved' })}`);
 }
 
 /** Пробный прогон правила из редактора, в том числе несохранённого. Ничего не меняет. */
@@ -94,21 +95,22 @@ export async function searchRuleOrgsAction(query: string): Promise<{ value: stri
 }
 
 /** back: правило, на страницу которого вернуть отказ; stay: и успех тоже показать на его странице (HDW1, У4). */
-async function run(action: (staff: StaffContext) => Promise<void>, done: string, back?: string, stay = false): Promise<never> {
+async function run(form: FormData, action: (staff: StaffContext) => Promise<void>, done: string, back?: string, stay = false): Promise<never> {
   const staff = await requireStaffActor({ roles: ['admin'] });
+  const filters = ruleFilters(Object.fromEntries(form), RULE_EVENTS);
   const list = `/${await getLocale()}/agent/settings/rules`;
   const page = back ? `${list}/${back}` : list;
   try {
     await action(staff);
   } catch (error) {
     if (!isHdwError(error)) throw error;
-    redirect(`${page}?error=${KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input'}`);
+    redirect(`${page}${ruleQuery(filters, { error: KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input' })}`);
   }
-  redirect(`${stay ? page : list}?done=${done}`);
+  redirect(`${stay ? page : list}${ruleQuery(filters, { done })}`);
 }
 
 export async function moveRuleAction(form: FormData): Promise<void> {
-  await run((staff) => moveRule(staff, { ruleId: text(form, 'ruleId'), direction: text(form, 'direction') }), 'moved');
+  await run(form, (staff) => moveRule(staff, { ruleId: text(form, 'ruleId'), direction: text(form, 'direction') }), 'moved');
 }
 
 /** Включить или выключить. С поля from=rule итог показывается на странице правила, а не в списке (HDW1, У4). */
@@ -116,26 +118,27 @@ export async function setRuleEnabledAction(form: FormData): Promise<void> {
   const enabled = text(form, 'enabled') === 'true';
   const ruleId = text(form, 'ruleId');
   const onPage = text(form, 'from') === 'rule' && /^[0-9a-f-]{36}$/.test(ruleId);
-  await run((staff) => setRuleEnabled(staff, { ruleId, enabled }), enabled ? 'enabled' : 'disabled', onPage ? ruleId : undefined, onPage);
+  await run(form, (staff) => setRuleEnabled(staff, { ruleId, enabled }), enabled ? 'enabled' : 'disabled', onPage ? ruleId : undefined, onPage);
 }
 
 export async function deleteRuleAction(form: FormData): Promise<void> {
   const ruleId = text(form, 'ruleId');
   // Отказ показывается на странице правила, если идентификатор похож на настоящий.
-  await run((staff) => deleteRule(staff, { ruleId }), 'deleted', /^[0-9a-f-]{36}$/.test(ruleId) ? ruleId : undefined);
+  await run(form, (staff) => deleteRule(staff, { ruleId }), 'deleted', /^[0-9a-f-]{36}$/.test(ruleId) ? ruleId : undefined);
 }
 
 /** "Вернуть исходное" у предустановленного правила (решение 2 плана M8): итог показывается на странице правила. */
 export async function restoreBuiltinRuleAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor({ roles: ['admin'] });
   const ruleId = text(form, 'ruleId');
+  const filters = ruleFilters(Object.fromEntries(form), RULE_EVENTS);
   const list = `/${await getLocale()}/agent/settings/rules`;
   const page = /^[0-9a-f-]{36}$/.test(ruleId) ? `${list}/${ruleId}` : list;
   try {
     await restoreBuiltinRule(staff, { ruleId });
   } catch (error) {
     if (!isHdwError(error)) throw error;
-    redirect(`${page}?error=${KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input'}`);
+    redirect(`${page}${ruleQuery(filters, { error: KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input' })}`);
   }
-  redirect(`${page}?done=restored`);
+  redirect(`${page}${ruleQuery(filters, { done: 'restored' })}`);
 }

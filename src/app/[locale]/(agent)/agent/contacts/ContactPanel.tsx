@@ -14,12 +14,14 @@ export async function ContactPanel({
   orgId,
   ticketId,
   callId,
+  collapseScript = false,
 }: {
   staff: StaffContext;
   personId?: string;
   orgId: string;
   ticketId?: string;
   callId?: string;
+  collapseScript?: boolean;
 }) {
   if (!(await inContactScope(staff, orgId))) return null;
   const board = await contactBoard(staff, { orgId, ticketId, callId, personId }, verifiedCallsTx).catch((error) => {
@@ -55,8 +57,8 @@ export async function ContactPanel({
         )}
       </div>
       {embedded && item && item.status === 'open' && item.ownerId === staff.actor.userId && (
-        <details key={item.contactId} data-contact-panel open>
-          <summary className="cursor-pointer font-semibold">{detail('inline')}</summary>
+        <details key={item.contactId} data-contact-panel open={!collapseScript}>
+          <summary className="cursor-pointer rounded-control py-1 font-semibold outline-none hover:text-link focus-visible:ring-2 focus-visible:ring-ring">{detail('inline')}</summary>
           <Conversation ctx={staff} item={item} v={await view(embedded)} />
         </details>
       )}

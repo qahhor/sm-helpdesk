@@ -1,5 +1,7 @@
 'use client';
 
+import { ChatTools, type ChatToolsLabels } from '../../chat/ChatTools';
+import { Send } from 'lucide-react';
 import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
@@ -24,12 +26,17 @@ import { responseOutcome, unsentVisible } from '@/ui/realtime/send-queue';
 export type ReplyLabels = {
   reply: string;
   placeholder: string;
+  restored: string;
+  addQuestion: string;
+  shortcut: string;
+  emptyReply: string;
   send: string;
   /** "Отправляем ответ..." на время отправки (UX6, К5). */
   sending: string;
   busy: string;
   errors: Record<string, string>;
   files: FilePickerLabels;
+  chatTools?: Pick<ChatToolsLabels, 'removeFailed' | 'keepOpen'>;
   /** Пометка "не отправлено" в живом чате. */
   unsent?: UnsentLabels & { newRequest: string };
 };
@@ -43,7 +50,7 @@ function refusedCode(refused: { status: number; code: string | null }): string {
 }
 
 /** chat: живой чат (C3): ввод шлёт сигнал "клиент печатает". */
-type ReplyProps = { userId: string; number: number; accept: string; maxFiles: number; labels: ReplyLabels; sent: boolean; chat?: boolean };
+type ReplyProps = { userId: string; number: number; accept: string; maxFiles: number; labels: ReplyLabels; sent: boolean; chat?: boolean; initialBody?: string };
 
 export function ReplyForm(props: ReplyProps) {
   const key = useMemo(() => draftKey(props.userId, `reply-${props.number}`), [props.userId, props.number]);
@@ -73,6 +80,7 @@ function Fields({
   maxFiles,
   labels,
   chat = false,
+  initialBody = '',
   draftKey: key,
   hydrated,
   draft,
@@ -81,13 +89,25 @@ function Fields({
   const router = useRouter();
   const typing = useChatTyping(portalRequest, chat);
   const [state, action, pending] = useActionState(replyAction, INITIAL);
-  const [body, setBody] = useState(draft?.body ?? '');
+  // Вопрос с главной в уже открытом чате. Существующий ответ не заменяем и ничего не отправляем.
+  const [body, setBody] = useState(draft?.body ?? initialBody);
+  const [question, setQuestion] = useState(draft?.body && draft.body !== initialBody ? initialBody : '');
+  useEffect(() => {
+    if (!hydrated || !initialBody) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('fromChat')) return;
+    url.searchParams.delete('fromChat');
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  }, [hydrated, initialBody]);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   useTypedBeforeHydration(fieldRef, !hydrated, (typed) => {
     setBody(typed);
     onEarlyInput();
   });
+  const [empty, setEmpty] = useState(false);
+  const [restored, setRestored] = useState(Boolean(draft?.body));
   const [uploading, setUploading] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [pickerKey, setPickerKey] = useState(0);
   // Файлы сообщения живого чата: только в памяти страницы, на устройство уходит один текст (решение 0277).
   const files = useRef<string[]>([]);
@@ -103,6 +123,7 @@ function Fields({
         }).catch(() => null),
       ),
     onSent: (message) => {
+      setQuestion('');
       files.current = [];
       setPickerKey((k) => k + 1);
       setBody((current) => (current === message.body ? '' : current));
@@ -129,6 +150,7 @@ function Fields({
   // Приёмы формы создания (M10; UX6, К5): на время отправки статус словами и занятая кнопка, повторное нажатие не
   // уходит; после ответа сервера с ошибкой фокус на сообщении. В живом чате занятость берётся из очереди сообщений.
   const busy = pending || chatBusy;
+  const queued = chat && unsentVisible(queue.state);
   const errorRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (state.error) revealError(errorRef.current);
@@ -137,6 +159,16 @@ function Fields({
     <form
       action={action}
       onSubmit={(event) => {
+        if (hydrated && !fieldRef.current?.value.trim()) {
+          event.preventDefault();
+          setEmpty(true);
+          revealError(fieldRef.current);
+          return;
+        }
+        if (failed || queued) {
+          event.preventDefault();
+          return;
+        }
         if (!chat) {
           if (pending || uploading) {
             event.preventDefault();
@@ -150,32 +182,63 @@ function Fields({
         files.current = new FormData(event.currentTarget).getAll('attachmentIds').map(String);
         queue.submit(body);
       }}
-      className="flex flex-col gap-3"
+      className="flex min-w-0 flex-col gap-2 rounded-card bg-card p-3 shadow-hairline tablet:p-4"
       noValidate
       data-ready={hydrated ? '' : undefined}
     >
       <input type="hidden" name="number" value={number} />
       {error && <FormError ref={errorRef}>{error}</FormError>}
-      <Label htmlFor="field-body">{labels.reply}</Label>
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <Label htmlFor="field-body" data-required="" className="font-semibold">{labels.reply}</Label>
+        {restored && body && <span role="status" className="text-caption text-link">{labels.restored}</span>}
+      </div>
       <Textarea
         id="field-body"
         name="body"
         required
+        readOnly={Boolean(labels.chatTools && busy)}
         maxLength={20000}
         placeholder={labels.placeholder}
         value={body}
         ref={fieldRef}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          if (!event.repeat && !busy && !uploading) event.currentTarget.form?.requestSubmit();
+        }}
         onChange={(event) => {
+          setEmpty(false);
+          setRestored(false);
           setBody(event.target.value);
           if (!hydrated) onEarlyInput();
           typing();
           // Текст изменён после сбоя: это уже другое сообщение, само оно не уйдёт.
-          if (queue.state.unsent && event.target.value !== queue.state.unsent.body) queue.drop();
+          if (queue.state.refused || (queue.state.unsent && event.target.value !== queue.state.unsent.body)) queue.drop();
         }}
-        className="min-h-24"
-        aria-invalid={error ? true : undefined}
-        aria-describedby={chat && unsentVisible(queue.state) ? 'field-body-unsent' : undefined}
+        className={labels.chatTools ? 'min-h-16 max-h-48 scroll-mt-28' : 'min-h-24 scroll-mt-28'}
+        aria-keyshortcuts="Control+Enter Meta+Enter"
+        aria-invalid={empty || error ? true : undefined}
+        aria-describedby={empty ? 'field-body-empty' : chat && unsentVisible(queue.state) ? 'field-body-unsent' : undefined}
       />
+      {empty && <p role="alert" id="field-body-empty" className="text-sm text-destructive-on-bg">{labels.emptyReply}</p>}
+      {question && (
+        <Button
+          type="button"
+          variant="secondary"
+          className="h-auto min-h-control whitespace-normal py-2 tablet:self-start"
+          disabled={busy || body.length + question.length + 1 > 20000}
+          onClick={() => {
+            setBody(body.trim() ? `${body}\n${question}` : question);
+            setQuestion('');
+            setEmpty(false);
+            setRestored(false);
+            if (queue.state.unsent) queue.drop();
+            fieldRef.current?.focus();
+          }}
+        >
+          {labels.addQuestion}
+        </Button>
+      )}
       {chat && labels.unsent && (
         <UnsentNotice
           id="field-body-unsent"
@@ -191,16 +254,37 @@ function Fields({
           }
         />
       )}
-      <FilePicker key={pickerKey} accept={accept} maxFiles={maxFiles} labels={labels.files} onBusyChange={setUploading} />
-      {uploading && <p className="text-sm text-muted-foreground">{labels.busy}</p>}
-      <div className="flex flex-col items-end">
-        <Button type="submit" disabled={busy || uploading} aria-busy={busy || undefined}>
-          {labels.send}
-        </Button>
-        <p role="status" className="break-words text-sm text-muted-foreground">
-          {busy ? labels.sending : ''}
-        </p>
-      </div>
+      {labels.chatTools ? (
+        <ChatTools key={pickerKey} accept={accept} maxFiles={maxFiles} labels={{ ...labels, ...labels.chatTools }}
+          busy={busy} empty={!body.trim()} queued={queued} uploading={uploading} failed={failed}
+          onUploading={setUploading} onFailed={setFailed} onFilesEdited={refused ? queue.drop : undefined} />
+      ) : (
+        <>
+          <FilePicker
+            key={pickerKey}
+            accept={accept}
+            maxFiles={maxFiles}
+            labels={labels.files}
+            onBusyChange={setUploading}
+            rowLabel
+            row={(attach) => (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {attach}
+                <div className="ms-auto flex flex-wrap items-center justify-end gap-3">
+                  <span className="hidden text-caption text-muted-foreground laptop:block">{labels.shortcut}</span>
+                  <Button type="submit" disabled={busy || uploading} aria-busy={busy || undefined}>
+                    <Send aria-hidden className="hidden size-4 tablet:block" />
+                    {labels.send}
+                  </Button>
+                </div>
+              </div>
+            )}
+          />
+          <p role="status" className="break-words text-sm text-muted-foreground empty:sr-only">
+            {uploading ? labels.busy : busy ? labels.sending : ''}
+          </p>
+        </>
+      )}
     </form>
   );
 }

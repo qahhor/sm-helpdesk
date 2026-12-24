@@ -11,7 +11,9 @@ export type SidePanelProps = { review: ComponentProps<typeof ReviewPanel>; child
 export function SidePanel({ review, children }: SidePanelProps) {
   return (
     <>
-      <ReviewPanel {...review} />
+      <div id="kb-readiness" tabIndex={-1} className="min-w-0 scroll-mt-header">
+        <ReviewPanel {...review} />
+      </div>
       {children}
     </>
   );

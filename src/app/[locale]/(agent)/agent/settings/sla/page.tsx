@@ -1,3 +1,8 @@
+import { CalendarDays, CalendarClock, Clock3, Gamepad2, Layers, Timer, MessagesSquare, BriefcaseBusiness } from 'lucide-react';
+import { PriorityBadge } from '@/ui/components/PriorityBadge';
+import { StatusLabel } from '@/ui/components/StatusLabel';
+import { WeekEditor } from './WeekEditor';
+import type { SlaUi } from './editor';
 import { getLocale, getTranslations } from 'next-intl/server';
 import type { Locale } from '@/i18n/locales';
 import { CLIENT_CATEGORIES, loadSlaConfig, type Priority } from '@/modules/hdr/api';
@@ -12,7 +17,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { settingsNav } from '../sections';
-import { type PolicyValues, saveCalendarAction, savePickupAction, saveSalesSlaAction, saveSlaCategoryAction } from './actions';
+import { type PolicyValues, savePickupAction, saveSalesSlaAction, saveSlaCategoryAction } from './actions';
 import { priorityText } from '@/ui/ticket-status';
 import { HolidaysForm } from './HolidaysForm';
 import { SlaPoliciesForm } from './SlaPoliciesForm';
@@ -76,6 +81,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
   const staff = await requireStaffActor({ roles: ['admin'] });
   const t = await getTranslations('agent');
   const locale = await getLocale();
+  const ui = t.raw('settings.sla.ui') as SlaUi;
   const { done, error } = await searchParams;
   const config = await loadSlaConfig(staff.actor);
   const [pickup, timings, salesMinutes, waitGame] = await Promise.all([readPickup(staff), readTimings(staff), readSalesSla(staff), readWaitGame(staff)]);
@@ -126,43 +132,56 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
             <a href={`#holidays-${year + 1}`} className="font-semibold underline">{t('settings.sla.editHolidays')}</a>
           </Alert>
         )}
-        <p className="text-secondary-foreground">{t('settings.sla.intro')}</p>
-        {/* Фраза о новых расчётах вверху, до полей (аудит удобства, С7). */}
-        <p className="text-sm text-secondary-foreground">{t('settings.sla.appliesToNew')}</p>
-
-        <section aria-labelledby="sla-policies" className="flex flex-col gap-3">
-          <SectionTitle id="sla-policies">
-            {t('settings.sla.policiesTitle')}
-          </SectionTitle>
-          <div className="grid grid-cols-2 gap-2 desktop:grid-cols-4">
+        <nav aria-label={ui.nav} className="flex flex-wrap gap-1 rounded-card bg-card p-2 shadow-hairline">
+          {([
+            ['sla-policies', ui.terms, Timer], ['sla-calendar', ui.schedule, CalendarClock],
+            ['sla-holidays', ui.exceptions, CalendarDays], ['sla-categories', ui.categories, Layers],
+            ['sla-pickup', ui.processing, MessagesSquare], ['sla-sales', ui.sales, BriefcaseBusiness],
+            ['sla-timings', ui.reminders, Clock3],
+            ['sla-wait-game', ui.chat, Gamepad2],
+          ] as const).map(([key, label, Icon]) => (
+            <a href={'#' + key} key={key} title={key === 'sla-timings' ? t('settings.sla.timings.title') : undefined} className="inline-flex min-h-control-small min-w-0 items-center gap-2 rounded-control px-2 text-sm font-medium text-link hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring">
+              <Icon aria-hidden className="size-4 shrink-0" />{label}
+            </a>
+          ))}
+        </nav>
+        <section aria-labelledby="sla-policies" className="@container flex min-w-0 flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <SectionTitle className="scroll-mt-20" id="sla-policies">{t('settings.sla.policiesTitle')}</SectionTitle>
+            <span className="flex flex-wrap items-center gap-2 text-caption text-secondary-foreground">
+              {ui.saved}<span aria-hidden>·</span>{config.calendar.timeZone}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-2 @3xl:grid-cols-4">
             {PRIORITIES.map((priority) => {
               const policy = config.policies[priority];
               return (
-                // Ссылка только на заголовке приоритета, растянута на карточку: имя ссылки совпадает с видимым текстом
-                // (axe label-content-name-mismatch, приёмка KA), сроки остаются описанием.
-                <div key={priority} className="relative min-w-0 rounded-card border border-border bg-card p-3 hover:bg-accent">
-                  <a href={`#fr-${priority}`} aria-describedby={`summary-${priority}`} className="font-semibold underline after:absolute after:inset-0 focus-visible:outline-ring">{priorityText(priority)}</a>
-                  <dl id={`summary-${priority}`} className="mt-2 grid gap-2 text-sm">
-                    <div><dt className="text-xs text-secondary-foreground">{t('settings.sla.firstResponse')}</dt><dd>{t('settings.sla.summaryMinutes', { value: policy.firstResponseMinutes })}</dd></div>
-                    <div><dt className="text-xs text-secondary-foreground">{t('settings.sla.resolution')}</dt><dd>{policy.resolutionDays !== null
-                      ? t('settings.sla.summaryDays', { value: policy.resolutionDays })
-                      : t('settings.sla.summaryMinutes', { value: policy.resolutionMinutes ?? 0 })}</dd></div>
-                    <div><dt className="text-xs text-secondary-foreground">{t('settings.sla.clock')}</dt><dd>{t(policy.clock === 'business' ? 'settings.sla.clockBusiness' : 'settings.sla.clock24x7')}</dd></div>
+                <Card key={priority} className="relative min-w-0 space-y-2 p-3 hover:bg-card-soft focus-within:ring-2 focus-within:ring-ring">
+                  <a href={'#fr-' + priority} aria-describedby={'summary-' + priority} className="inline-flex after:absolute after:inset-0">
+                    <PriorityBadge priority={priority} />
+                  </a>
+                  <dl id={'summary-' + priority} className="grid gap-1 text-caption @4xl:grid-cols-2">
+                    <div><dt className="text-secondary-foreground">{t('settings.sla.firstResponse')}</dt>
+                      <dd className="text-sm font-semibold tabular-nums @md:text-base">{t('settings.sla.summaryMinutes', { value: policy.firstResponseMinutes })}</dd>
+                    </div>
+                    <div><dt className="text-secondary-foreground">{t('settings.sla.resolution')}</dt>
+                      <dd className="text-sm font-semibold tabular-nums @md:text-base">{policy.resolutionDays !== null
+                        ? t('settings.sla.summaryDays', { value: policy.resolutionDays })
+                        : t('settings.sla.summaryMinutes', { value: policy.resolutionMinutes ?? 0 })}</dd>
+                    </div>
+                    <div className="col-span-full mt-1 border-t border-border pt-2 text-secondary-foreground">
+                      <dt className="sr-only">{t('settings.sla.clock')}</dt>
+                      <dd className="flex items-center gap-1"><Clock3 aria-hidden className="size-3 shrink-0" />{t(policy.clock === 'business' ? 'settings.sla.clockBusiness' : 'settings.sla.clock24x7')}</dd>
+                    </div>
                   </dl>
-                </div>
+                </Card>
               );
             })}
           </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium underline">
-            <a href="#sla-categories">{t('settings.sla.categories.title')}</a>
-            <a href="#sla-calendar">{t('settings.sla.calendarTitle')}</a>
-            <a href="#sla-holidays">{t('settings.sla.holidaysTitle')}</a>
-            <a href="#sla-pickup">{t('settings.sla.pickup.title')}</a>
-            <a href="#sla-sales">{t('settings.sla.sales.title')}</a>
-            <a href="#sla-timings">{t('settings.sla.timings.title')}</a>
-            <a href="#sla-wait-game">{t('settings.sla.waitGame.title')}</a>
-          </div>
+          <p className="text-sm text-secondary-foreground">{t('settings.sla.appliesToNew')}</p>
           <SlaPoliciesForm
+            ui={ui}
+            timeZone={config.calendar.timeZone}
             defaults={policyValues}
             defaultCreatedAt={nextFriday(config.calendar.timeZone)}
             locale={locale as Locale}
@@ -187,9 +206,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
               unsaved: t('settings.sla.unsaved'),
               reauth: t('settings.sla.reauth'),
               previewTitle: t('settings.sla.preview.title'),
-              previewIntro: t('settings.sla.preview.intro'),
               createdAt: t('settings.sla.preview.createdAt'),
-              previewPriority: t('settings.sla.preview.priority'),
               previewFirst: t('settings.sla.preview.first'),
               previewResolution: t('settings.sla.preview.resolution'),
               previewOrder: t('settings.sla.preview.order'),
@@ -200,30 +217,90 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
           <p className="text-sm text-secondary-foreground">{t('settings.sla.firstResponseHint')}</p>
         </section>
 
+        <section aria-labelledby="sla-calendar" className="flex flex-col gap-3">
+          <SectionTitle className="scroll-mt-20" id="sla-calendar">
+            {t('settings.sla.calendarTitle')}
+          </SectionTitle>
+          <WeekEditor key={JSON.stringify([config.calendar.week, config.calendar.timeZone])} week={config.calendar.week} timeZone={config.calendar.timeZone}
+            zones={timeZones(config.calendar.timeZone)} ui={ui} labels={{
+              zone: t('settings.sla.timeZone'), title: t('settings.sla.week'), save: t('settings.sla.saveCalendar'),
+              hours: t('settings.sla.hours'), minutes: t('settings.sla.minutesShort'),
+              days: Object.fromEntries(WEEK_ORDER.map((n) => {
+                const day = t(`settings.sla.days7.${n}`);
+                return [n, { day, from: t('settings.sla.from', { day }), to: t('settings.sla.to', { day }) }];
+              })),
+            }} />
+        </section>
+
+        <section aria-labelledby="sla-holidays" className="flex flex-col gap-3">
+          <SectionTitle className="scroll-mt-20" id="sla-holidays">
+            {t('settings.sla.holidaysTitle')}
+          </SectionTitle>
+          <div className="@container grid min-w-0 gap-3">
+          <div className="grid min-w-0 gap-3 @5xl:grid-cols-2">
+          {years.map((y) => (
+            <Card key={y} className="min-w-0">
+              <CardContent className="pt-4">
+                <HolidaysForm
+                  key={yearLines(config.calendar, y)}
+                  year={y} ui={ui} locale={locale as Locale}
+                  defaultText={yearLines(config.calendar, y)}
+                  labels={{ field: t('settings.sla.holidaysYear', { year: y }), hint: t('settings.sla.holidaysHint'), submit: t('settings.sla.saveHolidays', { year: y }), reauth: t('settings.sla.reauth') }}
+                  reauthHref={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/settings/sla`)}`}
+                />
+              </CardContent>
+            </Card>
+          ))}
+          </div>
+          </div>
+          {/* Прошлые годы только для чтения (аудит 06.12.2026, С9; решение 0320): даты с названиями, без формы. */}
+          {past.length > 0 && (
+            <details data-past-years="" className="rounded-card border border-border bg-card p-4">
+              <summary className="cursor-pointer font-semibold">{t('settings.sla.pastYears')}</summary>
+              <div className="mt-3 flex flex-col gap-4">
+                {past.map((y) => (
+                  <section key={y} aria-labelledby={`holidays-past-${y}`} data-past-year={y} className="flex flex-col gap-1">
+                    <SectionTitle as="h3" size="sub" id={`holidays-past-${y}`}>
+                      {t('settings.sla.holidaysYear', { year: y })}
+                    </SectionTitle>
+                    <ul className="flex flex-col gap-1 text-sm">
+                      {yearLines(config.calendar, y)
+                        .split('\n')
+                        .map((line) => (
+                          <li key={line}>{line}</li>
+                        ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            </details>
+          )}
+        </section>
         {/* Сроки по категории клиента (план SQ1, решение 0424): пустые поля приоритета значат общий срок. */}
         <section aria-labelledby="sla-categories" className="flex flex-col gap-3" data-block="sla-categories">
-          <SectionTitle id="sla-categories">
+          <SectionTitle className="scroll-mt-20" id="sla-categories">
             {t('settings.sla.categories.title')}
           </SectionTitle>
-          <p className="text-sm text-secondary-foreground">{t('settings.sla.categories.hint')}</p>
+          <p className="text-sm text-secondary-foreground">{ui.categoryHint}</p>
           {CLIENT_CATEGORIES.map((category) => {
             const targets = config.categories?.[category] ?? {};
             return (
-              <Card key={category} data-sla-category={category}>
+              <details key={category} data-sla-category={category} className="@container min-w-0 rounded-card bg-card shadow-hairline">
+                <summary className="cursor-pointer rounded-card p-4 font-semibold hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring">
+                  <span id={`sla-category-${category}`}>{t('settings.sla.categories.category', { category })}</span>
+                  <span className="ms-3 inline-block text-caption font-medium text-secondary-foreground">{ui.overrides} {Object.keys(targets).length} / 4</span>
+                </summary>
                 <CardContent className="pt-4">
                   <form action={saveSlaCategoryAction} className="flex flex-col gap-3" aria-labelledby={`sla-category-${category}`}>
                     <input type="hidden" name="category" value={category} />
-                    <SectionTitle as="h3" size="sub" id={`sla-category-${category}`}>
-                      {t('settings.sla.categories.category', { category })}
-                    </SectionTitle>
-                    <div className="grid gap-3 desktop:grid-cols-2">
+                    <div className="grid min-w-0 gap-3 @5xl:grid-cols-2">
                       {PRIORITIES.map((priority) => {
                         const target = targets[priority];
                         const base = config.policies[priority];
                         const id = `sla-${category}-${priority}`;
                         return (
                           <fieldset key={priority} className="flex flex-col gap-2 rounded-card border border-border p-3">
-                            <legend className="px-1 text-sm font-semibold">{priorityText(priority)}</legend>
+                            <legend className="px-1"><PriorityBadge priority={priority} /></legend>
                             <div className="flex flex-wrap items-end gap-2">
                               <div className="flex flex-col gap-1">
                                 <Label htmlFor={`${id}-first`}>{t('settings.sla.categories.first')}</Label>
@@ -248,111 +325,30 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                                 </Select>
                               </div>
                             </div>
-                            <p className="text-xs text-secondary-foreground">{target ? t('settings.sla.categories.own') : t('settings.sla.categories.inherits')}</p>
+                            <StatusLabel className="h-auto max-w-full self-start whitespace-normal" tone={target ? 'blue' : 'gray'}>{target ? t('settings.sla.categories.own') : t('settings.sla.categories.inherits')}</StatusLabel>
                           </fieldset>
                         );
                       })}
                     </div>
-                    <SubmitButton className="self-start" variant="secondary">
+                    <SubmitButton className="h-auto min-h-control max-w-full self-start whitespace-normal" variant="secondary">
                       {t('settings.sla.categories.save', { category })}
                     </SubmitButton>
                   </form>
                 </CardContent>
-              </Card>
+              </details>
             );
           })}
         </section>
 
-        <section aria-labelledby="sla-calendar" className="flex flex-col gap-3">
-          <SectionTitle id="sla-calendar">
-            {t('settings.sla.calendarTitle')}
-          </SectionTitle>
-          <Card>
-            <CardContent className="pt-6">
-              <form action={saveCalendarAction} className="flex flex-col gap-4">
-                <div className="flex max-w-sm flex-col gap-1">
-                  <Label htmlFor="field-timeZone">{t('settings.sla.timeZone')}</Label>
-                  {/* Часовой пояс списком (аудит удобства, С7): свободный текст давал опечатки. */}
-                  <Select id="field-timeZone" name="timeZone" required defaultValue={config.calendar.timeZone}>
-                    {timeZones(config.calendar.timeZone).map((zone) => (
-                      <option key={zone} value={zone}>
-                        {zone}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <fieldset className="flex flex-col gap-2">
-                  <legend className="mb-1 text-sm font-medium">{t('settings.sla.week')}</legend>
-                  {WEEK_ORDER.map((day) => {
-                    const hours = config.calendar.week[day];
-                    return (
-                      <div key={day} className="grid grid-cols-2 items-center gap-2 tablet:grid-cols-3">
-                        <label className="col-span-2 flex items-center gap-2 text-sm tablet:col-span-1">
-                          <input type="checkbox" name={`on${day}`} defaultChecked={hours !== null} className="size-4 accent-primary" />
-                          {t(`settings.sla.days7.${day}`)}
-                        </label>
-                        <Input type="time" name={`from${day}`} defaultValue={hours?.[0] ?? '08:00'} aria-label={t('settings.sla.from', { day: t(`settings.sla.days7.${day}`) })} />
-                        <Input type="time" name={`to${day}`} defaultValue={hours?.[1] ?? '20:00'} aria-label={t('settings.sla.to', { day: t(`settings.sla.days7.${day}`) })} />
-                      </div>
-                    );
-                  })}
-                </fieldset>
-                <SubmitButton variant="secondary" className="self-start">
-                  {t('settings.sla.saveCalendar')}
-                </SubmitButton>
-              </form>
-            </CardContent>
-          </Card>
-        </section>
-
-        <section aria-labelledby="sla-holidays" className="flex flex-col gap-3">
-          <SectionTitle id="sla-holidays">
-            {t('settings.sla.holidaysTitle')}
-          </SectionTitle>
-          {years.map((y) => (
-            <Card key={y}>
-              <CardContent className="pt-6">
-                <HolidaysForm
-                  year={y}
-                  defaultText={yearLines(config.calendar, y)}
-                  labels={{ field: t('settings.sla.holidaysYear', { year: y }), hint: t('settings.sla.holidaysHint'), submit: t('settings.sla.saveHolidays', { year: y }), reauth: t('settings.sla.reauth') }}
-                  reauthHref={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/settings/sla`)}`}
-                />
-              </CardContent>
-            </Card>
-          ))}
-          {/* Прошлые годы только для чтения (аудит 06.12.2026, С9; решение 0320): даты с названиями, без формы. */}
-          {past.length > 0 && (
-            <details data-past-years="" className="rounded-card border border-border bg-card p-4">
-              <summary className="cursor-pointer font-semibold">{t('settings.sla.pastYears')}</summary>
-              <div className="mt-3 flex flex-col gap-4">
-                {past.map((y) => (
-                  <section key={y} aria-labelledby={`holidays-past-${y}`} data-past-year={y} className="flex flex-col gap-1">
-                    <SectionTitle as="h3" size="sub" id={`holidays-past-${y}`}>
-                      {t('settings.sla.holidaysYear', { year: y })}
-                    </SectionTitle>
-                    <ul className="flex flex-col gap-1 text-sm">
-                      {yearLines(config.calendar, y)
-                        .split('\n')
-                        .map((line) => (
-                          <li key={line}>{line}</li>
-                        ))}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-            </details>
-          )}
-        </section>
         <section aria-labelledby="sla-pickup" className="flex flex-col gap-3">
-          <SectionTitle id="sla-pickup">
+          <SectionTitle className="scroll-mt-20" id="sla-pickup">
             {t('settings.sla.pickup.title')}
           </SectionTitle>
-          <p className="text-secondary-foreground">{t('settings.sla.pickup.intro')}</p>
+          <p className="text-sm text-secondary-foreground">{t('settings.sla.pickup.intro')}</p>
           <Card>
-            <CardContent className="pt-6">
+            <CardContent className="pt-4">
               <form action={savePickupAction} className="flex flex-col gap-3">
-                <div className="grid gap-3 tablet:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 laptop:grid-cols-4">
                   {PRIORITIES.map((priority) => (
                     <div key={priority} className="flex flex-col gap-1">
                       <Label htmlFor={`pickup-${priority}`}>{t('settings.sla.pickup.field', { priority: priorityText(priority) })}</Label>
@@ -371,7 +367,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                     </div>
                   ))}
                 </div>
-                <SubmitButton className="self-start">
+                <SubmitButton className="h-auto min-h-control max-w-full self-start whitespace-normal">
                   {t('settings.sla.savePickup')}
                 </SubmitButton>
               </form>
@@ -379,12 +375,12 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
           </Card>
         </section>
         <section aria-labelledby="sla-sales" className="flex flex-col gap-3">
-          <SectionTitle id="sla-sales">
+          <SectionTitle className="scroll-mt-20" id="sla-sales">
             {t('settings.sla.sales.title')}
           </SectionTitle>
-          <p className="text-secondary-foreground">{t('settings.sla.sales.intro')}</p>
+          <p className="text-sm text-secondary-foreground">{t('settings.sla.sales.intro')}</p>
           <Card>
-            <CardContent className="pt-6">
+            <CardContent className="pt-4">
               <form action={saveSalesSlaAction} className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1">
                   <Label htmlFor="sla-sales-minutes">{t('settings.sla.sales.field')}</Label>
@@ -393,7 +389,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                     {t('settings.sla.sales.hint', { minutes: SALES_SLA_DEFAULT_MIN })}
                   </p>
                 </div>
-                <SubmitButton className="self-start">{t('settings.sla.sales.save')}</SubmitButton>
+                <SubmitButton className="h-auto min-h-control max-w-full self-start whitespace-normal">{t('settings.sla.sales.save')}</SubmitButton>
               </form>
             </CardContent>
           </Card>

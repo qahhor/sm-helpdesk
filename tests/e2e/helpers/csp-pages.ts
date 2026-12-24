@@ -286,6 +286,7 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/agent/activity', path: '/api/agent/activity', who: 'admin' },
   { route: 'api/agent/unread', path: '/api/agent/unread', who: 'admin' },
   { route: 'api/agent/call-card', path: '/api/agent/call-card', who: 'admin' },
+  { route: 'api/agent/palette', path: '/api/agent/palette', who: 'admin' },
   { route: 'api/attachments/[id]', path: `/api/attachments/${NO_ID}`, who: 'client' },
   // Прослушивание записи звонка (веха C7, ТЗ 19.16): без записи и без права - 404 без перенаправления.
   { route: 'api/calls/[id]/recording', path: `/api/calls/${NO_ID}/recording`, who: 'admin' },

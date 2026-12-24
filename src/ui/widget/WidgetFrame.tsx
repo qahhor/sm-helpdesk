@@ -36,14 +36,14 @@ export const ReleaseCountContext = createContext<(count: number) => void>(() => 
 export function WidgetFrame({ active, children }: { active: WidgetTab; children: ReactNode }) {
   const w = useWidget();
   const [unread, setUnread] = useState(0);
-  const { request, reportUnread, status } = w;
+  const { request, reportUnread, status, renewing } = w;
   const updateCount = useCallback((count: number) => {
     setUnread(count);
     reportUnread?.(count);
   }, [reportUnread]);
   useEffect(() => {
     let current = true;
-    if (status === 'ready' && active !== 'whatsNew') {
+    if (status === 'ready' && !renewing && active !== 'whatsNew') {
       void request('/api/embed/whats-new?count=1').then(async (response) => {
         if (!response.ok) return;
         const { unread } = await response.json();
@@ -51,7 +51,7 @@ export function WidgetFrame({ active, children }: { active: WidgetTab; children:
       }).catch(() => {});
     }
     return () => { current = false; };
-  }, [status, active, request, updateCount]);
+  }, [status, renewing, active, request, updateCount]);
   const l = w.labels;
   return (
     <div data-zone="client" className="flex min-h-dvh flex-col bg-background text-foreground" data-widget-status={w.status}>

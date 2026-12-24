@@ -40,6 +40,8 @@ registerProblemDevTaskVersion(async (tx, problemId) => (await import('@/modules/
 // Письмо согласования статьи (W15, строка A2.2): перед отправкой очередь писем сверяет доступ получателя к пространству
 // статьи. Правило знает модуль знаний hdk; он загружается при первом таком письме.
 registerMailAccessCheck('staff_kb_flow', async (input) => (await import('@/modules/hdk/api/flow-mail')).kbFlowMailAccess(input));
+registerMailAccessCheck('staff_mention', async ({ userId }) => (await import('@/modules/hdu/api/recipients')).canReceiveMention(userId));
+registerMailAccessCheck('tez_answer', async (input) => (await import('@/modules/hdt/api/ai')).canDeliverAiAnswer({ type: 'system', job: 'outbox.dispatch' }, input));
 registerMailAccessCheck('release_published', async (input) => (await import('@/modules/hdk/api/release-publication')).releaseMailAccess(input));
 // Каналы связи (веха C0): очередь исходящих (hdn) и ответ сотрудника (hdt) знают только интерфейсы в hdc, отправку в
 // диалог канала и проверку выбранного канала даёт модуль каналов hdh.

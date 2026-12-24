@@ -1,152 +1,200 @@
-import { localizedTitle } from '@/i18n/page-metadata';
+import { ArrowUpRight, MessageSquare, RotateCcw, Search, Star } from 'lucide-react';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
+import { localizedTitle } from '@/i18n/page-metadata';
 import { aiPercent } from '@/lib/ai-format';
-import { firstParam } from '@/lib/search-params';
-import { AI_REVIEW_RESULTS } from '@/modules/hda/api/constants';
-import { AI_REVIEW_LISTS, type AiReviewList, aiReviewList } from '@/modules/hda/api/review';
-import { requireStaffActor } from '@/modules/hdu/api';
-import { Card, CardContent } from '@/ui/components/card';
-import { PageHeader } from '@/ui/components/PageHeader';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
-import { TicketRef } from '@/ui/components/TicketRef';
-import { SolutionRef } from '@/ui/components/SolutionRef';
+import { AI_FLAG_REASONS, AI_REVIEW_RESULTS } from '@/modules/hda/api/constants';
+import { AI_REVIEW_LISTS, REVIEW_ROLES, aiReviewList } from '@/modules/hda/api/review';
+import { requireStaffActor } from '@/modules/hdu/api';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { FilterChips } from '@/ui/components/FilterChips';
+import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
+import { PageHeader } from '@/ui/components/PageHeader';
 import { Pagination } from '@/ui/components/Pagination';
+import { Select } from '@/ui/components/select';
+import { SolutionRef } from '@/ui/components/SolutionRef';
+import { StatusLabel } from '@/ui/components/StatusLabel';
+import { SubmitButton } from '@/ui/components/SubmitButton';
+import { TicketRef } from '@/ui/components/TicketRef';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
+import { MetricBar } from '../metrics/_view/MetricBar';
+import { reviewHref } from './desk';
+import { readReview, type ReviewSearch } from './query';
 import { ReviewRowForm } from './ReviewRowForm';
+import { ReviewWorkspace } from './ReviewWorkspace';
 
 export const generateMetadata = localizedTitle('agent.aiReview.title');
 
-// "Разбор ответов AI" (FR-AI-16, экран "Сводки и разбор ответов AI"; план M5b, задача 8). Три списка: ответы,
-// отмеченные сотрудниками как неверные, ответы в обращениях с оценкой ниже 4 и последние ответы за две недели для
-// просмотра первых недель пилота (15.6). Итог разбора пишут вторая линия, care и администратор.
-// HDA2, У6 (решение 0568): один список за раз, выбор быстрыми фильтрами, у каждого списка свой курсор; вызов стоит
-// только в одном списке. В строке вид ответа, уверенность, что было после ответа и ссылка на сообщение помощника.
+const titleKey = {flagged:'flagged', low_rated:'lowRated', sample:'sample'} as const;
+const cell = 'min-w-0 align-top wrap-anywhere @max-4xl:h-auto @max-4xl:p-0 @4xl:py-4';
 
-const REVIEWERS: readonly string[] = ['agent_l2', 'care', 'admin'];
-/** Ключ текста заголовка списка. */
-const TITLE: Record<AiReviewList, 'flagged' | 'lowRated' | 'sample'> = { flagged: 'flagged', low_rated: 'lowRated', sample: 'sample' };
-
-export default async function AiReviewPage({ searchParams }: { searchParams: Promise<{ list?: string; scope?: string; before?: string }> }) {
+export default async function AiReviewPage({searchParams}: {searchParams: Promise<ReviewSearch>}) {
   const staff = await requireStaffActor();
-  const t = await getTranslations('agent');
-  const r = await getTranslations('agent.aiReview');
-  const c = await getTranslations('common');
-  const d = await getDates();
-  const locale = await getLocale();
-  const params = await searchParams;
-  const listParam = firstParam(params.list);
-  const list: AiReviewList = (AI_REVIEW_LISTS as readonly string[]).includes(listParam ?? '') ? (listParam as AiReviewList) : 'flagged';
-  // По умолчанию неразобранные (HDA1, часть Д, находка Б8): разобранное уходит из списка, старое не выпадает.
-  const scope = firstParam(params.scope) === 'all' ? 'all' : 'open';
-  const before = firstParam(params.before);
-  const page = await aiReviewList(staff, { list, scope, ...(before ? { before } : {}) }).catch(() => aiReviewList(staff, { list, scope }));
-  const canReview = REVIEWERS.includes(staff.actor.staffRole);
-  const results = Object.fromEntries(AI_REVIEW_RESULTS.map((value) => [value, r(`results.${value}`)]));
-  const href = (next: { list?: AiReviewList; scope?: string; before?: string }) => {
-    const query = new URLSearchParams({
-      ...((next.list ?? list) !== 'flagged' ? { list: next.list ?? list } : {}),
-      ...((next.scope ?? scope) === 'all' ? { scope: 'all' } : {}),
-      ...(next.before ? { before: next.before } : {}),
-    }).toString();
-    return query ? `/agent/ai-review?${query}` : '/agent/ai-review';
+  const selection = readReview(await searchParams);
+  const {list,scope,reason,decision,find,before} = selection;
+  const [t,r,c,d,locale,page] = await Promise.all([
+    getTranslations('agent'), getTranslations('agent.aiReview'), getTranslations('common'), getDates(), getLocale(),
+    aiReviewList(staff, {list,scope,reason,decision,q:find,before}),
+  ]);
+  const canReview = REVIEW_ROLES.includes(staff.actor.staffRole);
+  const results = {
+    solution_fixed:r('results.solution_fixed'), threshold_raised:r('results.threshold_raised'), no_change:r('results.no_change'),
   };
-  const title = r(TITLE[list]);
-
+  const labels = {
+    choose:r('choose'), save:r('save'), saved:r('done'), results, pending:r('noResult'),
+    reload:r('desk.conflict'), edited:r('desk.edited'),
+    errors:{forbidden:r('errors.forbidden'),invalid_input:r('errors.invalid_input'),conflict:r('errors.conflict')},
+  };
+  const title = r(titleKey[list]);
+  const scoped = Boolean(find || reason || decision || scope !== 'open' || before);
+  const reset = {href:reviewHref({list,scope:'open',find:''}),label:r('desk.reset')};
+  const filterKey = reviewHref(selection,{before});
+  const flagged = list === 'flagged';
   return (
     <>
-      <PageHeader title={r('title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: r('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
-      <div className="flex flex-col gap-4">
-        <p className="text-secondary-foreground">{r('intro')}</p>
-        <FilterChips label={r('listLabel')} current={list} items={AI_REVIEW_LISTS.map((key) => ({ key, href: href({ list: key }), label: r(TITLE[key]) }))} />
-        <FilterChips
-          label={r('scopeLabel')}
-          current={scope}
-          items={[
-            { key: 'open', href: href({ scope: 'open' }), label: r('scopeOpen') },
-            { key: 'all', href: href({ scope: 'all' }), label: r('scopeAll') },
-          ]}
-        />
-        <Card data-testid={`ai-review-${TITLE[list]}`}>
-          <CardContent className="flex flex-col gap-3 overflow-x-auto pt-6">
-            <h2 className="font-semibold">{title}</h2>
+      <PageHeader title={r('title')} breadcrumbs={[{label:t('nav.groups.analytics')},{label:r('title')}]}
+        breadcrumbsLabel={t('breadcrumbs')} action={scoped &&
+          <Link href={reset.href} prefetch={false} className="inline-flex min-h-control items-center gap-1.5 text-sm text-link hover:underline">
+            <RotateCcw aria-hidden className="size-4"/>{reset.label}
+          </Link>}/>
+      <div className="@container grid min-w-0 gap-4">
+        <div className="grid min-w-0 gap-3 rounded-card border border-border bg-card p-3 @4xl:p-4">
+          <FilterChips label={r('listLabel')} current={list} items={AI_REVIEW_LISTS.map(key=>({
+            key, href:reviewHref(selection,{list:key}), label:r(titleKey[key]),
+          }))}/>
+          <p className="text-xs text-muted-foreground">{r(`desk.${list}`)}</p>
+          <form key={filterKey} method="get" role="search" aria-label={r('desk.filters')}
+            className="flex min-w-0 flex-col gap-3 border-t border-border pt-3 @sm:grid @sm:grid-cols-2 @4xl:flex @4xl:flex-row @4xl:items-end">
+            {!flagged && <input type="hidden" name="list" value={list}/>}
+            {scope !== 'open' && <input type="hidden" name="scope" value={scope}/>}
+            <div className="col-span-full flex min-w-0 flex-1 flex-col gap-1">
+              <Label htmlFor="review-find">{r('desk.find')}</Label>
+              <div className="relative">
+                <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden/>
+                <Input type="search" name="find" id="review-find" defaultValue={find} placeholder={r('desk.placeholder')}
+                  autoComplete="off" maxLength={100} className="w-full ps-9" data-live-search=""/>
+              </div>
+            </div>
+            {flagged && <>
+              <div className="flex min-w-0 flex-col gap-1">
+                <Label htmlFor="review-reason">{r('columns.reason')}</Label>
+                <Select id="review-reason" name="reason" defaultValue={reason ?? ''}>
+                  <option value="">{r('desk.any')}</option>
+                  {AI_FLAG_REASONS.map(key=><option key={key} value={key}>{t(`ticket.flag.reasons.${key}`)}</option>)}
+                </Select>
+              </div>
+              <div className="flex min-w-0 flex-col gap-1">
+                <Label htmlFor="review-type">{r('desk.type')}</Label>
+                <Select id="review-type" name="decision" defaultValue={decision ?? ''}>
+                  <option value="">{r('desk.any')}</option>
+                  <option value="answer">{r('kinds.answer')}</option>
+                  <option value="clarify">{r('kinds.clarify')}</option>
+                </Select>
+              </div>
+            </>}
+            <SubmitButton className="col-span-full h-field">{r('desk.apply')}</SubmitButton>
+          </form>
+        </div>
+        <ReviewWorkspace key={filterKey + JSON.stringify(page.totals)} selection={selection} initial={page.totals}
+          locale={locale} labels={{...results,open:r('scopeOpen'),reviewed:r('desk.reviewed'),all:r('desk.all'),
+            progress:r('desk.progress'),outcomes:r('desk.outcomes'),scope:r('scopeLabel'),none:r('desk.none'),
+            refresh:r('desk.refresh'),changed:r('desk.changed')}}>
+          <section className="min-w-0 rounded-card border border-border bg-card" data-testid={`ai-review-${titleKey[list]}`}>
+            <header className="grid gap-1 border-b border-border px-4 py-3">
+              <h2 className="text-sm font-semibold">{title}</h2>
+              <p className="text-xs text-muted-foreground">{canReview ? r('desk.explain') : r('desk.readonly')}</p>
+            </header>
             {page.rows.length === 0 ? (
-              // Пустой список неразобранных значит, что всё разобрано, а не что ответов не было.
-              <EmptyState size="compact" text={scope === 'open' && !before ? r('emptyOpen') : r('empty')} />
+              <div className="p-4" data-review-empty>
+                {find || reason || decision || scope === 'reviewed' || AI_REVIEW_RESULTS.some(key=>key===scope)
+                  ? <EmptyState kind="no-results" title={r('desk.empty')} text={r('desk.hint')} reset={reset}/>
+                  : <EmptyState size="compact" text={scope === 'open' && !before ? r('emptyOpen') : r('empty')} />}
+              </div>
             ) : (
-              <Table>
-                <caption className="sr-only">{title}</caption>
-                <THead>
-                  <tr>
-                    {(['ticket', 'answer', 'reason', 'after', 'rating', 'result'] as const).map((column) => (
-                      <Th key={column}>{r(`columns.${column}`)}</Th>
-                    ))}
-                  </tr>
+              <Table className="block @4xl:table @4xl:table-fixed" aria-label={title}>
+                <THead className="hidden @4xl:table-header-group">
+                  <Tr>
+                    <Th>{r('columns.ticket')}</Th>
+                    <Th>{r('columns.answer')}</Th>
+                    <Th>{flagged ? r('columns.reason') : r('columns.after')}</Th>
+                    <Th>{r('columns.result')}</Th>
+                  </Tr>
                 </THead>
-                <tbody>
-                  {page.rows.map((row) => (
-                    <Tr key={row.runId} data-number={row.number}>
-                      <Td className="align-top">
-                        <TicketRef number={row.number} />
-                        <span className="block text-xs text-muted-foreground">{d.dateTime(row.createdOn)}</span>
+                <tbody className="block @4xl:table-row-group">
+                  {page.rows.map(row => (
+                    <Tr key={row.runId} data-number={row.number} className="grid grid-cols-1 gap-4 p-4 @md:grid-cols-2 @4xl:table-row">
+                      <Td className={cell}>
+                        <div className="grid min-w-0 gap-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-1">
+                            <TicketRef number={row.number}/>
+                            <time dateTime={row.createdOn.toISOString()} className="text-xs text-muted-foreground">{d.dateTime(row.createdOn)}</time>
+                          </div>
+                          <p className="text-sm font-medium">{row.title}</p>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                            {r('desk.rating')}
+                            {row.rating === null ? <span>{r('desk.unrated')}</span> :
+                              <StatusLabel tone={row.rating<4 ? 'orange':'teal'}>
+                                <Star aria-hidden className="me-1 size-3"/>{row.rating} / 5
+                              </StatusLabel>}
+                          </div>
+                        </div>
                       </Td>
-                      <Td className="align-top" data-review-answer={row.decision ?? undefined}>
-                        <span className="block">{row.decision ? r(`kinds.${row.decision}`) : r('kinds.unknown')}</span>
-                        {row.solutionNumber ? (
-                          <SolutionRef number={row.solutionNumber} variant="standalone" className="block" />
-                        ) : (
-                          <span className="block text-muted-foreground">{row.solutionId ? r('solutionNoNumber') : r('noSolution')}</span>
-                        )}
-                        {row.confidence !== null && <span className="block text-xs text-secondary-foreground">{r('confidence', { value: aiPercent(row.confidence, locale) })}</span>}
-                        {row.messageId && (
-                          <Link href={`${ticketPath(row.number)}#message-${row.messageId}`} className="block text-xs text-link underline" aria-label={r('openMessageFor', { ticket: formatTicketRef(row.number) })}>
-                            {r('openMessage')}
-                          </Link>
-                        )}
+                      <Td className={cell} data-review-answer={row.decision ?? undefined}>
+                        <div className="grid min-w-0 gap-1.5">
+                          <span className="font-medium">{r(`kinds.${row.decision ?? 'unknown'}`)}</span>
+                          {row.solutionNumber ? <SolutionRef number={row.solutionNumber} variant="standalone"/>
+                            : row.decision !== 'clarify' && row.solutionId && <span className="text-xs text-muted-foreground">{r('solutionNoNumber')}</span>}
+                          {row.confidence !== null && <div className="grid gap-1 text-xs text-muted-foreground">
+                            <span className="flex flex-wrap justify-between gap-1">
+                              {r('desk.confidence')} <span className="font-semibold text-foreground tabular-nums">{aiPercent(row.confidence,locale)}</span>
+                            </span>
+                            <MetricBar percent={row.confidence*100} tone="primary"/>
+                          </div>}
+                          {row.messageId && (
+                            <Link prefetch={false} href={`${ticketPath(row.number)}#message-${row.messageId}`}
+                              className="inline-flex min-h-control-small items-center gap-1 text-sm font-medium text-link hover:underline"
+                              aria-label={r('openMessageFor',{ticket:formatTicketRef(row.number)})}>
+                              <MessageSquare className="size-4 shrink-0" aria-hidden/>{r('openMessage')}
+                              <ArrowUpRight aria-hidden className="size-3.5 shrink-0"/>
+                            </Link>
+                          )}
+                        </div>
                       </Td>
-                      <Td className="align-top">
-                        {row.flagReason ? t(`ticket.flag.reasons.${row.flagReason}`) : <span className="text-muted-foreground">{r('noReason')}</span>}
-                        {row.flagComment && <span className="block break-words text-xs text-secondary-foreground">{row.flagComment}</span>}
+                      <Td className={cell}>
+                        <div className="grid min-w-0 justify-items-start gap-2">
+                          {flagged && <div className="grid gap-1">
+                            <span className="text-xs text-muted-foreground @4xl:hidden">{r('columns.reason')}</span>
+                            <span className="font-medium text-label-orange-fg">{row.flagReason ? t(`ticket.flag.reasons.${row.flagReason}`) : r('noReason')}</span>
+                            {row.flagComment && <p className="text-sm whitespace-pre-wrap">{row.flagComment}</p>}
+                          </div>}
+                          <div className="grid gap-1">
+                            <span className="text-xs text-muted-foreground">{r('desk.after')}</span>
+                            <span className="text-sm">{row.handoffReason ? t(`ticket.aiReasons.${row.handoffReason}`) : r('noHandoff')}</span>
+                          </div>
+                        </div>
                       </Td>
-                      <Td className="align-top">{row.handoffReason ? t(`ticket.aiReasons.${row.handoffReason}`) : <span className="text-muted-foreground">{r('noHandoff')}</span>}</Td>
-                      <Td className="align-top">{row.rating ?? ''}</Td>
-                      <Td className="align-top">
-                        {canReview ? (
-                          <ReviewRowForm
-                            runId={row.runId}
-                            current={row.reviewResult}
-                            labels={{
-                              choose: r('choose'),
-                              save: r('save'),
-                              saved: r('done'),
-                              aria: r('resultLabel', { ticket: formatTicketRef(row.number) }),
-                              results,
-                              errors: { forbidden: r('errors.forbidden'), invalid_input: r('errors.invalid_input'), conflict: r('errors.conflict') },
-                            }}
-                          />
-                        ) : row.reviewResult ? (
-                          r(`results.${row.reviewResult}`)
-                        ) : (
-                          <span className="text-muted-foreground">{r('noResult')}</span>
-                        )}
+                      <Td className={cell}>
+                        <div className="mb-1 text-xs font-medium text-muted-foreground @4xl:hidden">{r('columns.result')}</div>
+                        {canReview ? <ReviewRowForm key={row.reviewResult ?? 'open'} runId={row.runId} current={row.reviewResult}
+                          labels={{...labels,aria:r('resultLabel',{ticket:formatTicketRef(row.number)})}}/>
+                          : <StatusLabel tone={row.reviewResult ? 'teal':'orange'} className="whitespace-normal">
+                            {row.reviewResult ? results[row.reviewResult] : r('noResult')}
+                          </StatusLabel>}
                       </Td>
                     </Tr>
                   ))}
                 </tbody>
               </Table>
             )}
-          </CardContent>
-        </Card>
-        {/* Листание по курсору общим Pagination (HDA2, Д1): в начало и дальше, список и охват сохраняются. */}
-        <Pagination
-          label={r('pages')}
-          labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
-          {...(before ? { firstHref: href({}) } : {})}
-          {...(page.nextBefore ? { nextHref: href({ before: page.nextBefore }) } : {})}
-        />
+          </section>
+        </ReviewWorkspace>
+        <Pagination label={r('pages')}
+          labels={{prev:c('pagination.prev'),next:c('pagination.next'),first:c('pagination.first'),page:c.raw('pagination.page') as string}}
+          {...(before ? {firstHref:reviewHref(selection)} : {})}
+          {...(page.nextBefore ? {nextHref:reviewHref(selection,{before:page.nextBefore})} : {})}/>
       </div>
     </>
   );

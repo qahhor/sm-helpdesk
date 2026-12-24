@@ -1,3 +1,4 @@
+import { ArrowLeft, Trophy } from 'lucide-react';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getClientDates } from '@/i18n/dates';
@@ -29,18 +30,23 @@ export default async function IdeaCyclesPage() {
 
   return (
     <>
-      <Link href="/ideas" className="inline-flex min-h-11 items-center self-start text-sm text-link underline-offset-2 hover:underline">
-        {t('new.back')}
+      <Link href="/ideas" className="inline-flex min-h-control items-center gap-2 self-start text-sm text-link underline-offset-2 hover:underline">
+        <ArrowLeft className="size-4" aria-hidden />{t('new.back')}
       </Link>
-      <PageTitle>{t('cycles.title')}</PageTitle>
-      <p className="text-secondary-foreground">{t('cycles.intro')}</p>
-      <p className="rounded-card border border-border bg-card-soft px-4 py-3 text-sm" data-testid="cycles-countdown">
-        {t('cycles.countdown', {
-          month: d.month(countdown.month),
-          days: countdown.daysLeft,
-          date: d.dateTime(countdown.endsOn),
-        })}
-      </p>
+      <div className="flex items-center gap-3">
+        <span className="inline-flex size-section-head-icon shrink-0 items-center justify-center rounded-card bg-selected text-link"><Trophy className="size-6" aria-hidden /></span>
+        <PageTitle>{t('cycles.title')}</PageTitle>
+      </div>
+      <Card className="flex flex-col gap-4 p-4 tablet:p-5">
+        <p className="text-secondary-foreground">{t('cycles.intro')}</p>
+        <p className="rounded-control bg-selected px-4 py-3 text-sm font-medium text-selected-foreground" data-testid="cycles-countdown">
+          {t('cycles.countdown', {
+            month: d.month(countdown.month),
+            days: countdown.daysLeft,
+            date: d.dateTime(countdown.endsOn),
+          })}
+        </p>
+      </Card>
       <section aria-labelledby="cycles-archive" className="flex flex-col gap-3">
         <h2 id="cycles-archive" className="text-lg font-semibold">
           {t('cycles.archiveTitle')}
@@ -52,7 +58,7 @@ export default async function IdeaCyclesPage() {
         ) : (
           <ul className="flex flex-col gap-3" data-testid="cycles-archive">
             {archive.map((item) => (
-              <li key={item.cycle} data-cycle={item.cycle} className="flex flex-col gap-2 rounded-card border border-border bg-card p-3">
+              <li key={item.cycle} data-cycle={item.cycle} className="flex flex-col gap-3 rounded-card bg-card p-4 shadow-hairline tablet:p-5">
                 <p className="font-semibold">{t('cycles.cycleOf', { month: monthName(cycleMonth(item.cycle)) })}</p>
                 {item.idea ? (
                   <>

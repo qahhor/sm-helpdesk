@@ -1,14 +1,15 @@
 import 'server-only';
-import { and, asc, eq, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, lt, ne, or, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { containsText } from '@/db/contains';
+import { searchText } from '@/db/search';
 import type { StaffActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import { lineLeads } from '@/modules/hdu/api/recipients';
 import { problemDevTaskChangedTx } from '@/modules/hdp/api/dev-task';
 import { devTaskClosedTx, ticketNumbersTx } from '@/modules/hdt/api/dev-tasks';
 import { HdwError } from '../error';
-import { DEV_TASK_CLOSED, type DevTaskStatus, type DevTrackerKind } from '../pref';
+import { DEV_TASK_CLOSED, type DEV_TASK_SCOPES, type DEV_TASK_STATES, type DevTaskStatus, type DevTrackerKind } from '../pref';
 import { devTaskLinks, devTasks } from '../schema';
 import { ideaDevTaskClosedTx } from './idea-hook';
 
@@ -58,12 +59,13 @@ export async function closeLeadsFor(status: DevTaskStatus): Promise<CloseLeads> 
 }
 
 /** Задача по номеру без учёта регистра (индекс hdw_dev_tasks_u1). */
-export async function devTaskByRefTx(tx: Tx, tracker: DevTrackerKind, ref: string): Promise<DevTask | null> {
-  const [row] = await tx
+export async function devTaskByRefTx(tx: Tx, tracker: DevTrackerKind, ref: string, lock = false): Promise<DevTask | null> {
+  const query = tx
     .select(columns)
     .from(devTasks)
     .where(and(eq(devTasks.tracker, tracker), sql`lower(${devTasks.externalId}) = ${ref.toLowerCase()}`))
     .limit(1);
+  const [row] = await (lock ? query.for('update') : query);
   return row ?? null;
 }
 
@@ -73,7 +75,7 @@ export async function lockDevTaskTx(tx: Tx, devTaskId: string): Promise<DevTask 
   return row ?? null;
 }
 
-export type LinkInput = { tracker: DevTrackerKind; externalId: string; url: string; title: string; status?: DevTaskStatus; version?: string | null };
+export type LinkInput = { expectedId?: string; tracker: DevTrackerKind; externalId: string; url: string; title: string; status?: DevTaskStatus; version?: string | null };
 
 /**
  * Задача с этим номером; задачи нет: она создаётся (FR-DEV-06). У существующей задачи адрес и название не меняются.
@@ -82,7 +84,8 @@ export type LinkInput = { tracker: DevTrackerKind; externalId: string; url: stri
  */
 async function openTaskForLinkTx(tx: Tx, input: LinkInput): Promise<{ task: DevTask; created: boolean }> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`hdw.dev_task:${input.tracker}:${input.externalId.toLowerCase()}`}))`);
-  let task = await devTaskByRefTx(tx, input.tracker, input.externalId);
+  let task = await devTaskByRefTx(tx, input.tracker, input.externalId, true);
+  if (input.expectedId && task?.devTaskId !== input.expectedId) throw new HdwError('not_found');
   const created = task === null;
   if (!task) {
     const [row] = await tx
@@ -251,7 +254,62 @@ export type DevTaskListItem = Omit<DevTask, 'closedNotifiedOn'> & {
   ideas: number;
   problems: number;
 };
-export type DevTaskFilter = { state: 'all' | 'open' | 'closed'; query: string | null; cursor: string | null };
+export type DevTaskFilter = {
+  original?: boolean;
+  state: (typeof DEV_TASK_STATES)[number]; query: string | null; cursor: string | null;
+  scope?: (typeof DEV_TASK_SCOPES)[number]; tracker?: DevTrackerKind;
+  ticketId?: string; problemId?: string;
+};
+
+// Для подзапроса указываем имя внешней таблицы явно, иначе колонка сравнивалась бы сама с собой.
+const linked = (condition: SQL) => sql`exists (select 1 from hdw_dev_task_links l where l.dev_task_id = hdw_dev_tasks.dev_task_id and ${condition})`;
+const linkConditions = {
+  tickets: linked(sql`l.ticket_id is not null`),
+  problems: linked(sql`l.known_problem_id is not null`),
+  ideas: linked(sql`l.idea_id is not null`),
+  none: sql`not ${linked(sql`true`)}`,
+};
+
+function taskMatch(filter: DevTaskFilter) {
+  const words = [...new Set(filter.query?.split(/\s+/).filter(Boolean) ?? [])];
+  const text = words.length ? and(...words.map((word) => or(searchText(devTasks.title, word, filter.original ? 'literal' : 'text'),
+    containsText(devTasks.externalId, word), containsText(devTasks.version, word)))) : undefined;
+  return and(
+    filter.tracker ? eq(devTasks.tracker, filter.tracker) : undefined,
+    filter.scope ? linkConditions[filter.scope] : undefined,
+    or(text, filter.ticketId ? linked(sql`l.ticket_id = ${filter.ticketId}`) : undefined,
+      filter.problemId ? linked(sql`l.known_problem_id = ${filter.problemId}`) : undefined),
+  );
+}
+
+export async function devTaskCountsTx(tx: Tx, filter: DevTaskFilter) {
+  const counts: Record<DevTaskStatus, number> = { todo: 0, in_progress: 0, done: 0, cancelled: 0 };
+  const groups = await tx.select({ status: devTasks.status, count: sql<number>`count(*)::int` }).from(devTasks).where(taskMatch(filter)).groupBy(devTasks.status);
+  for (const row of groups) counts[row.status] = row.count;
+  return counts;
+}
+
+export async function devTaskTx(tx: Tx, id: string) {
+  const [task] = await tx.select(columns).from(devTasks).where(eq(devTasks.devTaskId, id)).limit(1);
+  return task ?? null;
+}
+
+export function deskLinksTx(tx: Tx, id: string, after?: string) {
+  return tx.select({ id: devTaskLinks.linkId, ticketId: devTaskLinks.ticketId, problemId: devTaskLinks.knownProblemId })
+    .from(devTaskLinks).where(and(eq(devTaskLinks.devTaskId, id), or(isNotNull(devTaskLinks.ticketId), isNotNull(devTaskLinks.knownProblemId)),
+      after ? lt(devTaskLinks.linkId, after) : undefined))
+    .orderBy(desc(devTaskLinks.linkId)).limit(DESK_LINKS_PAGE + 1);
+}
+
+export const DESK_LINKS_PAGE = 12;
+
+export async function sourceTasksTx(tx: Tx, ticketIds: string[], problemIds: string[]) {
+  if (!ticketIds.length && !problemIds.length) return new Map<string, string>();
+  const rows = await tx.select({ ticket: devTaskLinks.ticketId, problem: devTaskLinks.knownProblemId, ref: devTasks.externalId })
+    .from(devTaskLinks).innerJoin(devTasks, eq(devTasks.devTaskId, devTaskLinks.devTaskId))
+    .where(or(inArray(devTaskLinks.ticketId, ticketIds), inArray(devTaskLinks.knownProblemId, problemIds)));
+  return new Map(rows.map((row) => [row.ticket ?? row.problem!, row.ref]));
+}
 
 /**
  * Страница списка задач: открытые сверху, затем недавно изменённые, при равенстве по идентификатору. Все три ключа
@@ -261,6 +319,8 @@ export type DevTaskFilter = { state: 'all' | 'open' | 'closed'; query: string | 
  * Работает в транзакции сотрудника: читать задачи и привязки может любой сотрудник (политики *_internal_select).
  */
 export async function listDevTasksTx(tx: Tx, filter: DevTaskFilter, limit: number): Promise<{ items: DevTaskListItem[]; nextCursor: string | null }> {
+  const exact = filter.query ? sql`lower(${devTasks.externalId}) = lower(${filter.query})` : sql`false`;
+  const exactCursor = filter.query ? sql`lower(c.external_id) = lower(${filter.query})` : sql`false`;
   const open = sql`(${devTasks.status} not in (${sql.join(DEV_TASK_CLOSED.map((status) => sql`${status}`), sql`, `)}))`;
   const count = (linked: ReturnType<typeof sql>) => sql<number>`(select count(*)::int from hdw_dev_task_links l where l.dev_task_id = hdw_dev_tasks.dev_task_id and ${linked} is not null)`;
   // Внешняя колонка названа с таблицей: drizzle пишет колонку одной таблицы без имени, и в подзапросе она сравнивалась бы сама с собой.
@@ -269,14 +329,14 @@ export async function listDevTasksTx(tx: Tx, filter: DevTaskFilter, limit: numbe
     .from(devTasks)
     .where(
       and(
-        filter.state === 'open' ? sql`${open}` : filter.state === 'closed' ? sql`not ${open}` : undefined,
-        filter.query ? or(containsText(devTasks.externalId, filter.query), containsText(devTasks.title, filter.query)) : undefined,
+        filter.state === 'open' ? sql`${open}` : filter.state === 'closed' ? sql`not ${open}` : filter.state === 'all' ? undefined : eq(devTasks.status, filter.state),
+        taskMatch(filter),
         filter.cursor
-          ? sql`(${open}, ${devTasks.modifiedOn}, ${devTasks.devTaskId}) < (select (c.status not in (${sql.join(DEV_TASK_CLOSED.map((status) => sql`${status}`), sql`, `)})), c.modified_on, c.dev_task_id from hdw_dev_tasks c where c.dev_task_id = ${filter.cursor})`
+          ? sql`(${exact}, ${open}, ${devTasks.modifiedOn}, ${devTasks.devTaskId}) < (select ${exactCursor}, (c.status not in (${sql.join(DEV_TASK_CLOSED.map((status) => sql`${status}`), sql`, `)})), c.modified_on, c.dev_task_id from hdw_dev_tasks c where c.dev_task_id = ${filter.cursor})`
           : undefined,
       ),
     )
-    .orderBy(sql`${open} desc`, sql`${devTasks.modifiedOn} desc`, sql`${devTasks.devTaskId} desc`)
+    .orderBy(...(filter.query ? [desc(exact)] : []), sql`${open} desc`, sql`${devTasks.modifiedOn} desc`, sql`${devTasks.devTaskId} desc`)
     .limit(limit + 1);
   const page = rows.slice(0, limit).map(({ closedNotifiedOn: _closedNotifiedOn, ...row }) => {
     void _closedNotifiedOn;

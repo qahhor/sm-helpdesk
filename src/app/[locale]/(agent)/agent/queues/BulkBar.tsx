@@ -65,9 +65,11 @@ type Option = { value: string; label: string };
 export type BulkLabels = {
   title: string;
   action: string;
-  actions: Record<'assign' | 'queue_l2' | 'queue_l1' | 'duplicate' | 'link_problem', string>;
+  actions: Record<'assign' | 'unassign' | 'queue_l2' | 'queue_l1' | 'duplicate' | 'link_problem', string>;
   assignee: string;
-  unassigned: string;
+  choose: string;
+  unassignText: string;
+  self: string;
   reason: string;
   reasonHint: string;
   checked: string;
@@ -91,15 +93,12 @@ export type BulkLabels = {
 
 const INITIAL: BulkState = { status: 'idle' };
 
-export function BulkBar({ staff, reasons, labels }: { staff: Option[]; reasons: Option[]; labels: BulkLabels }) {
+type BulkProps = { selfId: string; staff: Option[]; reasons: Option[]; labels: BulkLabels };
+
+export function BulkBar({ staff, reasons, labels, selfId }: BulkProps) {
   const router = useRouter();
   const [state, action, pending] = useActionState(bulkQueueAction, INITIAL);
-  const [kind, setKind] = useState<keyof BulkLabels['actions']>('assign');
   const formRef = useRef<HTMLFormElement>(null);
-  // Номер основного обращения для "Закрыть как дубль": пока он пуст, кнопка обычная и браузер просит заполнить поле;
-  // заполнен, кнопка открывает подтверждение. confirmKey пересоздаёт окно подтверждения закрытым после "Закрыть".
-  const [into, setInto] = useState('');
-  const [confirmKey, setConfirmKey] = useState(0);
   useEffect(() => {
     if (state.status === 'done' && state.done.length > 0) router.refresh();
   }, [state, router]);
@@ -109,23 +108,18 @@ export function BulkBar({ staff, reasons, labels }: { staff: Option[]; reasons: 
   // сама форма остаётся в разметке и только скрывается. Итог прошлого действия виден и без выбранных строк.
   const { selected, total } = useRowSelection(state);
   const idle = selected === 0;
-  // Подтверждение отправляет саму форму панели: флажки строк и поля действия принадлежат ей.
-  const confirmDuplicate = () => {
-    setConfirmKey((key) => key + 1);
-    setTimeout(() => formRef.current?.requestSubmit(), 0);
-  };
 
   return (
     <form
       ref={formRef}
       id={BULK_FORM_ID}
       action={action}
-      className={idle && state.status === 'idle' ? 'hidden' : 'flex flex-col gap-3 rounded-control border border-border bg-card p-3'}
+      className={idle && state.status === 'idle' ? 'hidden' : 'flex flex-col gap-3 rounded-card border border-primary bg-card p-3'}
       aria-label={labels.title}
       data-selected={selected}
     >
       <div className={idle ? 'hidden' : 'flex flex-wrap items-center gap-2'}>
-        <p className="text-sm font-medium" aria-live="polite">
+        <p className="rounded-control bg-selected px-3 py-2 text-sm font-semibold text-selected-foreground" aria-live="polite">
           {labels.selected.replace('{count}', String(selected)).replace('{total}', String(total))}
         </p>
         {selected < total && (
@@ -137,10 +131,64 @@ export function BulkBar({ staff, reasons, labels }: { staff: Option[]; reasons: 
           {labels.clear}
         </Button>
       </div>
-      <div className={idle ? 'hidden' : 'flex flex-wrap items-end gap-3'}>
-        <div className="flex flex-col gap-1">
+      {!idle && (
+        <BulkControls
+          staff={staff}
+          selfId={selfId}
+          reasons={reasons}
+          labels={labels}
+          selected={selected}
+          pending={pending}
+          submit={() => formRef.current?.requestSubmit()}
+        />
+      )}
+      {state.status === 'error' && <Alert tone="danger">{errorText(state.code)}</Alert>}
+      {state.status === 'done' && (
+        <Alert tone={bulkOutcome(state).tone}>
+          <p>{bulkOutcome(state).none ? labels.noneDone : labels.done.replace('{count}', String(state.done.length))}</p>
+          {state.refused.length > 0 && (
+            <ul className="list-disc ps-5">
+              {state.refused.map((item) => (
+                <li key={item.number}>{labels.refused.replace('{number}', formatTicketRef(item.number)).replace('{reason}', errorText(item.code))}</li>
+              ))}
+            </ul>
+          )}
+        </Alert>
+      )}
+    </form>
+  );
+}
+
+// Когда снят последний флажок, вместе с полями сбрасываются действие и черновик для прежней группы.
+function BulkControls({ staff, selfId, reasons, labels, selected, pending, submit }: BulkProps & {
+  selected: number;
+  pending: boolean;
+  submit: () => void;
+}) {
+  const [kind, setKind] = useState<keyof BulkLabels['actions']>('assign');
+  const assignee = useRef<HTMLSelectElement>(null);
+  const [assigneeId, setAssigneeId] = useState('');
+  // Номер основного обращения для "Закрыть как дубль": пока он пуст, кнопка обычная и браузер просит заполнить поле;
+  // заполнен, кнопка открывает подтверждение. confirmKey пересоздаёт окно подтверждения закрытым после "Закрыть".
+  const [into, setInto] = useState('');
+  const [confirmKey, setConfirmKey] = useState(0);
+  const confirmBulk = () => {
+    setConfirmKey((key) => key + 1);
+    setTimeout(submit, 0);
+  };
+  const confirmation = kind === 'unassign'
+    ? { title: labels.actions.unassign, text: labels.unassignText, confirm: labels.actions.unassign }
+    : kind === 'duplicate' && into.trim() ? labels.confirm : null;
+  return (
+    <>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="flex min-w-36 max-w-80 flex-col gap-1">
           <Label htmlFor="bulk-action">{labels.action}</Label>
-          <Select id="bulk-action" name="action" value={kind} onChange={(event) => setKind(event.target.value as keyof BulkLabels['actions'])}>
+          <Select id="bulk-action" className="field-sizing-content w-auto truncate" name="action" value={kind} onChange={(event) => {
+            setKind(event.target.value as keyof BulkLabels['actions']);
+            setAssigneeId('');
+            setInto('');
+          }}>
             {(Object.keys(labels.actions) as (keyof BulkLabels['actions'])[]).map((key) => (
               <option key={key} value={key}>
                 {labels.actions[key]}
@@ -149,10 +197,10 @@ export function BulkBar({ staff, reasons, labels }: { staff: Option[]; reasons: 
           </Select>
         </div>
         {kind === 'assign' && (
-          <div className="flex flex-col gap-1">
+          <div className="flex min-w-44 max-w-80 flex-1 flex-col gap-1">
             <Label htmlFor="bulk-assignee">{labels.assignee}</Label>
-            <Select id="bulk-assignee" name="assigneeId" defaultValue="">
-              <option value="">{labels.unassigned}</option>
+            <Select ref={assignee} id="bulk-assignee" name="assigneeId" required value={assigneeId} onChange={(event) => setAssigneeId(event.target.value)}>
+              <option value="" disabled>{labels.choose}</option>
               {staff.map((person) => (
                 <option key={person.value} value={person.value}>
                   {person.label}
@@ -160,6 +208,14 @@ export function BulkBar({ staff, reasons, labels }: { staff: Option[]; reasons: 
               ))}
             </Select>
           </div>
+        )}
+        {kind === 'assign' && staff.some((item) => item.value === selfId) && (
+          <Button type="button" className="h-field max-wide:px-2 max-wide:text-xs" variant="secondary" disabled={pending} onClick={() => {
+            setAssigneeId(selfId);
+            assignee.current?.focus();
+          }}>
+            {labels.self}
+          </Button>
         )}
         {kind === 'queue_l2' && (
           <div className="flex flex-col gap-1">
@@ -199,20 +255,20 @@ export function BulkBar({ staff, reasons, labels }: { staff: Option[]; reasons: 
             <Input id="bulk-problem" name="problem" required maxLength={20} placeholder="KP-12" />
           </div>
         )}
-        {kind === 'duplicate' && into.trim() !== '' ? (
+        {confirmation ? (
           <ConfirmDialog
             key={confirmKey}
-            action={confirmDuplicate}
+            action={confirmBulk}
             fields={{}}
             tone="danger"
             triggerVariant="primary"
-            labels={{ open: labels.submit, title: labels.confirm.title, text: labels.confirm.text.replace('{count}', String(selected)), confirm: labels.confirm.confirm, cancel: labels.confirm.cancel, close: labels.confirm.close }}
+            labels={{ open: labels.submit, title: confirmation.title, text: confirmation.text.replace('{count}', String(selected)), confirm: confirmation.confirm, cancel: labels.confirm.cancel, close: labels.confirm.close }}
           />
         ) : (
-          <SubmitButton disabled={pending}>{labels.submit}</SubmitButton>
+          <SubmitButton className="h-field max-wide:px-2 max-wide:text-xs" disabled={pending || (kind === 'assign' && !assigneeId)}>{labels.submit}</SubmitButton>
         )}
       </div>
-      {!idle && kind === 'queue_l2' && (
+      {kind === 'queue_l2' && (
         <div className="grid gap-3 tablet:grid-cols-2">
           <div className="flex flex-col gap-1">
             <Label htmlFor="bulk-checked">{labels.checked}</Label>
@@ -224,25 +280,12 @@ export function BulkBar({ staff, reasons, labels }: { staff: Option[]; reasons: 
           </div>
         </div>
       )}
-      {!idle && kind === 'queue_l1' && (
+      {kind === 'queue_l1' && (
         <div className="flex flex-col gap-1">
           <Label htmlFor="bulk-explanation">{labels.explanation}</Label>
           <Textarea id="bulk-explanation" name="explanation" required maxLength={2000} />
         </div>
       )}
-      {state.status === 'error' && <Alert tone="danger">{errorText(state.code)}</Alert>}
-      {state.status === 'done' && (
-        <Alert tone={bulkOutcome(state).tone}>
-          <p>{bulkOutcome(state).none ? labels.noneDone : labels.done.replace('{count}', String(state.done.length))}</p>
-          {state.refused.length > 0 && (
-            <ul className="list-disc ps-5">
-              {state.refused.map((item) => (
-                <li key={item.number}>{labels.refused.replace('{number}', formatTicketRef(item.number)).replace('{reason}', errorText(item.code))}</li>
-              ))}
-            </ul>
-          )}
-        </Alert>
-      )}
-    </form>
+    </>
   );
 }

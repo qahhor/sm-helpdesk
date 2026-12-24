@@ -28,15 +28,15 @@ const DOT: Record<StatusTone, string> = {
 
 const card = 'flex min-w-0 flex-col gap-1 rounded-card tablet:min-w-32 motion-safe:transition-colors border px-3 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
-export function StatusCounters({ label, items, current = null }: { label: string; items: StatusCounter[]; current?: string | null }) {
+export function StatusCounters({ label, items, current = null, compact = false }: { label: string; items: StatusCounter[]; current?: string | null; compact?: boolean }) {
   if (items.length === 0) return null;
   return (
-    <div role="group" aria-label={label} className="grid grid-cols-2 gap-2 tablet:flex tablet:flex-wrap" data-status-counters="">
+    <div role="group" aria-label={label} className={compact ? 'flex flex-wrap gap-2' : 'grid grid-cols-2 gap-2 tablet:flex tablet:flex-wrap'} data-status-counters="">
       {items.map((item) => {
         const active = item.key === current;
         const body = (
           <>
-            <span className="text-figure font-semibold tabular-nums">{item.count}</span>
+            <span className={compact ? 'order-last rounded-chip bg-card-soft px-2 py-0.5 text-xs font-semibold tabular-nums' : 'text-figure font-semibold tabular-nums'}>{item.count}</span>
             <span className="flex items-center gap-2 text-sm wrap-anywhere text-secondary-foreground">
               {item.tone && <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-chip', DOT[item.tone])} />}
               {item.label}
@@ -44,12 +44,13 @@ export function StatusCounters({ label, items, current = null }: { label: string
           </>
         );
         const look = active ? 'border-primary bg-selected text-selected-foreground' : 'border-border bg-card text-foreground';
+        const style = cn(card, look, compact && 'min-h-control-small flex-row items-center gap-2 rounded-control px-3 py-1 tablet:min-w-0');
         return item.href ? (
-          <Link key={item.key} href={item.href} aria-current={active ? 'true' : undefined} data-counter={item.key} className={cn(card, look, !active && 'hover:bg-accent')}>
+          <Link key={item.key} href={item.href} aria-current={active ? 'true' : undefined} data-counter={item.key} className={cn(style, !active && 'hover:bg-accent')}>
             {body}
           </Link>
         ) : (
-          <div key={item.key} data-counter={item.key} className={cn(card, look)}>
+          <div key={item.key} data-counter={item.key} className={style}>
             {body}
           </div>
         );

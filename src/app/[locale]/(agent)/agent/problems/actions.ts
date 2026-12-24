@@ -1,5 +1,7 @@
 'use server';
 
+import { ticketSearchNumber } from '@/lib/ticket-ref';
+import { queueQuery, returnQueue } from './queue';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isHdpError, parseProblemRef } from '@/modules/hdp/api';
@@ -36,6 +38,18 @@ import { keptFailure, type KeptState } from './kept-state';
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '');
 
+// Восстанавливаем только параметры рабочего места. Адрес из формы не принимаем.
+function deskContext(form: FormData, target = '') {
+  const params = new URLSearchParams();
+  const tab = target || text(form, 'currentTab');
+  if (['tickets', 'updates', 'outage'].includes(tab)) params.set('tab', tab);
+  const back = queueQuery(returnQueue(text(form, 'back')));
+  if (back) params.set('back', back);
+  const find = text(form, 'find').trim().slice(0, 200);
+  if (tab === 'tickets' && find) params.set('find', find);
+  return params.size ? '&' + params : '';
+}
+
 /**
  * Как run, но для форм с текстом (план HDP1, часть Б, У1): отказ возвращается форме состоянием, ввод остаётся в полях,
  * найденные куски текста показываются у формы. Успех ведёт переходом с отметкой, как раньше.
@@ -50,7 +64,7 @@ async function keptRun(form: FormData, action: (number: number) => Promise<unkno
     if (!isHdpError(error)) throw error;
     return keptFailure(error, await getTranslations('agent.problems'));
   }
-  redirect(`/${locale}/agent/problems/${number}?status=${typeof done === 'string' ? done : done()}${tab ? `&tab=${tab}` : ''}`);
+  redirect(`/${locale}/agent/problems/${number}?status=${typeof done === 'string' ? done : done()}${deskContext(form, tab)}`);
 }
 
 async function run(form: FormData, action: (number: number) => Promise<unknown>, done: string, tab = '', doneOf?: () => string): Promise<never> {
@@ -68,21 +82,31 @@ async function run(form: FormData, action: (number: number) => Promise<unknown>,
     // В адрес идут только виды находок, а не найденный текст.
     if (error.findings.length > 0) kinds = `&kinds=${[...new Set(error.findings.map((f) => f.kind))].join(',')}`;
   }
-  redirect(`/${locale}/agent/problems/${number}?status=${status}${kinds}${tab ? `&tab=${tab}` : ''}`);
+  redirect(`/${locale}/agent/problems/${number}?status=${status}${kinds}${deskContext(form, tab)}`);
 }
 
-export async function createProblemAction(form: FormData): Promise<void> {
+export async function createProblemAction(_: KeptState, form: FormData): Promise<KeptState> {
   const staff = await requireStaffActor();
   const locale = await getLocale();
-  let target = `/${locale}/agent/problems?status=error-forbidden`;
   try {
-    const { number } = await createProblem(staff, { internalTitle: text(form, 'internalTitle'), moduleId: text(form, 'moduleId') || null });
-    target = `/${locale}/agent/problems/${number}?status=created`;
+    const { number } = text(form, 'source') === 'ticket'
+      ? await createProblemFromTicket(staff, { ticketNumber: ticketSearchNumber(text(form, 'ticket'), true) })
+      : await createProblem(staff, { internalTitle: text(form, 'internalTitle'), moduleId: text(form, 'moduleId') || null });
+    redirect(`/${locale}/agent/problems/${number}?status=created${deskContext(form)}`);
   } catch (error) {
     if (!isHdpError(error)) throw error;
-    target = `/${locale}/agent/problems?status=error-${error.code}`;
+    return keptFailure(error, await getTranslations('agent.problems'));
   }
-  redirect(target);
+}
+
+export async function setTicketLinkAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const ticketNumber = Number(text(form, 'ticketNumber'));
+  const unlink = text(form, 'mode') === 'unlink';
+  await run(form, (problemNumber) => {
+    const input = { ticketNumber, problemNumber };
+    return unlink ? unlinkTicket(staff, input) : linkTicketToProblem(staff, input);
+  }, unlink ? 'ticket_unlinked' : 'ticket_linked', 'tickets');
 }
 
 /** "Создать известную проблему" из обращения (FR-KP-03): карточка новой проблемы или отказ на странице обращения. */

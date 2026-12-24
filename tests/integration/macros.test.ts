@@ -333,6 +333,10 @@ test('ответ по шаблону макрос не отправляет: в�
   const withNote = await macro('Заметка', [{ action: 'add_note', text: 'Проверить оплату' }]);
   await runMacro(l1, { ticketNumber: t.number, macroId: withNote });
   expect(await loadDraft(l1, t.number)).toMatchObject({ body: 'Начатый ответ', internal: false });
+  const noteDraft = { body: '@Камила, проверьте', internal: true, mentionPicks: [{ index: 0, length: 6, userId: f.care.userId }] };
+  await saveDraft(l1, { number: t.number, ...noteDraft });
+  await runMacro(l1, { ticketNumber: t.number, macroId: withNote });
+  expect(await loadDraft(l1, t.number)).toMatchObject(noteDraft);
 });
 
 test('клиент не видит ни записи о макросе, ни его названия; сотрудник видит одну запись на запуск', async () => {

@@ -31,3 +31,37 @@ test('главная рабочего места: имя и роль, дейст
   await expect(main(page).getByRole('link', { name: 'Памятки первой линии' }).first()).toBeVisible();
   for (const queue of ['mine', 'new', 'breached', 'waiting']) await expect(main(page).locator(`[data-queue="${queue}"]`)).toBeVisible();
 });
+
+test('главная настроек: группа, поиск по термину, выход из пустого результата и сброс', async ({ page }) => {
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto('/ru/agent/settings?group=unknown');
+  const home = main(page);
+  const field = home.getByRole('searchbox', { name: 'Поиск по разделам настроек' });
+  const group = home.getByLabel('Группа разделов');
+  const results = home.getByTestId('settings-found');
+  await expect(home.getByTestId('settings-overview').getByRole('link')).toHaveCount(16);
+  await group.selectOption('team');
+  await expect(results.getByRole('link')).toHaveCount(3);
+  await field.fill('SLA');
+  await expect(home.getByText('Искать во всех группах')).toBeVisible();
+  await home.getByText('Искать во всех группах').click();
+  await expect(results.getByRole('link', { name: 'Сроки и рабочее время', exact: true })).toBeVisible();
+  await expect(field).toHaveValue('SLA');
+  await field.fill('синонимы');
+  await expect(results.getByRole('link', { name: 'Поиск', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(field).toHaveValue('синонимы');
+  await home.getByRole('link', { name: 'Сбросить поиск' }).click();
+  await expect(field).toHaveValue('');
+  await expect(home.getByTestId('settings-overview').getByRole('link')).toHaveCount(16);
+});
+
+test('главная настроек: длинный запрос без совпадений не растягивает экран телефона', async ({ page }) => {
+  await signInStaff(page, staffAccount('admin'));
+  await page.setViewportSize({ width: 320, height: 760 });
+  const query = 'Q'.repeat(100);
+  await page.goto('/ru/agent/settings?q=' + query);
+  await expect(main(page).getByRole('heading', { name: 'Разделы не найдены' })).toBeVisible();
+  await expect(main(page).getByRole('searchbox')).toHaveValue(query);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

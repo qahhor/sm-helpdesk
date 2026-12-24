@@ -78,7 +78,7 @@ export function BulkBar({
 
   const sections = spaces.find((space) => space.code === spaceCode)?.sections ?? [];
   return (
-    <Card className="flex flex-col gap-3 px-4 py-3" data-testid="kb-bulk-bar">
+    <Card className={count || state.status !== 'idle' ? 'flex flex-col gap-3 px-4 py-3' : 'hidden'} data-testid="kb-bulk-bar">
       <form id={formId} action={formAction} aria-labelledby={`${formId}-title`} className="flex flex-wrap items-end gap-3">
         <div className="flex min-h-control flex-wrap items-center gap-2 me-auto">
           <h2 id={`${formId}-title`} className="font-semibold">

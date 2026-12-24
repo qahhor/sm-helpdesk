@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isHdrError, parseHolidays, saveCalendar, saveHolidays, saveSlaCategory } from '@/modules/hdr/api';
@@ -82,6 +83,7 @@ export async function saveSlaPoliciesAction(_previous: PoliciesFormState, form: 
     if (error.code === 'stale_session') return { values, error: t('errors.stale_session'), reauth: true };
     return { values, error: t(error.code === 'forbidden' ? 'errors.forbidden' : 'errors.invalid_input') };
   }
+  revalidatePath('/' + await getLocale() + '/agent/settings/sla');
   return { values, saved: true };
 }
 
@@ -118,7 +120,8 @@ export async function saveHolidaysAction(_previous: HolidaysFormState, form: For
   const staff = await requireStaffActor({ roles: ['admin'] });
   const t = await getTranslations('agent.settings.sla.errors');
   const year = Number(text(form, 'year'));
-  const dates = String(form.get('dates') ?? '');
+  // Браузер отправляет строки формы с CRLF. В редакторе у тех же строк разделитель LF.
+  const dates = String(form.get('dates') ?? '').replace(/\r\n?/g, '\n');
   const parsed = parseHolidays(dates, year);
   if (!parsed.ok) return { text: dates, error: t('holidaysLine', { line: parsed.line }) };
   try {

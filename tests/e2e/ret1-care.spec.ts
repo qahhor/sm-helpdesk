@@ -13,10 +13,11 @@ test('RET1. Сигнал, взятие в работу, разговор и пр
     'select code, value from hdc_settings where code = any($1)',
     [codes],
   );
+  const companyId = String(Date.now());
   const [org] = await dbRows<{ org_id: string }>(
     `insert into hdu_organizations (name, server_id, external_company_id)
     values ($1, (select server_id from hdu_servers where code='mock'), $2) returning org_id`,
-    ['RET1 Trade', String(Date.now())],
+    ['RET1 Trade', companyId],
   );
   if (!org) throw new Error('RET1: организация не создана');
   const errors: string[] = [];
@@ -49,6 +50,21 @@ test('RET1. Сигнал, взятие в работу, разговор и пр
     await page.getByRole('main').getByRole('link', { name: 'Удержание клиентов' }).click();
     await expect(page.getByRole('heading', { name: 'Удержание клиентов' })).toBeVisible();
     await page.getByText('Добавить сигнал', { exact: true }).first().click();
+    await test.step('p022. Удержание ищет название по словам, номер компании остаётся точным', async () => {
+      const form = page.locator('form[data-open]');
+      const search = form.getByRole('searchbox');
+      const select = form.locator('select[name=orgId]');
+      const option = select.locator(`option[value="${org.org_id}"]`);
+      await search.fill('екфву RET1');
+      await expect(option).toHaveCount(1);
+      await expect(select).toHaveValue('');
+      await search.fill(companyId + '0');
+      await expect(option).toHaveCount(0);
+      await search.fill(companyId);
+      await expect(option).toHaveCount(1);
+      await search.clear();
+      await expect(option).toHaveCount(1);
+    });
     await page.locator('form[data-open] select[name=orgId]').selectOption({ label: 'RET1 Trade' });
     await page.locator('form[data-open] textarea').fill('Клиент хочет прекратить договор');
     await page.locator('form[data-open] button').click();
@@ -70,11 +86,19 @@ test('RET1. Сигнал, взятие в работу, разговор и пр
     } finally {
       await admin.close();
     }
+    await page.goto(path + '?ownerId=free&q=' + companyId);
+    await page.getByRole('main').getByRole('link', { name: 'RET1 Trade', exact: true }).click();
     await page.getByRole('button', { name: 'Взять дело' }).click();
+    const attempt = page.locator('form[data-kind=attempt]');
+    await page.getByText('Нет ответа', { exact: true }).first().click();
+    await attempt.locator('[data-preset="1"]').click();
+    await expect(attempt.locator('[name=nextOn]')).not.toHaveValue('');
+    await attempt.getByRole('button', { name: 'Нет ответа', exact: true }).click();
+    await expect(page.locator('[data-care-history]')).toContainText('Попытка без ответа');
     const contact = page.locator('form[data-kind=contact]');
     await contact.locator('textarea').fill('Вместе проверить обмен заказами');
     await contact.locator('input[name=nextOn]').fill('2099-06-30T12:00');
-    await contact.locator('button').click();
+    await contact.locator('button[type=submit]').click();
     const done = page.locator('form[data-kind=done]');
     await done.locator('textarea').fill('Обмен восстановлен');
     await done.locator('button').click();
@@ -89,6 +113,19 @@ test('RET1. Сигнал, взятие в работу, разговор и пр
       }
     };
     await capture('case');
+    await page.goto(path + '?q=ret1&status=review');
+    const result = page.getByRole('main').getByRole('link', { name: 'RET1 Trade', exact: true });
+    await result.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-care-history]')).toContainText('Обмен восстановлен');
+    await page.getByRole('main').getByRole('link', { name: 'Удержание клиентов', exact: true }).click();
+    const search = page.getByRole('main').getByRole('searchbox');
+    await expect(search).toHaveValue('ret1');
+    await search.fill('missing-ret1-organization');
+    await search.press('Enter');
+    await expect(page.getByRole('main')).toContainText('Нет дел по этим условиям');
+    await page.goto(path + '?q=ret1');
+    await result.click();
     await page.getByRole('main').getByRole('link', { name: 'Организация', exact: true }).click();
     await page.locator('[data-tab=clientCare]').click();
     await expect(page).toHaveURL(new RegExp('client-care[?]orgId=' + org.org_id));

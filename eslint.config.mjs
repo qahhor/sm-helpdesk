@@ -212,6 +212,8 @@ const eslintConfig = defineConfig([
     'public/widget/**',
     // Рабочие копии параллельных сессий (git worktree) со своими .next и node_modules: их проверяют в своей папке.
     '.claude/**',
+    // Временные отчёты и изолированные рабочие копии для проверок.
+    '.superpowers/**',
   ]),
 ]);
 

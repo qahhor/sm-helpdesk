@@ -24,11 +24,32 @@ test('администратор сохраняет синонимы, слова
   await main(page).getByTestId('settings-found').getByRole('link', { name: 'Поиск', exact: true }).click();
   await expect(page).toHaveURL(/\/ru\/agent\/settings\/search/);
 
-  await main(page).getByLabel('Наборы синонимов').fill('склад, ombor, warehouse\nнакладная => yuk xati, invoice');
+  await expect(main(page).locator('[data-search-provider]')).toContainText('PostgreSQL');
+  await expect(main(page).locator('[data-index-status]')).toContainText('Только хранение');
+  await main(page).getByRole('button', { name: 'Обновить статус' }).click();
+  await expect(main(page).locator('[data-search-sync]')).toBeDisabled();
+  const draft = 'склад, ombor, warehouse\nнакладная => yuk xati, invoice';
+  const editor = main(page).getByLabel('Наборы синонимов');
+  await editor.fill(draft);
+  const form = main(page).locator('form').filter({ has: page.locator('#search-synonyms') });
+  await form.locator('summary[data-open-search]').click();
+  const find = form.getByRole('searchbox', { name: 'Найти строку' });
+  await find.fill('yfrkflyfz');
+  await expect(form.getByRole('button', { name: 'Следующее совпадение' })).toBeEnabled();
+  await find.press('Enter');
+  await expect(editor).toBeFocused();
+  expect(await editor.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd)))
+    .toBe('накладная => yuk xati, invoice');
+  await expect(editor).toHaveValue(draft);
+  const pins = main(page).getByLabel('Правила закрепления');
+  await pins.fill('возврат | 1042 | 2');
+  await form.getByRole('button', { name: 'Проверить', exact: true }).click();
+  await expect(form).toContainText('Ошибок в формате нет');
   await main(page).getByRole('button', { name: 'Сохранить синонимы' }).click();
   await expect(main(page).getByText('Синонимы сохранены.')).toBeVisible();
   await expect(main(page).getByLabel('Наборы синонимов')).toHaveValue('склад, ombor, warehouse\nнакладная => yuk xati, invoice');
 
+  await expect(pins).toHaveValue('возврат | 1042 | 2');
   await main(page).getByLabel('Пары слово = основа').fill("to'lovlar = to'lov");
   await main(page).getByRole('button', { name: 'Сохранить словарь' }).click();
   await expect(main(page).getByText('Словарь сохранён.')).toBeVisible();
@@ -36,6 +57,17 @@ test('администратор сохраняет синонимы, слова
   await main(page).getByLabel('Правила закрепления').fill('накладная | 1042 | 99');
   await main(page).getByRole('button', { name: 'Сохранить правила' }).click();
   await expect(main(page).getByText('Раздел "Закрепление решений", строка 1')).toBeVisible();
+
+  await expect(pins).toHaveValue('накладная | 1042 | 99');
+  await expect(pins).toHaveAttribute('aria-invalid', 'true');
+  await expect(pins).toBeFocused();
+  await pins.fill('накладная | 1042 | 1');
+  await main(page).getByRole('button', { name: 'Сохранить правила' }).click();
+  await expect(main(page).getByText('Правила закрепления сохранены.')).toBeVisible();
+  await pins.fill('');
+  await expect(main(page).getByRole('button', { name: 'Сохранить правила' })).toBeDisabled();
+  await main(page).locator('#curation').getByRole('button', { name: 'Отменить изменения' }).click();
+  await expect(pins).toHaveValue('накладная | 1042 | 1');
 
   expect((await new AxeBuilder({ page }).analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
 });

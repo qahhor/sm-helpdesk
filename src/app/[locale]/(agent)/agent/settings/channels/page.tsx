@@ -1,8 +1,10 @@
 import { localizedTitle } from '@/i18n/page-metadata';
-import { getFormatter, getTranslations } from 'next-intl/server';
-import { getDates } from '@/i18n/dates';
+import { getTranslations } from 'next-intl/server';
+import { ChannelDirectory, FilterInputs } from './ChannelDirectory';
+import { channelFilters, channelHref } from './directory';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { getEnv } from '@/env';
-import { type AccountCheck, channelAccounts } from '@/modules/hdh/api/accounts';
+import { channelAccounts } from '@/modules/hdh/api/accounts';
 import { DisclosureMenu } from '@/ui/components/DisclosureMenu';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -13,9 +15,11 @@ import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
-import { Tabs } from '@/ui/components/Tabs';
+import { cn } from '@/ui/cn';
+import { Mail } from 'lucide-react';
+import { ChannelHeading, channelIcons } from './ChannelHeading';
 import { settingsNav } from '../sections';
-import { connectSiteChatAction, connectTelegramAction, connectTelegramTokenAction, deleteChannelAction, renameChannelAction, setChannelStatusAction, setPrimaryChannelAction } from './actions';
+import { connectSiteChatAction, connectTelegramAction, connectTelegramTokenAction, deleteChannelAction, renameChannelAction, setChannelStatusAction } from './actions';
 import { TelephonySection } from './TelephonySection';
 import { TelegramCheck } from './TelegramCheck';
 import { WhatsAppSection } from './WhatsAppSection';
@@ -29,10 +33,8 @@ import { type AccountProfile, channelProfiles } from '@/modules/hdh/api/widgets'
 import { ProfileForm } from './ProfileForm';
 import { SiteWidgetsSection } from './SiteWidgetsSection';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
-import { Table, TableFrame, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.settings.channels.title');
 
@@ -51,16 +53,15 @@ const PBX_ERRORS = new Set(['pbx_off', 'extension_taken', 'reason_required', 'wa
 const GROUP_DONE = new Set(['groupLinked', 'groupUnlinked', 'groupLang']);
 const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'whatsapp_unavailable', 'telegram_privacy_off', 'telegram_duplicate', 'origin_taken', 'channel_in_use']);
 
-export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string; at?: string; tab?: string; check?: string; pbx?: string; profile?: string; rename?: string; remove?: string }> }) {
+export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ find?: string; kind?: string; state?: string; binding?: string; done?: string; error?: string; group?: string; gq?: string; confirm?: string; at?: string; tab?: string; check?: string; pbx?: string; profile?: string; rename?: string; remove?: string }> }) {
   // Группы проектов привязывают care и admin (веха C2, CH-24); аккаунты каналов видит и меняет только admin.
   const staff = await requireStaffActor({ roles: ['admin', 'care'] });
   const isAdmin = staff.actor.staffRole === 'admin';
   const t = await getTranslations('agent');
   const c = await getTranslations('agent.settings.channels');
-  const d = await getDates();
-  const format = await getFormatter();
-  const money = (usd: number) => format.number(usd, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
   const params = await searchParams;
+  const filters = channelFilters(params);
+  const back = channelHref(filters);
   const { done, error: rawError, group, gq, confirm, at } = params;
   const tab = channelsTabOf(params, isAdmin);
   const recordingError = at === 'recording' && rawError && (ERRORS.has(rawError) || PBX_ERRORS.has(rawError)) ? c(`errors.${rawError}`) : null;
@@ -80,7 +81,6 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
   // Переименование и удаление (HDH1, Б10; решение 0600): форма и подтверждение по параметру адреса, как у выключения.
   const renaming = tab === 'accounts' && typeof params.rename === 'string' ? (accounts.find((account) => account.accountId === params.rename) ?? null) : null;
   const removing = tab === 'accounts' && typeof params.remove === 'string' ? (accounts.find((account) => account.accountId === params.remove) ?? null) : null;
-  const lines = await getTranslations('agent.ticket.lines');
   return (
     <>
       <PageHeader
@@ -92,46 +92,51 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
             // Одна кнопка подключения (ТЗ 19.14; план MR4, решение 0500): вид канала выбирается в меню, подключение на его вкладке.
             <DisclosureMenu name="connect-channel" label={c('connectChannel')} variant="primary">
               <ul className="flex flex-col py-1" data-connect-menu="">
-                {CONNECT_TABS.map((key) => (
+                {CONNECT_TABS.map(key => {
+                  const Icon = channelIcons[key];
+                  return (
                   <li key={key}>
-                    <Link href={`/agent/settings/channels?tab=${key}`} className="block px-3 py-2 text-sm hover:bg-muted focus-visible:bg-muted">
+                    <Link href={`/agent/settings/channels?tab=${key}`} className="flex min-h-control items-center gap-2 px-3 py-2 text-sm hover:bg-muted focus-visible:bg-muted">
+                      <Icon className="size-4 shrink-0 text-link" aria-hidden />
                       {c(`connectMenu.${key}`)}
                     </Link>
                   </li>
-                ))}
+                ); })}
               </ul>
             </DisclosureMenu>
           ) : undefined
         }
       />
       <SettingsLayout {...await settingsNav('channels')}>
-        {isAdmin && <p className="text-secondary-foreground">{c('intro')}</p>}
-        {/* Почта работает с этапа 1 и настраивается в своём разделе: здесь ссылка, а не перенос (аудит удобства Н3, решение 0316). */}
         {isAdmin && (
-          <p className="text-sm text-secondary-foreground" data-mail-link="">
-            {c('mailMoved')}{' '}
-            <Link href="/agent/settings/mail" className="font-semibold text-link underline">
-              {t('settings.sections.mail.title')}
-            </Link>
-          </p>
+          <nav aria-label={c('tabs.label')} className="flex min-w-0 flex-wrap gap-1 border-b border-border">
+            {channelTabsFor(isAdmin).map(key => (
+              <Link key={key} data-tab={key} href={`/agent/settings/channels?tab=${key}`} aria-current={key === tab ? 'page' : undefined}
+                className={cn('inline-flex min-h-control items-center justify-center border-b-2 px-2 text-caption font-medium focus-visible:ring-2 focus-visible:ring-ring tablet:px-3 tablet:text-sm',
+                  key === tab ? 'rounded-t-control border-primary bg-selected font-semibold text-selected-foreground' : 'border-transparent text-secondary-foreground hover:bg-accent')}>
+                {c(`tabs.${key}`)}
+              </Link>
+            ))}
+          </nav>
         )}
-        <Tabs label={c('tabs.label')} items={channelTabsFor(isAdmin).map((key) => ({ key, href: `/agent/settings/channels?tab=${key}`, label: c(`tabs.${key}`) }))} current={tab} />
         {done && DONE.has(done) && <Alert tone="success">{c(`done.${done}`)}</Alert>}
         {error && ERRORS.has(error) && <Alert tone="danger">{c(`errors.${error}`)}</Alert>}
+        {(disabling || renaming || removing || editing) && <FocusNotice className="scroll-mt-header wrap-anywhere">
         {disabling && (
-          <Card data-channel-confirm="">
-            <CardContent className="flex flex-col gap-3 pt-6">
+          <Card className="border-destructive" data-channel-confirm="">
+            <CardContent className="flex flex-col gap-3 pt-4">
               <h2 className="text-base font-semibold">{c('confirmDisableTitle', { name: disabling.name })}</h2>
               <p className="text-sm text-secondary-foreground">{c('confirmDisableText')}</p>
               <div className="flex flex-wrap gap-2">
                 <form action={setChannelStatusAction}>
+                  <FilterInputs filters={filters} />
                   <input type="hidden" name="accountId" value={disabling.accountId} />
                   <input type="hidden" name="status" value="disabled" />
                   <SubmitButton variant="danger">
                     {c('confirmDisable')}
                   </SubmitButton>
                 </form>
-                <Link href="/agent/settings/channels" className={buttonVariants({ variant: 'secondary' })}>
+                <Link href={back} className={buttonVariants({ variant: 'secondary' })}>
                   {c('cancel')}
                 </Link>
               </div>
@@ -140,10 +145,11 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
         )}
         {renaming && (
           <Card data-channel-rename="">
-            <CardContent className="pt-6">
+            <CardContent className="pt-4">
               <form action={renameChannelAction} className="flex flex-col gap-3">
                 <h2 className="text-base font-semibold">{c('renameTitle', { name: renaming.name })}</h2>
-                <input type="hidden" name="accountId" value={renaming.accountId} />
+                <FilterInputs filters={filters} />
+                  <input type="hidden" name="accountId" value={renaming.accountId} />
                 <div className="flex flex-col gap-1">
                   <Label htmlFor="channel-rename">{c('renameLabel')}</Label>
                   <Input id="channel-rename" name="name" defaultValue={renaming.name} required maxLength={100} aria-describedby="channel-rename-hint" />
@@ -153,7 +159,7 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <SubmitButton>{c('renameSave')}</SubmitButton>
-                  <Link href="/agent/settings/channels" className={buttonVariants({ variant: 'secondary' })}>
+                  <Link href={back} className={buttonVariants({ variant: 'secondary' })}>
                     {c('cancel')}
                   </Link>
                 </div>
@@ -162,16 +168,17 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
           </Card>
         )}
         {removing && (
-          <Card data-channel-remove="">
-            <CardContent className="flex flex-col gap-3 pt-6">
+          <Card className="border-destructive" data-channel-remove="">
+            <CardContent className="flex flex-col gap-3 pt-4">
               <h2 className="text-base font-semibold">{c('confirmRemoveTitle', { name: removing.name })}</h2>
               <p className="text-sm text-secondary-foreground">{c('confirmRemoveText')}</p>
               <div className="flex flex-wrap gap-2">
                 <form action={deleteChannelAction}>
+                  <FilterInputs filters={filters} />
                   <input type="hidden" name="accountId" value={removing.accountId} />
                   <SubmitButton variant="danger">{c('confirmRemove')}</SubmitButton>
                 </form>
-                <Link href="/agent/settings/channels" className={buttonVariants({ variant: 'secondary' })}>
+                <Link href={back} className={buttonVariants({ variant: 'secondary' })}>
                   {c('cancel')}
                 </Link>
               </div>
@@ -180,18 +187,30 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
         )}
         {editing && editingProfile && (
           <Card data-channel-profile-card="">
-            <CardContent className="flex flex-col gap-3 pt-6">
+            <CardContent className="flex flex-col gap-3 pt-4">
               <h2 className="text-base font-semibold">{c('profile.title', { name: editing.name })}</h2>
               <p className="text-sm text-secondary-foreground">{c('profile.text')}</p>
-              <ProfileForm accountId={editing.accountId} profile={editingProfile} back="accounts" />
+              <ProfileForm accountId={editing.accountId} profile={editingProfile} back="accounts" filters={filters} />
             </CardContent>
           </Card>
         )}
+        </FocusNotice>}
         {tab === 'telegram' && (
         <Card data-telegram-connect="">
-          <CardContent className="flex flex-col gap-3 pt-6">
-            <h2 className="text-base font-semibold">{c('telegram.title')}</h2>
-            <p className="text-secondary-foreground">{c('telegram.text')}</p>
+          <CardContent className="flex flex-col gap-3 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <ChannelHeading tab="telegram" title={c('telegram.title')} />
+              <StatusLabel tone={telegram.enabled ? 'teal' : 'gray'}>{c(telegram.enabled ? 'ui.serverReady' : 'ui.serverOff')}</StatusLabel>
+            </div>
+            <p className="max-w-3xl text-sm text-secondary-foreground">{c('ui.telegramIntro')}</p>
+            {accounts.filter(item => item.kind === 'telegram_bot').map(bot => (
+              <div key={bot.accountId} className="flex flex-wrap items-center gap-2 rounded-control bg-card-soft p-3 text-sm">
+                <strong className="wrap-anywhere">{bot.name}</strong>
+                {bot.isPrimary && <StatusLabel tone="blue">{c('primary')}</StatusLabel>}
+                <StatusLabel tone={bot.status === 'active' ? 'green' : 'gray'}>{c(`states.${bot.status}`)}</StatusLabel>
+                <Link href="/agent/settings/channels?kind=telegram_bot" className="ms-auto text-link hover:underline">{c('ui.manage')}</Link>
+              </div>
+            ))}
             {telegram.enabled ? (
               <form action={connectTelegramAction} className="flex flex-wrap items-center gap-3">
                 <SubmitButton variant={telegram.connected ? 'secondary' : 'primary'} size="small" {...(telegram.connected ? { 'aria-label': c('telegram.reconnectOf') } : {})}>
@@ -200,7 +219,7 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                 {telegram.connected && <span className="text-sm text-muted-foreground">{c('telegram.reconnectHint')}</span>}
               </form>
             ) : (
-              <p className="text-sm text-muted-foreground">{c('telegram.off')}</p>
+              <Alert tone="info" live={false}>{c('ui.tokenHelp')}</Alert>
             )}
             {/* Проверка бота (аудит 06.12.2026, Н7, решение 0318): обычный переход с check=1, проверка только читает. */}
             {telegram.enabled && telegram.connected && (
@@ -216,10 +235,10 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
             {telegram.enabled && telegram.connected && params.check === '1' && <TelegramCheck staff={staff} />}
             {/* Ещё один бот по токену от BotFather (решение 0340): токен уходит на сервер и на экран не возвращается. */}
             <form action={connectTelegramTokenAction} className="flex flex-col gap-2 border-t border-border pt-3" data-telegram-add="">
-              <h3 className="font-semibold">{c('telegram.add.title')}</h3>
+              <h3 className="font-semibold">{c(telegram.connected ? 'telegram.add.title' : 'ui.byToken')}</h3>
               <p className="text-sm text-muted-foreground">{c('telegram.add.text')}</p>
               <div className="flex flex-wrap items-end gap-2">
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
                   <Label htmlFor="telegram-token">{c('telegram.add.token')}</Label>
                   <Input id="telegram-token" name="token" type="password" autoComplete="off" required maxLength={130} />
                 </div>
@@ -236,9 +255,9 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
         {tab === 'recording' && <RecordingSection staff={staff} done={recording.done} error={recording.error} />}
         {tab === 'site' && (
           <Card data-site-chat-connect="">
-            <CardContent className="flex flex-col gap-3 pt-6">
-              <h2 className="text-base font-semibold">{c('site.title')}</h2>
-              <p className="text-secondary-foreground">{c('site.text')}</p>
+            <CardContent className="flex flex-col gap-3 pt-4">
+              <ChannelHeading tab="site" title={c('site.title')} />
+              <p className="max-w-3xl text-sm text-secondary-foreground">{c('site.text')}</p>
               {siteChat.connected && <p className="text-sm text-muted-foreground">{c('site.connected')}</p>}
               {/* Чатов может быть несколько (решение 0340); у каждого свои адреса сайтов и профиль (план EXT1-3). */}
               <form action={connectSiteChatAction}>
@@ -254,6 +273,8 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
           <GroupsSection
             staff={staff}
             groups={groups}
+            find={filters.find}
+            unlinked={params.binding === 'unlinked'}
             picking={typeof group === 'string' ? group : null}
             query={typeof gq === 'string' ? gq.slice(0, 100) : ''}
             {...(done && GROUP_DONE.has(done) ? { done } : {})}
@@ -265,125 +286,24 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
             <EmptyState title={c('emptyTitle')} text={c('emptyText')} />
           </Card>
         ) : (
-          <TableFrame label={c('listLabel')}>
-            <Table aria-label={c('listLabel')}>
-              <THead>
-                <tr>
-                  {(['name', 'kind', 'profile', 'state', 'month', 'cost', 'check', 'last', 'actions'] as const).map((column) => (
-                    <Th key={column}>
-                      {c(`columns.${column}`)}
-                    </Th>
-                  ))}
-                </tr>
-              </THead>
-              <tbody>
-                {/* Сводная строка групп Telegram (ТЗ 19.14): сами группы на своей вкладке. */}
-                {groupSummary.total > 0 && (
-                  <Tr data-channel-groups-row="">
-                    <th scope="row" className="h-row px-3 py-2 text-start align-middle font-semibold">
-                      {c('groupsRow.name')}
-                    </th>
-                    <Td>{c('groupsRow.kind')}</Td>
-                    <Td>{null}</Td>
-                    <Td>{c('groupsRow.state', { linked: groupSummary.linked, total: groupSummary.total })}</Td>
-                    <Td>{c('groupsRow.month', { count: groupSummary.tickets })}</Td>
-                    <Td>{c('none')}</Td>
-                    <Td>{c('none')}</Td>
-                    <Td>{null}</Td>
-                    <Td>
-                      <Link href="/agent/settings/channels?tab=groups" className={buttonVariants({ variant: 'secondary', size: 'small' })}>
-                        {c('groupsRow.open')}
-                      </Link>
-                    </Td>
-                  </Tr>
-                )}
-                {accounts.map((account) => (
-                  <Tr key={account.accountId} data-channel-account={account.name}>
-                    <th scope="row" className="h-row px-3 py-2 text-start align-middle font-semibold">
-                      {account.name}
-                      {account.isPrimary && (
-                        <span className="ms-2 align-middle" data-channel-primary="">
-                          <StatusLabel tone="blue">{c('primary')}</StatusLabel>
-                        </span>
-                      )}
-                    </th>
-                    <Td>{c(`kinds.${account.kind}`)}</Td>
-                    <Td data-channel-profile-summary="">
-                      <ProfileSummary profile={profiles.get(account.accountId)} purpose={(p) => c(`profile.purposes.${p}`)} queue={(q) => lines(q)} aiOff={c('profile.aiOff')} summary={(purpose, queue) => c('profile.summary', { purpose, queue })} />
-                    </Td>
-                    <Td>
-                      <StatusLabel tone={account.accountingOnly ? 'teal' : account.status === 'active' ? 'green' : 'gray'}>{c(account.accountingOnly ? 'states.accountingOnly' : `states.${account.status}`)}</StatusLabel>
-                    </Td>
-                    <Td>{c(account.monthUnit, { count: account.monthCount })}</Td>
-                    <Td data-channel-cost="">{account.costUsd === null ? c('none') : money(Number(account.costUsd))}</Td>
-                    <Td data-channel-check="">
-                      <CheckCell check={account.check} text={(key, values) => c(`check.${key}`, values)} date={(value) => d.dateTime(value)} none={c('none')} />
-                    </Td>
-                    <Td>{account.lastInboundOn ? d.dateTime(account.lastInboundOn) : c('never')}</Td>
-                    <Td>
-                      {/* Кнопки в обёртке, а не flex у самой ячейки: ячейка с flex выпадает из строки таблицы (HDH1, Д4). */}
-                      <div className="flex flex-wrap gap-2">
-                        {account.kind !== 'test' && (
-                          <form method="get">
-                            <input type="hidden" name="profile" value={account.accountId} />
-                            <SubmitButton variant="secondary" size="small" aria-label={c('profile.editOf', { name: account.name })}>
-                              {c('profile.edit')}
-                            </SubmitButton>
-                          </form>
-                        )}
-                        <form method="get">
-                          <input type="hidden" name="rename" value={account.accountId} />
-                          <SubmitButton variant="secondary" size="small" aria-label={c('renameOf', { name: account.name })}>
-                            {c('rename')}
-                          </SubmitButton>
-                        </form>
-                        {!account.isPrimary && account.kind !== 'test' && (
-                          <form action={setPrimaryChannelAction}>
-                            <input type="hidden" name="accountId" value={account.accountId} />
-                            {/* Основной канал меняет путь уведомлений и звонков: сначала вопрос (HDH1, У5). */}
-                            <ConfirmSubmit size="small" label={c('makePrimary')} ariaLabel={c('makePrimaryOf', { name: account.name })} question={c('makePrimaryQuestion', { name: account.name })} confirm={c('makePrimaryConfirm')} cancel={c('cancel')} />
-                          </form>
-                        )}
-                        {account.status === 'active' ? (
-                          <form method="get">
-                            <input type="hidden" name="confirm" value={account.accountId} />
-                            <SubmitButton variant="secondary" size="small" aria-label={c('disableOf', { name: account.name })}>
-                              {c('disable')}
-                            </SubmitButton>
-                          </form>
-                        ) : (
-                          <form action={setChannelStatusAction}>
-                            <input type="hidden" name="accountId" value={account.accountId} />
-                            <input type="hidden" name="status" value="active" />
-                            <SubmitButton variant="secondary" size="small" aria-label={c('enableOf', { name: account.name })}>
-                              {c('enable')}
-                            </SubmitButton>
-                          </form>
-                        )}
-                        {/* Удаление только у канала без приёма: работавший канал выключается (ответ владельца 15.12.2026). */}
-                        {account.lastInboundOn === null && account.monthCount === 0 && (
-                          <form method="get">
-                            <input type="hidden" name="remove" value={account.accountId} />
-                            <SubmitButton variant="secondary" size="small" aria-label={c('removeOf', { name: account.name })}>
-                              {c('remove')}
-                            </SubmitButton>
-                          </form>
-                        )}
-                      </div>
-                    </Td>
-                  </Tr>
-                ))}
-              </tbody>
-            </Table>
-          </TableFrame>
+          <ChannelDirectory accounts={accounts} profiles={profiles} groups={groupSummary} filters={filters} />
+        )}
+        {isAdmin && tab === 'accounts' && (
+          <p data-mail-link="" className="flex flex-wrap items-center gap-2 text-sm text-secondary-foreground">
+            <Mail className="size-4 text-link" aria-hidden />{c('mailMoved')}
+            <Link href="/agent/settings/mail" className="font-semibold text-link hover:underline">
+              {t('settings.sections.mail.title')}
+            </Link>
+          </p>
         )}
         {tab === 'accounts' && testChannel && (
           <Card>
-            <CardContent className="pt-6">
+            <CardContent className="pt-4">
               <CreateTestChannel
                 hubUrl={getEnv().HUB_URL}
                 labels={{
                   title: c('test.title'),
+                  hint: c('ui.testHint'),
                   name: c('test.name'),
                   defaultName: c('test.defaultName'),
                   submit: c('test.submit'),
@@ -403,23 +323,3 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
 }
 
 const CONNECT_TABS = ['telegram', 'whatsapp', 'site', 'telephony'] as const;
-
-/** Столбец "Проверка" (ТЗ 19.14): сохранённый итог проверки бота, число утверждённых шаблонов, запись разговоров. */
-function CheckCell({ check, text, date, none }: { check: AccountCheck | null; text: (key: 'telegramOk' | 'telegramPrivacyOff' | 'telegramNever' | 'templates' | 'recordingOn' | 'recordingOff', values?: Record<string, string | number>) => string; date: (value: Date) => string; none: string }) {
-  if (!check) return <>{none}</>;
-  if (check.kind === 'templates') return <>{text('templates', { count: check.approved })}</>;
-  if (check.kind === 'recording') return <>{text(check.on ? 'recordingOn' : 'recordingOff')}</>;
-  if (check.privacyOff) return <StatusLabel tone="danger">{text('telegramPrivacyOff')}</StatusLabel>;
-  return <>{check.checkedOn ? text('telegramOk', { date: date(check.checkedOn) }) : text('telegramNever')}</>;
-}
-
-/** Краткая строка профиля в списке каналов: назначение и очередь, отдельной строкой "AI выключен". */
-function ProfileSummary({ profile, purpose, queue, aiOff, summary }: { profile: AccountProfile | undefined; purpose: (p: AccountProfile['purpose']) => string; queue: (q: AccountProfile['queue']) => string; aiOff: string; summary: (purpose: string, queue: string) => string }) {
-  if (!profile) return null;
-  return (
-    <>
-      {summary(purpose(profile.purpose), queue(profile.queue))}
-      {!profile.aiEnabled && <span className="block text-muted-foreground">{aiOff}</span>}
-    </>
-  );
-}

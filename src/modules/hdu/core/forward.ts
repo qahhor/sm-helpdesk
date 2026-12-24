@@ -1,6 +1,6 @@
 import 'server-only';
 import { and, eq, exists, inArray, isNull, or, sql } from 'drizzle-orm';
-import { containsText } from '@/db/contains';
+import { searchText } from '@/db/search';
 import { withIdentity } from '@/db/with-identity';
 import { writeAudit } from '@/modules/hdc/api';
 import { authUser } from '../auth-schema';
@@ -71,8 +71,8 @@ export async function clientsOfTelegramTx(externalId: string): Promise<ForwardOp
 /** Поиск клиента по части имени человека или названия организации: только участники с правом входа. */
 export async function searchClientMembersTx(query: string): Promise<ForwardOption[]> {
   return withIdentity(SYSTEM, async (tx) => {
-    const byName = tx.select({ one: sql`1` }).from(authUser).where(and(eq(authUser.id, memberships.userId), containsText(authUser.name, query)));
-    const rows = await signInMemberships(tx, or(containsText(organizations.name, query), exists(byName)))
+    const byName = tx.select({ one: sql`1` }).from(authUser).where(and(eq(authUser.id, memberships.userId), searchText(authUser.name, query, 'name')));
+    const rows = await signInMemberships(tx, or(searchText(organizations.name, query, 'name'), exists(byName)))
       .orderBy(organizations.name)
       .limit(LIMIT);
     if (rows.length === 0) return [];

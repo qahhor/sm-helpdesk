@@ -2,10 +2,13 @@ import 'server-only';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
+import { filterFields } from '@/lib/list-search';
+import { cleanQuery } from '@/lib/search';
 import { enqueue, type StaffContext, writeAudit } from '@/modules/hdc/api';
 import {
   blockByIdTx,
   blockFourEyesTx,
+  blockNamesTx,
   type BlockRow,
   blocksTx,
   blockUsagesTx,
@@ -23,7 +26,7 @@ import { blockClearedTx, blockReviewStepsTx } from '../core/reusable-reviews';
 import { levelTx, spaceByCodeTx, spacesTx } from '../core/spaces';
 import { collectImageFileIds, safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
 import { HdkError, mapDbError, parseOrThrow } from '../error';
-import { KB_LEVELS, type KbAudience, REUSABLE_NAME_MAX, SPACE_CODE_PATTERN, STAFF_AUDIENCES, type VersionState } from '../pref';
+import { KB_AUDIENCES, KB_LEVELS, type KbAudience, REUSABLE_NAME_MAX, SPACE_CODE_PATTERN, STAFF_AUDIENCES, type VersionState } from '../pref';
 import { collectReusableBlockIds } from '../reusable-node';
 
 // Модуль hdk, слой api: повторно используемые блоки (веха K1, задача 6; KB-27, KB-66, K-T3; решение 0206). Точки
@@ -56,21 +59,46 @@ const locale = z.enum(LOCALES);
 /** Документ блока: схема статьи, без другого блока внутри и без изображений (до медиатеки задачи 4 снимок принадлежит статье). */
 const blockDoc = solutionDocSchema.refine((doc) => collectReusableBlockIds(doc).length === 0 && collectImageFileIds(doc).length === 0);
 const idInput = z.strictObject({ blockId: z.uuid() });
-const listInput = z.strictObject({ spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional() });
+const listInput = z.strictObject({
+  spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
+  q: z.string().max(100).default(''),
+  forAudience: z.enum(KB_AUDIENCES).optional(),
+});
 const createInput = z.strictObject({ spaceCode: z.string().regex(SPACE_CODE_PATTERN), name, audience, locale });
 const metaInput = z.strictObject({ blockId: z.uuid(), name: name.optional(), audience: audience.optional() }).refine((data) => data.name !== undefined || data.audience !== undefined);
 const draftInput = z.strictObject({ blockId: z.uuid(), locale, doc: blockDoc });
 const publishInput = z.strictObject({ blockId: z.uuid(), locale });
 
+/** Документ редактора уже проверен по solutionDocSchema. База заново ограничивает доступ к блокам. */
+export async function documentBlockNames(ctx: StaffContext, doc: SolutionDoc): Promise<Record<string, string>> {
+  requireStaff(ctx);
+  const ids = collectReusableBlockIds(doc);
+  if (!ids.length) return {};
+  const rows = await withActor(ctx.actor, tx => blockNamesTx(tx, ids));
+  return Object.fromEntries(rows.map(row => [row.blockId.toLowerCase(), row.name]));
+}
+
 /** Видимые сотруднику блоки с языками и числом статей, где они использованы. */
-export async function listBlocks(ctx: StaffContext, input: unknown = {}): Promise<BlockSummary[]> {
+export async function listBlocks(ctx: StaffContext, input: unknown = {}, labels?: {
+  spaceNames: ReadonlyMap<string, string>; audiences: ReadonlyMap<string, string>;
+}): Promise<BlockSummary[]> {
   requireStaff(ctx);
   const data = parseOrThrow(listInput, input);
   return withActor(ctx.actor, async (tx) => {
     const space = data.spaceCode ? await spaceByCodeTx(tx, data.spaceCode) : null;
     if (data.spaceCode && !space) return [];
-    const rows = await blocksTx(tx, space ? { spaceId: space.spaceId } : {});
-    const codes = new Map((await spacesTx(tx)).map((row) => [row.spaceId, row.code]));
+    const spaces = await spacesTx(tx);
+    const codes = new Map(spaces.map((row) => [row.spaceId, row.code]));
+    const terms = [...new Set(cleanQuery(data.q).split(' ').filter(Boolean))].map(term => ({
+      term,
+      spaceIds: data.forAudience ? [] : filterFields(spaces, term, row => ({
+        text: [labels?.spaceNames.get(row.code)], literal: [row.code],
+      })).map(row => row.spaceId),
+      audiences: data.forAudience ? [] : filterFields([...KB_AUDIENCES], term, code => ({
+        text: [labels?.audiences.get(code)], literal: [code],
+      })),
+    }));
+    const rows = await blocksTx(tx, { spaceId: space?.spaceId, terms, forAudience: data.forAudience });
     const counts = await usageCountsTx(
       tx,
       rows.map((row) => row.blockId),

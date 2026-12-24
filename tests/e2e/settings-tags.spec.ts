@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { clientTicket } from './helpers/agent-workplace';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount } from './helpers/staff';
 
@@ -30,4 +31,76 @@ test('удаление тега: окно подтверждения, отмен
   await expect(main(page).getByRole('status').filter({ hasText: 'Тег удалён' })).toBeVisible();
   await expect(main(page).locator(`[data-tag-row="${name}"]`)).toHaveCount(0);
   expect(await dbRows(`select 1 from hdr_tags where name = $1`, [name])).toEqual([]);
+});
+
+test('создание, цвет, повтор названия без потери ввода и правка с сохранением отбора', async ({ page }) => {
+  const name = 'Склад ' + Date.now().toString(36);
+  const path = '/ru/agent/settings/tags';
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto(path + '?edit=new');
+  const editor = main(page).locator('[data-tag-editor]');
+  const field = editor.getByLabel('Название', { exact: true });
+  await field.fill(name);
+  await editor.getByLabel('Бирюзовый', { exact: true }).check();
+  await expect(editor.locator('[data-tag-preview] [data-tag]')).toHaveText(name);
+  await editor.getByRole('button', { name: 'Создать тег' }).click();
+  const row = main(page).locator('[data-tag-row="' + name + '"]');
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('Бирюзовый');
+  await main(page).getByRole('link', { name: 'Новый тег' }).click();
+  await field.fill(name.toUpperCase());
+  await editor.getByLabel('Оранжевый', { exact: true }).check();
+  await editor.getByRole('button', { name: 'Создать тег' }).click();
+  await expect(editor.getByRole('alert')).toContainText('уже есть');
+  await expect(field).toHaveValue(name.toUpperCase());
+  await expect(editor.getByLabel('Оранжевый', { exact: true })).toBeChecked();
+  // Повторная отправка без нового выбора цвета должна взять именно выбранный вариант.
+  const other = 'Отгрузка ' + Date.now().toString(36);
+  await field.fill(other);
+  await editor.getByRole('button', { name: 'Создать тег' }).click();
+  const second = main(page).locator('[data-tag-row="' + other + '"]');
+  await expect(second).toContainText('Оранжевый');
+  await second.getByRole('button', { name: 'Удалить тег' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Удалить' }).click();
+  await expect(second).toHaveCount(0);
+  await main(page).locator('#list-q').fill(name);
+  await expect(page).toHaveURL(/find=/);
+  await main(page).locator('#tag-filter-color').selectOption('teal');
+  await expect(page).toHaveURL(/color=teal/);
+  await main(page).getByRole('link', { name: /Без обращений/ }).click();
+  await expect(page).toHaveURL(/usage=free/);
+  await row.getByRole('link', { name: /Изменить/ }).click();
+  await field.fill(name + ' А');
+  await editor.getByRole('button', { name: 'Сохранить' }).click();
+  const updated = main(page).locator('[data-tag-row="' + name + ' А"]');
+  await expect(updated).toBeVisible();
+  await expect(main(page).locator('#list-q')).toHaveValue(name);
+  await expect(main(page).locator('#tag-filter-color')).toHaveValue('teal');
+  await expect(page).toHaveURL(/usage=free/);
+  await updated.getByRole('button', { name: 'Удалить тег' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Удалить' }).click();
+  await expect(main(page).locator('[data-empty="no-results"]')).toBeVisible();
+  await main(page).getByRole('link', { name: 'Сбросить фильтры' }).first().click();
+  await expect(main(page).locator('#list-q')).toHaveValue('');
+});
+
+test('число обращений с тегом открывает отобранную очередь, отмена сохраняет метку', async ({ page, browser }) => {
+  const name = 'Доставка ' + Date.now().toString(36);
+  const number = await clientTicket(browser, 'Проверка срока доставки заказа в торговую точку');
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto('/ru/agent/tickets/SUP-' + number);
+  const panel = page.getByRole('complementary', { name: 'Сведения об обращении' });
+  await panel.getByLabel('Добавить тег').fill(name);
+  await panel.getByRole('button', { name: 'Добавить', exact: true }).click();
+  await expect(panel.locator('[data-ticket-tags] [data-tag]')).toContainText(name);
+  await page.goto('/ru/agent/settings/tags?usage=used&sort=popular');
+  const row = main(page).locator('[data-tag-row="' + name + '"]');
+  const queue = row.getByRole('link', { name: /Открыть обращения с тегом/ });
+  await expect(queue).toHaveText('1 обращение');
+  await row.getByRole('button', { name: 'Удалить тег' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Тег будет снят с 1 обращения');
+  await page.keyboard.press('Escape');
+  await queue.click();
+  await expect(page).toHaveURL(/queue=all&tag=/);
+  await expect(main(page).locator('tr[data-number="' + number + '"]')).toBeVisible();
 });

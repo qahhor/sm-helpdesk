@@ -12,7 +12,7 @@ import { PageTitle } from '@/ui/components/typography';
 type Releases = { items: ReleaseSummary[]; unread: number; subscribed: boolean };
 
 export function WhatsNewView() {
-  const { request, locale, labels, hints } = useWidget();
+  const { request, locale, labels, hints, renewing } = useWidget();
   const count = useContext(ReleaseCountContext);
   const [list, setList] = useState<Releases>();
   const [detail, setDetail] = useState<ReleaseView>();
@@ -21,6 +21,7 @@ export function WhatsNewView() {
   const focus = useRef<HTMLButtonElement>(null);
   const words = Object.fromEntries(Object.entries(labels).filter(([key]) => key.startsWith('release.')).map(([key, value]) => [key.slice(8), value]));
   useEffect(() => {
+    if (renewing) return;
     let current = true;
     void request(`/api/embed/whats-new?locale=${locale}`).then(async (response) => {
       if (!response.ok) throw new Error();
@@ -28,7 +29,7 @@ export function WhatsNewView() {
       if (current) { setList(result); count(result.unread); setError(false); }
     }).catch(() => { if (current) setError(true); });
     return () => { current = false; };
-  }, [locale, request, count]);
+  }, [locale, request, count, renewing]);
   useEffect(() => { if (detail) focus.current?.focus(); }, [detail]);
   async function apply(body: { action: 'open'; version: string } | { action: 'subscribe'; subscribed: boolean }) {
     if (!list || busy) return;

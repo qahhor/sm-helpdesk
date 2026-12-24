@@ -14,6 +14,8 @@ import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
+import { Card } from '@/ui/components/card';
+import { tabClass, MAIL } from '../editor';
 import { settingsNav } from '../../sections';
 import { retryAction } from './actions';
 import { InboundTable, OutboxTable } from './QueueTable';
@@ -42,11 +44,6 @@ const ERRORS = new Set(['forbidden', 'invalid_input', 'stale_session', 'retry_ex
 // Предел повтора за одно действие, как RETRY_MAX модуля hdn: больше модуль сам отклоняет.
 const RETRY_MAX = 50;
 const count = (value: string | undefined) => Math.min(Math.max(Number.parseInt(value ?? '0', 10) || 0, 0), RETRY_MAX);
-
-const tabClass = (current: boolean) =>
-  current
-    ? 'inline-flex min-h-control items-center whitespace-nowrap border-b-2 border-primary px-3 text-sm font-semibold text-foreground'
-    : 'inline-flex min-h-control items-center whitespace-nowrap border-b-2 border-transparent px-3 text-sm font-medium text-secondary-foreground hover:text-foreground';
 
 export default async function MailQueuePage({ searchParams }: { searchParams: Promise<Search> }) {
   const staff = await requireStaffActor({ roles: ['admin'] });
@@ -99,6 +96,7 @@ export default async function MailQueuePage({ searchParams }: { searchParams: Pr
     <>
       <PageHeader
         title={tq('title')}
+        action={<Link href={MAIL} className={buttonVariants({ variant: 'secondary' })}>{tq('back')}</Link>}
         breadcrumbs={[
           { label: t('home.title'), href: '/agent' },
           { label: t('settings.title'), href: '/agent/settings' },
@@ -108,7 +106,6 @@ export default async function MailQueuePage({ searchParams }: { searchParams: Pr
         breadcrumbsLabel={t('breadcrumbs')}
       />
       <SettingsLayout {...nav}>
-        <p className="text-secondary-foreground">{tq('intro')}</p>
         {/* Итог повтора получает фокус (FocusNotice); ноль вернувшихся писем не успех, а нейтральное сообщение. */}
         {done && (
           <FocusNotice>
@@ -135,71 +132,77 @@ export default async function MailQueuePage({ searchParams }: { searchParams: Pr
           </FocusNotice>
         )}
         {/* На узком экране вкладки переносятся на вторую строку, а не обрезаются у края. */}
-        <nav aria-label={tq('tabsLabel')} className="flex flex-wrap gap-x-1 border-b border-border">
+        <nav aria-label={tq('tabsLabel')} className="flex flex-wrap gap-1 border-b border-border">
           {QUEUE_TABS.map((key) => (
             <Link key={key} href={href({ tab: key })} aria-current={tab === key ? 'page' : undefined} className={tabClass(tab === key)}>
               {tq('tabCount', { label: tq(`tabs.${key}`), count: counts[key] })}
             </Link>
           ))}
         </nav>
-        <p className="text-xs text-secondary-foreground">{tq('countsNote')}</p>
-        {tab !== 'inbound' && (
-          <nav aria-label={tq('channelLabel')} className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-secondary-foreground">{tq('channelLabel')}:</span>
-            {QUEUE_CHANNELS.map((key) => (
-              <Link
-                key={key}
-                href={href({ channel: key })}
-                aria-current={channel === key ? 'page' : undefined}
-                className={buttonVariants({ variant: channel === key ? 'primary' : 'secondary', size: 'small' })}
-              >
-                {tq(`channels.${key}`)}
-              </Link>
-            ))}
-          </nav>
-        )}
-
-        {tab !== 'inbound' && (
-          <form method="get" role="search" aria-label={tq('search.label')} className="flex flex-wrap items-end gap-3" data-queue-search="">
-            {tab !== 'sent' && <input type="hidden" name="tab" value={tab} />}
-            {channel !== 'email' && <input type="hidden" name="channel" value={channel} />}
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <Label htmlFor="queue-q">{tq('search.q')}</Label>
-              <Input id="queue-q" name="q" type="search" maxLength={200} defaultValue={q} placeholder={tq('search.placeholder')} />
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="queue-template">{tq('search.template')}</Label>
-              <Select id="queue-template" name="template" defaultValue={template ?? ''}>
-                <option value="">{tq('search.anyTemplate')}</option>
-                {MAIL_TEMPLATES.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
+        <Card className="flex min-w-0 flex-col gap-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-secondary-foreground">{tq('countsNote')}</p>
+            {tab !== 'inbound' && (
+              <nav aria-label={tq('channelLabel')} className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-secondary-foreground">{tq('channelLabel')}:</span>
+                {QUEUE_CHANNELS.map((key) => (
+                  <Link
+                    key={key}
+                    href={href({ channel: key })}
+                    aria-current={channel === key ? 'page' : undefined}
+                    className={buttonVariants({ variant: channel === key ? 'primary' : 'secondary', size: 'small' })}
+                  >
+                    {tq(`channels.${key}`)}
+                  </Link>
                 ))}
-              </Select>
-            </div>
-            <SubmitButton variant="secondary">{tq('search.apply')}</SubmitButton>
-            {(q || template) && (
-              <Link href={href({ tab })} className={buttonVariants({ variant: 'ghost', size: 'small' })}>
-                {tq('search.reset')}
-              </Link>
+              </nav>
             )}
-          </form>
-        )}
-        {tab !== 'inbound' && (q || template) && page.rows.length === 0 && <Alert tone="info">{tq('search.nothing')}</Alert>}
-        {tab === 'inbound' ? (
+          </div>
+          {tab !== 'inbound' && (
+            <form method="get" role="search" aria-label={tq('search.label')} className="flex flex-wrap items-end gap-3" data-queue-search="">
+              {tab !== 'sent' && <input type="hidden" name="tab" value={tab} />}
+              {channel !== 'email' && <input type="hidden" name="channel" value={channel} />}
+              <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
+                <Label htmlFor="queue-q">{tq('search.q')}</Label>
+                <Input id="queue-q" name="q" type="search" maxLength={200} defaultValue={q} placeholder={tq('search.placeholder')} />
+              </div>
+              <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
+                <Label htmlFor="queue-template">{tq('search.template')}</Label>
+                <Select id="queue-template" name="template" defaultValue={template ?? ''}>
+                  <option value="">{tq('search.anyTemplate')}</option>
+                  {MAIL_TEMPLATES.map((value) => (
+                    <option key={value} value={value}>
+                      {tq(`templates.${value}`)}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <SubmitButton className="h-field">{tq('search.apply')}</SubmitButton>
+              {(q || template) && (
+                <Link href={href({ tab })} className={buttonVariants({ variant: 'ghost', size: 'small' })}>
+                  {tq('search.reset')}
+                </Link>
+              )}
+            </form>
+          )}
+          <p className="text-sm text-secondary-foreground">{tq(`hint.${tab}`)}</p>
+        </Card>
+        {tab !== 'inbound' && (q || template) && page.rows.length === 0 ? (
+          <Alert tone="info">{tq('search.nothing')}</Alert>
+        ) : tab === 'inbound' ? (
           <InboundTable rows={page.rows as Awaited<ReturnType<typeof listInboundReview>>['rows']} numbers={numbers} />
         ) : (
-          <OutboxTable rows={page.rows as Awaited<ReturnType<typeof listOutbox>>['rows']} lookup={{ names, numbers }} tab={tab} selectable={retryable} />
+          <OutboxTable key={href({}) + (before ?? '')} rows={page.rows as Awaited<ReturnType<typeof listOutbox>>['rows']} lookup={{ names, numbers }} tab={tab} selectable={retryable} />
         )}
         {retryable && (
-          <RetryForm
+          <RetryForm key={href({}) + (before ?? '')} fields={{ channel, q, template: template ?? '', before: before ?? '' }}
             action={retryAction}
             labels={{
               intro: tq('retryIntro'),
               open: tq('retry'),
               titles: Array.from({ length: RETRY_MAX + 1 }, (_, n) => tq('confirmTitle', { count: n })),
               text: tq('confirmText'),
+              selected: tq('selected'),
               none: tq('errors.invalid_input'),
               confirm: tq('confirm'),
               sending: tq('sending'),

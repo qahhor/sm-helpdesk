@@ -1,4 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { SearchField } from '@/ui/components/SearchField';
+import { filterList, listQuery } from '@/lib/list-search';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
@@ -32,11 +34,13 @@ export const generateMetadata = localizedTitle('agent.kb.templates.title');
 const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'conflict']);
 
 export default async function KbTemplatesPage({ searchParams }: { searchParams: Promise<{ error?: string; done?: string }> }) {
+  const find = listQuery(await searchParams);
   const staff = await requireStaffActor();
   const levels = Object.values(await myLevels(staff));
   if (!levels.some((level) => level >= KB_LEVELS.reader)) notFound();
   const manager = levels.some((level) => level >= KB_LEVEL_MAX);
-  const templates = await listTemplates(staff);
+  const unfilteredTemplates = await listTemplates(staff);
+  const templates = filterList(unfilteredTemplates, find, (row) => [row.name, row.type, row.locale]);
   const t = await getTranslations('agent');
   const k = await getTranslations('agent.kb');
   const m = await getTranslations('agent.kb.templates');
@@ -51,6 +55,7 @@ export default async function KbTemplatesPage({ searchParams }: { searchParams: 
         breadcrumbsLabel={t('breadcrumbs')}
       />
       <SectionNav {...await kbSectionNav(staff, 'templates')}>
+        <SearchField q={find} name="find" total={templates.length} />
         <div className="flex flex-col gap-6">
           <p className="max-w-prose text-secondary-foreground">{manager ? m('intro') : m('introReader')}</p>
           {error && ERRORS.has(error) && (

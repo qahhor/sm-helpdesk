@@ -140,7 +140,7 @@ test('поиск отдаёт по 50 организаций и говорит, 
 test('карточка организации: несуществующая и неверная дают пусто', async () => {
   const f = await seedTwoOrgs();
   const ctx = staffCtx(f.l1);
-  expect(await getOrganization(ctx, f.orgA.orgId)).toMatchObject({ orgId: f.orgA.orgId, name: 'ACME Trade', memberCount: 2 });
+  expect(await getOrganization(ctx, f.orgA.orgId)).toMatchObject({ orgId: f.orgA.orgId, name: 'ACME Trade', companyId: '501', memberCount: 2 });
   expect(await getOrganization(ctx, '01900000-0000-7000-8000-000000000000')).toBeNull();
   expect(await getOrganization(ctx, 'not-a-uuid')).toBeNull();
 });

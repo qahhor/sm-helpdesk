@@ -20,6 +20,7 @@ import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, wr
 import { createConnection } from 'node:net';
 import { cpus, homedir } from 'node:os';
 import { resolve } from 'node:path';
+import { proofHash, verifyBuild } from './ops/release-manifest.mjs';
 import { changedFiles, selectAffected } from './full-run/affected.mjs';
 import { e2eRetry, failedE2eTests, serverStartTimedOut } from './full-run/e2e-retry.mjs';
 import { allStepsPassed, canRecordFullRun, cleanState, markGreen } from './full-run/green.mjs';
@@ -298,6 +299,7 @@ async function main() {
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const dir = resolve(root, '.full-run', stamp);
+  const bundleDir = resolve(dir, 'release');
   mkdirSync(dir, { recursive: true });
   let head = '';
   try {
@@ -338,7 +340,8 @@ async function main() {
         if (failed && !options.keepGoing) return { step, status: /** @type {const} */ ('not-run'), ms: 0, code: null, log: null, note: null };
         if (step.skip) return { step, status: /** @type {const} */ ('skipped'), ms: 0, code: null, log: null, note: step.skip };
         const log = resolve(dir, `${number}-${step.id}.log`);
-        const { code, ms, note } = await runStep(step, log);
+        const current = step.id === 'image' ? { ...step, env: { ...step.env, HUB_RELEASE_DIR: bundleDir } } : step;
+        const { code, ms, note } = await runStep(current, log);
         console.log(`${code === 0 ? 'готово ' : 'УПАЛ   '} ${step.id.padEnd(12)} ${clock(ms).padStart(13)}${note ? `  (${note})` : ''}`);
         return { step, status: /** @type {'ok' | 'failed'} */ (code === 0 ? 'ok' : 'failed'), ms, code, log, note };
       }),
@@ -373,7 +376,11 @@ async function main() {
     // Шаги не должны были ничего поменять: проверено то дерево, на которое ставится отметка.
     const after = cleanState(root);
     if (canRecordFullRun(gate, after, partial, required, results)) {
-      markGreen(root, gate.tree, { head, totalMs, steps: results.map((r) => r.id) });
+      const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+      const migration = readdirSync(resolve(root, 'drizzle')).filter((name) => name.endsWith('.sql')).sort().at(-1);
+      const sha256 = proofHash(bundleDir);
+      await verifyBuild(bundleDir, { commit, tree: gate.tree, migration, sha256 });
+      markGreen(root, gate.tree, { head, totalMs, steps: results.map((r) => r.id), bundle: { commit, stamp, sha256 } });
       lines.push('', `Отметка зелёного прогона поставлена на дерево ${gate.tree.slice(0, 12)}: коммит с этим деревом можно отправить в main.`);
     } else lines.push('', 'За время прогона рабочая копия изменилась: отметка зелёного прогона не поставлена.');
   } else if (!failed) lines.push('', 'Рабочая копия была не чистой: отметка зелёного прогона не поставлена.');

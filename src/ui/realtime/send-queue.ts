@@ -253,7 +253,7 @@ export function createSender(deps: SenderDeps): Sender {
       stopTimer();
       failures = 0;
       clearUnsent(deps.store, deps.scope);
-      emit({ phase: 'idle', unsent: null, offer: false, failed: false, held: false });
+      emit({ phase: 'idle', unsent: null, offer: false, refused: null, retryStatus: null, failed: false, held: false });
     },
     dispose() {
       disposed = true;

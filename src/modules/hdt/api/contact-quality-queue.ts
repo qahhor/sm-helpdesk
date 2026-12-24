@@ -1,13 +1,13 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
-import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, lt, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdc/api';
 import { staffRoster } from '@/modules/hdu/api/automation';
 import { checks, goals, invalid, outcomes, stateSchema } from '../contacts';
 import { HdtError } from '../error';
-import { contactReviews, contacts, tickets } from '../schema';
+import { contactReviews, contactReviewDrafts as drafts, contacts, tickets } from '../schema';
 import { allowedOrgs, contactAccess } from './contacts';
 
 export const reviewStatuses = ['pending', 'published', 'disputed', 'final', 'insufficient'] as const;
@@ -15,6 +15,8 @@ export const reviewTeams = ['care', 'admin', 'agent_l1', 'agent_l2', 'sales'] as
 const filter = z.strictObject({
   from: z.iso.date(),
   to: z.iso.date(),
+  find: z.string().trim().max(100).optional(),
+  drafts: z.literal('1').optional(),
   orgId: z.uuid().optional(),
   team: z.enum(reviewTeams).optional(),
   agentId: z.uuid().optional(),
@@ -39,7 +41,11 @@ export async function qualityQueue(ctx: StaffContext, input: unknown) {
   if (end <= start || +end - +start > 366 * 86400000) invalid();
   const roles = new Map((q.team && access.team ? await staffRoster() : access.staff).map((m) => [m.userId, m.role]));
   return withActor(ctx.actor, async (tx) => {
-    const ids = (await allowedOrgs(tx, access.pilot, q.orgId)).map((o) => o.orgId);
+    const orgs = await allowedOrgs(tx, access.pilot, q.orgId);
+    const ids = orgs.map((o) => o.orgId);
+    const names = new Map(access.names.map(m => [m.userId, m.name]));
+    const companies = new Map(orgs.map(o => [o.orgId, o.name]));
+    const needle = q.find?.toLowerCase();
     const revision = sql<number>`(${contacts.script}->>'revision')::integer`;
     const where = and(
       inArray(contacts.orgId, ids),
@@ -61,6 +67,7 @@ export async function qualityQueue(ctx: StaffContext, input: unknown) {
         outcome: contacts.outcome,
         channel: contacts.channel,
         answers: contacts.answers,
+        number: tickets.number,
         csat: tickets.csatScore,
         related: tickets.relatedTicketId,
         repeat: sql<boolean>`exists (select 1 from hdt_contacts prior_contact
@@ -76,12 +83,22 @@ export async function qualityQueue(ctx: StaffContext, input: unknown) {
         id: contactReviews.contactId,
         agentId: contactReviews.agentId,
         status: contactReviews.status,
+        version: contactReviews.version,
+        reviewerId: contactReviews.reviewerId,
+        score: contactReviews.score,
+        critical: contactReviews.isCritical,
       })
       .from(contacts)
       .innerJoin(contactReviews, and(eq(contactReviews.orgId, contacts.orgId), eq(contactReviews.contactId, contacts.contactId)))
       .where(where)
       .orderBy(contactReviews.contactId, contactReviews.agentId, desc(contactReviews.version));
-    const statuses = new Map(reviews.map((r) => [r.id + r.agentId, r.status]));
+    const statuses = new Map(reviews.map(r => [r.id + r.agentId, r]));
+    // Только признак собственного действующего черновика, без текста и чужих оценок.
+    const personal = access.team ? await tx
+      .select({ id: drafts.contactId, agent: drafts.agentId, version: drafts.version })
+      .from(drafts)
+      .where(and(inArray(drafts.orgId, ids), eq(drafts.reviewerId, ctx.actor.userId), gt(drafts.expiresOn, sql`now()`))) : [];
+    const saved = new Set(personal.map(r => r.id + r.agent + ':' + r.version));
     const pairs = list.flatMap(({ answers, csat, related, repeat, ...row }) => {
       const state = stateSchema.parse(answers);
       const reasons: string[] = [];
@@ -92,8 +109,14 @@ export async function qualityQueue(ctx: StaffContext, input: unknown) {
       return [...new Set(state.participants)].flatMap((agentId) => {
         if ((!access.team && ctx.actor.userId !== agentId) || (q.agentId && agentId !== q.agentId)) return [];
         if (q.team && roles.get(agentId) !== q.team) return [];
-        const status = statuses.get(row.id + agentId) ?? 'pending';
-        return [{ ...row, agentId, status, reasons }];
+        if (needle && ![companies.get(row.orgId), names.get(agentId), row.number ? 'SUP-' + row.number : '']
+          .some(value => value?.toLowerCase().includes(needle))) return [];
+        const review = statuses.get(row.id + agentId);
+        const status = review?.status ?? 'pending';
+        const editable = access.team && agentId !== ctx.actor.userId &&
+          (!review || status === 'insufficient' || (status === 'disputed' && review.reviewerId !== ctx.actor.userId));
+        const draft = editable && saved.has(row.id + agentId + ':' + (review?.version ?? 0));
+        return [{ ...row, agentId, status, reasons, editable, draft, score: review?.score ?? null, critical: review?.critical ?? false }];
       });
     });
     // Состав выборки фиксирован для периода и не меняется от публикации или листания.
@@ -122,11 +145,12 @@ export async function qualityQueue(ctx: StaffContext, input: unknown) {
     const risk = bucket(true);
     const random = bucket(false);
     const rows = [...(q.sample === 'random' ? [] : risk.rows), ...(q.sample === 'risk' ? [] : random.rows)].filter(
-      (r) => !q.reviewStatus || r.status === q.reviewStatus,
+      (r) => (!q.reviewStatus || r.status === q.reviewStatus) && (!q.drafts || r.draft),
     );
     return {
       risk: risk.coverage,
       random: random.coverage,
+      total: rows.length,
       rows: rows.slice(q.offset, q.offset + 50),
       more: rows.length > q.offset + 50,
     };

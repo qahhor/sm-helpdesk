@@ -47,6 +47,7 @@ test('TEI: POST /embed с текстами, нормализацией и обр
   expect(calls).toHaveLength(1);
   expect(calls[0]!.url).toBe('http://tei:80/embed');
   expect(calls[0]!.init.method).toBe('POST');
+  expect(calls[0]!.init.redirect).toBe('error');
   expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ inputs: ['первый', 'второй'], normalize: true, truncate: true });
   expect(new Headers(calls[0]!.init.headers).get('content-type')).toBe('application/json');
 });

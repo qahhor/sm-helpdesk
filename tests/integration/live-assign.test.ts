@@ -30,6 +30,33 @@ async function waitingChat(body: string, member = f.aUser): Promise<string> {
   await pools.root.query(`update hdt_tickets set ai_state = 'handed_off', assignee_id = null where ticket_id = $1`, [ticketId]);
   return ticketId;
 }
+test('чат за первыми 200 доступен по тексту, в итоговом отборе нет ложного ограничения', async () => {
+  const id = await waitingChat('Первый вопрос');
+  await pools.root.query(`insert into hdt_tickets
+    (org_id,author_id,type,impact,priority,title,description,locale,source,mode,queue,status,ai_state)
+    select org_id,author_id,type,impact,priority,'Другой вопрос','Другой вопрос',locale,source,mode,queue,status,ai_state
+    from hdt_tickets cross join generate_series(1,200) where ticket_id=$1`,[id]);
+  const ctx = staffCtx(f.l1);
+  const last = await pools.root.query(`update hdt_tickets set title='Накладная не печатается'
+    where ticket_id=(select ticket_id from hdt_tickets where mode='live' and title='Другой вопрос'
+      order by created_on desc,number desc limit 1) returning number`);
+  const number = Number(last.rows[0].number);
+  const first = await chatsBoard(ctx);
+  expect(first.limited).toBe(true);
+  expect(first.waiting.map(row => row.number)).not.toContain(number);
+  const found = await chatsBoard(ctx, 'yfrkflyfz');
+  expect(found.waiting.map(row => row.number)).toEqual([number]);
+  expect(found.limited).toBe(false);
+});
+
+test('поиск чата по номеру и последней открытой реплике учитывает раскладку', async () => {
+  const id = await waitingChat('Оплата не проходит в кассе');
+  const ctx = staffCtx(f.l1);
+  const number = (await pools.root.query('select number from hdt_tickets where ticket_id = $1',[id])).rows[0].number;
+  expect((await chatsBoard(ctx,'jgkfnf')).waiting.map(row=>row.number)).toContain(Number(number));
+  expect((await chatsBoard(ctx,'#'+number)).waiting).toHaveLength(1);
+  expect((await chatsBoard(ctx,'#99999999')).waiting).toHaveLength(0);
+});
 const assigneeOf = (ticketId: string) => pools.root.query(`select assignee_id from hdt_tickets where ticket_id = $1`, [ticketId]).then((r) => r.rows[0].assignee_id as string | null);
 /** На линии без распределения ждущих чатов: строка напрямую (выход на линию через сервис проверяет отдельный тест). */
 const online = (member: { userId: string }, now = NOW) =>

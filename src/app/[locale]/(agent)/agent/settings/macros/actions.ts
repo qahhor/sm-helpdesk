@@ -1,5 +1,6 @@
 'use server';
 
+import { macroFilters, macroQuery } from './directory';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
@@ -19,7 +20,7 @@ export type MacroFormState = { error?: string; reauth?: boolean; issues?: Issue[
 const text = (form: FormData, name: string) => String(form.get(name) ?? '');
 
 /** Сохранить макрос из редактора. Успех: переход на страницу макроса; отказ: текст и места ошибок. */
-export async function saveMacroAction(json: string): Promise<MacroFormState> {
+export async function saveMacroAction(json: string, filters: Record<string, unknown> = {}): Promise<MacroFormState> {
   const staff = await requireStaffActor({ roles: ['admin'] });
   const locale = await getLocale();
   let macro: unknown;
@@ -38,19 +39,20 @@ export async function saveMacroAction(json: string): Promise<MacroFormState> {
     const code = KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input';
     return { error: t(`errors.${code}`), reauth: code === 'stale_session', issues: error.issues };
   }
-  redirect(`/${locale}/agent/settings/macros/${macroId}?done=${isNew ? 'created' : 'saved'}`);
+  redirect(`/${locale}/agent/settings/macros/${macroId}${macroQuery(macroFilters(filters), { done: isNew ? 'created' : 'saved' })}`);
 }
 
-async function run(action: (staff: StaffContext) => Promise<void>, done: string, back?: string): Promise<never> {
+async function run(action: (staff: StaffContext) => Promise<void>, done: string, back?: string, form?: FormData): Promise<never> {
   const staff = await requireStaffActor({ roles: ['admin'] });
+  const filters = macroFilters(form ? Object.fromEntries(form) : {});
   const list = `/${await getLocale()}/agent/settings/macros`;
   try {
     await action(staff);
   } catch (error) {
     if (!isHdwError(error)) throw error;
-    redirect(`${back ? `${list}/${back}` : list}?error=${KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input'}`);
+    redirect(`${back ? `${list}/${back}` : list}${macroQuery(filters, { error: KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input' })}`);
   }
-  redirect(`${list}?done=${done}`);
+  redirect(`${list}${macroQuery(filters, { done })}`);
 }
 
 export async function moveMacroAction(form: FormData): Promise<void> {
@@ -60,5 +62,5 @@ export async function moveMacroAction(form: FormData): Promise<void> {
 export async function deleteMacroAction(form: FormData): Promise<void> {
   const macroId = text(form, 'macroId');
   // Отказ показывается на странице макроса, если идентификатор похож на настоящий.
-  await run((staff) => deleteMacro(staff, { macroId }), 'deleted', /^[0-9a-f-]{36}$/.test(macroId) ? macroId : undefined);
+  await run((staff) => deleteMacro(staff, { macroId }), 'deleted', /^[0-9a-f-]{36}$/.test(macroId) ? macroId : undefined, form);
 }

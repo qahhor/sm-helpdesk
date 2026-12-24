@@ -15,18 +15,23 @@ export type LoginLinkLabels = { email: string; submit: string };
  */
 export function LoginLinkForm({
   next,
+  reauth,
   labels,
   botCheck,
   action = requestLoginLinkAction,
+  variant = "secondary",
 }: {
   next: string;
+  reauth?: boolean;
   labels: LoginLinkLabels;
   botCheck: BotCheckProps;
   action?: (formData: FormData) => Promise<void>;
+  variant?: "primary" | "secondary";
 }) {
   return (
     <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="next" value={next} />
+      {reauth && <input type="hidden" name="reauth" value="1" />}
       <FormField
         name="email"
         label={labels.email}
@@ -40,7 +45,11 @@ export function LoginLinkForm({
       <BotCheckField {...botCheck} />
       {/* Одноразовый код страницы новый после каждого ответа: виджет получает свежий токен. */}
       {botCheck.siteKey && <BotCheckRefresh resetKey={botCheck.nonce} />}
-      <SubmitButton variant="secondary">
+      <SubmitButton
+        variant={variant}
+        size={variant === "primary" ? null : "default"}
+        className={variant === "primary" ? "min-h-12 whitespace-normal px-4 py-3 text-base" : undefined}
+      >
         {labels.submit}
       </SubmitButton>
     </form>

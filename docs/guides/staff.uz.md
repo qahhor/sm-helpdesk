@@ -33,6 +33,70 @@ Muddat belgisi qança iş vaqti qolganini kõrsatadi. Agar muddat avval buzilgan
 
 Navbat filtri: ustuvorlik, holat, ijroçi, kanal, «Taşkilot» (nom yoki STIR bõyiça qidiruv) va teg. Joriy filtrni «Saqlaş» tugmasi bilan õz nomingiz ostida saqlaş mumkin: rõyxat teg va taşkilotni ham eslab qoladi. Õz rõyxatingizda «Õzgartiriş» nomini õzgartiriş yoki õçiriş imkonini beradi, õçiriş tasdiq sõraydi. Ommaviy amallarda sarlavhadagi belgi yoki «Hammasini tanlaş» sahifadagi barça murojaatlarni belgilaydi; tanlanganlar uçun «Takroriy sifatida yopiş» ham tasdiq sõraydi. Yuqoriga va pastga strelkalar fokus rõyxatda bõlganda qatorni siljitadi; boşqa joylarda sahifa odatdagidek aylantiriladi.
 
+### Taşkilotlar
+
+Mijozlar bõlimida taşkilotlar rõyxatini oçing. Nom, STIR yoki kompaniya ID raqamidan kamida uçta belgi kiriting. Server, toifa, a'zolar va saralaş tartibini tanlang. Qidiruv tugmasini bosing yoki holatni tanlang. Telefonda filtrlar qidiruv yonidagi tugma orqali oçiladi. Holatlar soni barça sahifalarni hisobga oladi.
+
+Nomlar bir xil bõlsa, ID va serverni tekşiring. Nom kartani, a'zolar soni odamlar bõlimini oçadi. «Administratorsiz» filtri faol a'zolari bor, ammo faol administratori yõq taşkilotlarni topadi. Rõyxatga qaytiş uçun nom ustidagi «Taşkilotlar» havolasini bosing. «Murojaat» tugmasi taşkilot tanlangan şaklni oçadi.
+
+### Taşkilot kartasi
+
+Nom ostidagi kompaniya ID raqami va serverni tekşiring. Sõnggi 20 ta murojaatni raqam yoki mavzu bõyiça qidiring, holat va manbani tanlang. «Barça murojaatlar» taşkilotning tõliq navbatini oçadi.
+
+Odamlar bõlimida a'zoni ismi bõyiça toping. Ismni bossangiz, şaxs kartasi oçiladi. «Tarix» orqali uning qõllab-quvvatlaş xizmati bilan muloqotini kõrişingiz mumkin. Kanallarda davr, mas'ul va natijani qõşimça filtrlar orqali tanlang. Sozlamalarda kerakli bõlimga yuqoridagi havola orqali õting. Amallar rolingizga boğliq.
+
+### Iştirokçi kartasi
+
+Odamlar bõlimida ismni tanlang yoki murojaatdan barça kanallar va qõnğiroqlar havolasini oçing. Kontaktlarda tasdiqlangan emailni nusxalang va boğlangan kanallarni tekşiring. Telefon raqamining mos kelişi şaxsni tasdiqlamaydi. Bot bloklangan bõlsa, boşqa mavjud kanalni tanlang.
+
+Iştirokçi yaratgan yoki qatnaşgan oxirgi 20 ta murojaatni raqam, mavzu, holat yoki manba bõyiça toping. Navbatda muallif ismi bõyiça qidirganda adaşlarni tekşiring. Mijoz nomidan murojaat yuborişdan oldin tanlangan muallifni tekşiring.
+
+Qõnğiroqlarga ruxsati bor xodim oxirgi 20 ta qõnğiroqni yõnaliş, õtkazib yuborilgan yoki murojaatga boğlangan qõnğiroqlar bõyiça saralay oladi. Murojaatni oçiş uçun raqamini bosing. Tarixni kanal, tur yoki davr bõyiça filtrlang. Filtrlarni tozalaganda iştirokçi saqlanadi. Odamlar rõyxatiga qaytiş uçun tepadagi taşkilot nomini bosing.
+
+### Mijozlarni saqlab qoliş
+
+Taşkilot nomi yoki ID orqali qidiring. Bosqiç va mas'ulni tanlang. Qõşimça filtrlarda taşkilot, toifa va signal turini aniqlang. Belgilar yonidagi sonlar tezkor filtrlar qõllanişidan oldingi oçiq işlar sonini bildiradi. Mas'ulsiz işlarni yoki arxiv uçun yopilgan işlarni tanlang.
+
+Işni oçib, vazifa, muddat va signallarni tekşiring. A toifasi ustuvor bõlib, boş direktorga xabar berişni talab qiladi. Mijoz ketmoqçi ekanini bildirsa yoki kamida ikki xil faol signal bõlsa, xavf yuqori bõladi.
+
+Bõş işni oling va birinçi signaldan sõng 24 soat içida mijoz bilan gaplaşing. Javob bõlmasa, qayta uriniş vaqtini kiriting. Birinçi aloqa muddati õzgarmaydi. Suhbatdan keyin kanal, sabab, kelişuv va muddatni Toşkent vaqti bilan kiriting. Zarur bõlsa, şu taşkilot murojaatini boğlang.
+
+Vazifani bajargaç, yetti kundan keyin tekşiruv belgilang. Tekşiruv vaqti kelganda natijani tasdiqlang yoki muammo qaytsa, işni qayta boşlang. Yuqoridagi havola orqali filtrlangan navbatga qayting.
+
+### Muloqot va qõnğiroqlar
+
+Taşkilot nomining bir qismini yoki SUP-1051 kabi murojaat raqamini kiriting va Enter tugmasini bosing. Oçiq vazifasi yõq taşkilotni ham topiş mumkin. Batafsil tanlaş uçun filtrlarni oçing va «Kõrsatiş» tugmasini bosing. Faqat õz vazifalaringizni, bugungi yoki muddati õtgan vazifalarni tanlang. Filtrlar birga işlaydi. Filtrni olib taşlaş uçun uni yana bosing. Muddatlar Toşkent vaqti bilan kõrsatiladi.
+
+Qayta qõnğiroq muddatini tekşiring va murojaatni oçing. Qõnğiroqdan oldin mijozning roziligi va mahalliy vaqtini tekşiring. «Qõnğiroqni qõlda qayd etiş» raqamni termaydi. Vazifa yaratiş uçun taşkilot, maqsad, mas'ul va muddatni tanlang, vazifani yozing. Taşkilotni tanlab, iştirokçini ismi bõyiça toping. Taşkilotni almaştirsangiz, iştirokçini qayta tanlang. Mijoz javob bermasa, urinişni qayd eting va zarur bõlsa yangi muddatni belgilang.
+
+Ssenariy bõyiça suhbatlaşing, natija va xulosani yozing. Qayta qõnğiroq qilişga va'da bersangiz, va'da va muddatni kiriting. «Rasmiylaştiriş kerak» bõlimida yakunlanmagan suhbatlarni toping. Rõyxatga qaytganingizda filtrlar saqlanadi.
+
+### Qõnğiroq kampaniyalari
+
+Rahbar nom, maqsad, manba va xodim bõyiça kampaniyalarni qidiradi. Filtrlarni qõllang va holatni tanlang. Holat bõyiça sonlar filtrlarga mos keladi. Kartadan qaytganda filtrlar saqlanadi.
+
+Kampaniya nomi, Toşkent vaqti bõyiça muddat va rõyxat manbasini belgilang. Taşkilotlarni tanlang yoki CSV faylini yuklang. Uzaytiriş va yeçimni tekşirişda maqsad avtomatik tanlanadi. Jamoa, limitlar, kunlar, soatlar va urinişlarni tekşiring. Ijroçisiz vazifalar umumiy navbatga tuşadi.
+
+Rõyxatni tekşirib qoralamani saqlang. Çiqarilgan satrlar va kunlik yuklamani kõring. Vazifalarni yaratiş uçun boşlaşni tasdiqlang. Kampaniyani vaqtinça tõxtatiş mumkin. Barça vazifalar yopilgaç kampaniyani yakunlang. Bekor qilinganda boşlangan suhbatlar va majburiyatlar saqlanadi.
+
+### Muloqotni baholaş
+
+Kontaktlar bõlimida baholaşni oçing. Taşkilot, xodim yoki murojaat raqami, masalan SUP-1041 bõyiça qidiring. Suhbat tugagan davrni Toşkent vaqti bilan, kanal va holatni tanlang. Qõşimça filtrlarda ssenariy, versiya va natijani belgilang. Davom etiş uçun qoralamalaringizni tanlang va filtrlarni qõllang.
+
+Har bir qator bitta suhbatdagi bitta xodimga tegişli. Yozişmada xodim xabarini tanlang. Tasdiqlangan qõnğiroq yozuvi uçun parça boşi va oxirini soniyalarda, sõzlovçi va tilni belgilang. Beşta mezonga 0 dan 2 gaça ball bering. Past ball sababini va dalilni kõrsating. Dalil yetarli bõlmasa ball bermang. Bu nol degani emas.
+
+E'lon qilişdan oldin natijani tekşiring. Şaxsiy qoralama 24 soat saqlanadi. Õz işingizni baholay olmaysiz. E'lon qilingan bahoni kõrib çiqişingiz yoki e'tiroz bildirişingiz mumkin. Uni boşqa tekşiruvçi kõrib çiqadi.
+
+### Muloqot ssenariylari
+
+Ssenariylarni «Muloqot va qõnğiroqlar» bõlimidan yoki eslatmalardan oçing. Maqsad, ibora, muallif yoki talqin raqami bõyiça qidiring. Kanal va holatni tanlang. Andoza ikkala kanal uçun ham mos. «Ssenariy yaratiş» tugmasini bosib maqsadni tanlang yoki mavjud talqinni oçing.
+
+Qadamni tanlang. Mijozga aytiladigan ibora, maqsad va xodimga maslahatni uç tilda yozing. Javoblarga mos õtişlarni, qõllaniş şartlarini va tekşiruv qoidalarini belgilang. «Xatoga õtiş» kerakli qadamni oçadi. Saqlaganda yangi talqin yaratiladi.
+
+«Öquv suhbati»da har bir yõlni natijagaça bosing. Har bir õtiş bir marta hisoblanadi. Saqlangan qoralamani bir oynada sinab, tekşiruvga yuboring. Naşrni administrator huquqiga ega boşqa xodim tasdiqlaydi.
+
+Qõnğiroqda javobni tanlang, keyingi qadamni tekşiring va saqlang. Yozişmada mijoz şaxsini tasdiqlagaç, iborani qoralamaga qõşing. Xodim maslahati mijozga berilmaydi. Yuborişdan oldin matnni tekşiring.
+
 ## 3. Mijozga javob va içki eslatma
 
 1. «Qayerga yozamiz» blokida «Mijozga javob» yoki «Içki eslatma» ni tanlang. Eslatmani mijoz heç qaçon kõrmaydi.
@@ -69,9 +133,17 @@ Buyruqlar palitrasida murojaat raqamini yozib, uni darhol oçiş mumkin.
 
 **Işlab çiqişga beriş.** «Işlab çiqişga beriş» ni bosing, vazifalar tizimidagi «Vazifa raqami» va «Vazifa havolasi» ni kiriting va «Beriş» ni bosing. Murojaat «Işlab çiqişda» holatini oladi, vazifa holati «Işlab çiqiş vazifasi» blokida kõrinadi. Tuzatiş çiqqaç, murojaatni «Versiyada tuzatildi» natijasi va versiya raqami bilan yoping.
 
-**Işlab çiqiş vazifalari.** «Işlab çiqiş vazifalari» menyu bandi barça vazifalarni kõrsatadi: oçiqlari yuqorida, har birida murojaatlar, ğoyalar va muammolar soni. Vazifa raqami va nomi bõyiça qidiruv. Qõlda yuritiladigan vazifa holatini ikkinçi liniya va işlab çiqiş õzgartiradi: rõyxat qatorida yoki murojaat sahifasidagi «Işlab çiqiş vazifasi» blokida «Holatni õzgartiriş» tugmasi bilan.
+**Işlab çiqiş vazifalari.** Raqam, nom sõzlari, tuzatiş versiyasi, SUP-1002 yoki KP-1 bõyiça izlang. Holat, boğlaniş turi va holat manbasini tanlang. Hisoblagiçlar barça sahifalarni hisobga oladi. Vazifaning nomi orqali murojaatlar va muammolarni, raqami orqali trekerni oçing. Vazifa qõşiş uçun manbani izlang va tanlang. Qõlda kiritilsa, treker ma'lumotlarini yozing. Mavjud vazifani oçing, manbani toping va ikkala raqamni tasdiqlang. Murojaat işlab çiqişga õtadi, muammo holati saqlanadi. Boğlaniş uzilsa, holatlar saqlanadi. Ikkinçi liniya, Customer Care va administrator vazifa holatini qõlda õzgartira oladi. Vazifa yopilgaç, natijani tekşiring va mijozga javob bering.
 
 ## 6. Yeçimlar va naşr
+
+**Relizlar.** Mahsulot egasi va administrator versiya, matn, vazifa yoki SUP raqami bõyiça qidiradi. Holat, auditoriya, modul va õzgariş turini tanlang. Rõyxatga qaytganda filtrlar saqlanadi.
+
+Qoralamada versiya, sana va auditoriyani belgilang. RU, UZ va EN tugmalari barça matnlar tilini almaştiradi. Band õçirilsa, barça tillardagi matni ham õçadi. Içki boğlanişlarda vazifa yoki murojaatni raqam yoki nom bilan toping. Versiyaga mos vazifalar va tanlangan vazifa murojaatlarini kõriş mumkin. Kerakli qator yonidagi plyusni bosing. Boğlanişlar qoralama bilan saqlanadi. Ularni mijoz kõrmaydi. Vazifa va murojaat holati õzgarmaydi. E'lon qilişdan avval matnni tekşiring. E'lon qilingan reliz faqat õqiş uçun.
+
+**Mening vazifalarim.** «Bilimlar» guruhida «Mening vazifalarim»ni oçing. Sarlavhadagi sõzlar yoki maqola raqami (masalan, #1003) bõyiça qidiring. Vazifa turi, ustuvorlik, holat yoki tilni tanlang va «Kõrsatiş»ni bosing. Telefonda «Filtrlar»ni oçing. Muddatni bossangiz, filtr darhol işlaydi. Bitta maqolani ikki tilga tarjima qiliş ikkita vazifa hisoblanadi.
+
+«Muddati õtgan» yoki «Bugun»dan boşlang. Şoşilinç tuzatişni qayta tekşiriş uçun uç iş kuni beriladi. Dolzarblik sanasi maqola tekşiruvi qaçongaça amal qilişini kõrsatadi. Sarlavhani bosib maqolani õqing. Maqola hali ham dolzarb bõlsa, «Tekşirildi»ni bosing. Muddat uzayadi, vazifa rõyxatdan çiqadi, filtrlar saqlanadi. Har bir turdagi dastlabki 50 ta vazifadan boşqalarini topiş uçun sarlavha, raqam yoki tilni aniqlaştiring.
 
 1. «Bilimlar bazasi» bõlimida («Bilimlar» guruhi) «Maqolalar» yonidagi «Yeçimlar» yorliği: «Mening vazifalarim» (qoralamalaringiz va qayta kõrib çiqiladigan yeçimlar) va «Barça yeçimlar».
 2. Yangi yeçim: «Yangi yeçim», keyin «Yaratiş». Murojaatdan: «Yeçim sifatida e'lon qiliş».
@@ -165,6 +237,8 @@ Murojaatni odam olişi bilan yordamçi tõxtaydi: xodim yoki avtomatlaştiriş q
 
 ## 12. Ma'lum muammolar, e'lonlar va nomzodlar
 
+**Izlaş va boğlaş.** Ma'lum muammolarda nom sõzlarini, KP-12 yoki boğlangan murojaat raqamini (SUP-1042) kiriting. Modul, tur va kõrinişni tanlang. Murojaatlar sonini bossangiz, boğlangan murojaatlar oçiladi. Mavzu yoki raqam bõyiça izlang, taşkilotni tekşiring va «Boğlaş»ni bosing. Aloqani uzişda ikkala raqamni tekşiring. Murojaat holati, muddati va mas'ul xodimi saqlanadi. Yangi muammo yaratiş uçun nom yoki dastlabki murojaat raqamini kiriting.
+
 **Ma'lum muammo.** Murojaatda «Ma'lum muammo» bloki: «Ma'lum muammo yaratiş» (ikkinçi liniya, Customer Care, administrator) içki nom, modul va signaturani õtkazadi va murojaatni boğlaydi; ommaviy matn kartoçkada alohida yoziladi, mijoz mavzusi unga õtmaydi. Murojaatni murojaatlarni yurituvçi istalgan xodim boğlaşi mumkin: murojaat blokida, navbatda ommaviy (100 tagaça) yoki qoida bilan. Xuddi şu xatoli yangi murojaatlar signatura bõyiça õzi boğlanadi. Mijozlarga kõrsatiş faqat telefon, poçta, STIR va taşkilot nomlarisiz ommaviy matn bilan yoqiladi.
 
 **Tarqatma va yopiş.** Kartoçkadagi «Hammaga yangilaniş yoziş»: õz tilingizdagi matn, qabul qiluvçilar tillariga maşina tarjimalari (qabul qiliş yoki tuzatiş kerak), murojaatlar va taşkilotlar soni. Har bir qabul qiluvçi bitta xabar, xat va Telegram oladi. «Muammoni yopiş» yakuniy matnni talab qiladi va oçiq boğlangan murojaatlarni «Hal qilindi» holatiga õtkazadi; muammoning versiyali işlab çiqiş vazifasi bõlsa, natija «Versiyada tuzatildi». Işlab çiqiş vazifasi kartoçkadagi «Işlab çiqiş vazifasi» blokida boğlanadi; uning holati õzgarganda muammo egasi muammo holatini yangilaş haqida xabarnoma oladi.
@@ -174,6 +248,8 @@ Murojaatni odam olişi bilan yordamçi tõxtaydi: xodim yoki avtomatlaştiriş q
 **E'lonlar** (Customer Care, administrator): «Mijozlar» guruhidagi «E'lonlar»: tur, 90 kundan oşmaydigan davr (Toşkent vaqti), auditoriya (hamma, Smartup serveri, modul), matn va qabul qilingan tarjimalar, muddatidan oldin tugatiş.
 
 **Yeçim nomzodlari.** «Bilimlar» guruhidagi «Nomzodlar»: AI yeçimsiz yopilgan murojaatlardan tayyorlagan yeçim qoralamalari; õxşaşlari birlaştiriladi, murojaat va taşkilotlar kõp bõlganlari yuqorida. Mijozlar ularni kõrmaydi, maslahat ularni topmaydi. Kartoçkada: «Yeçim qoralamasi qiliş» (barça manba murojaatlari bilan içki yeçim), raqam bõyiça «Yeçim bilan birlaştiriş», sabab bilan «Rad etiş». Nomzoddan olingan yeçim oddiy tartibda e'lon qilinadi, lekin har bir «Telefon», «Poçta», «Buyruq», «Kod» topilmasini «tekşirildi» deb belgilaş kerak; matnni tahrirlaş belgilarni olib taşlaydi. Nomzodlar sozlamalari (õçirgiç, kunlik çegara, birlaştiriş çegaralari) administratorda «AI-yordamçi» sahifasining «Nomzodlar» yorliğida.
+
+**Navbat bilan işlaş.** Sarlavha va tavsifdagi sõzlarni istalgan tartibda yoki murojaat raqamini, masalan SUP-1008, kiriting. Modul, til va belgilangan matn bõyiça filtrlang. Holatlar barça sahifalardagi natijalarni hisobga oladi. Nomzodni oçib, qadamlarni murojaatlar bilan soliştiring. Birlaştirişdan oldin õxşaş yeçimni tekşiring. Rad etilgan nomzodda sabab, izoh va yangi manbalar soni kõrinadi. Navbatga qaytganda filtrlar va sahifa saqlanadi.
 
 ## 13. AI-xodim
 
@@ -188,6 +264,10 @@ AI-xodim (Hermes Agent va boşqa içki agentlar) portal bilan faqat MCP serveri 
 **Xulosalar.** «Tahlil» guruhidagi «Xulosalar» bõlimi: agentning ertalabki xulosalari va boşqa materiallari. Tekşirib bõlgaç, xulosani oçib «Kõrib çiqildi» tugmasini bosing. Agar administrator jamoa çatini belgilagan bõlsa, portal õzi u yerga raqamlar va murojaat raqamlari bilan qisqa xabar yozadi; agent matni çatga tuşmaydi.
 
 ## 14. Koddan bilimlar
+
+**Xatoni qidiriş.** Xabar, kod, kalit, sabab yoki şartlardan sõzlar kiriting. Modul, tur va õzgariş bõyiça filtrlang. Holatlar yonidagi sonlar filtrlarni hisobga oladi. Modul xaritasida ekranni qidiring va modulni tanlang. Oxirgi 100 ta tekşiruvni nom, repozitoriy yoki versiya bõyiça qidiring.
+
+Murojaatdan tasdiqlangan yozuvlarni qidiring. Bajarilgan qadamlarni belgilang. Belgilar faqat sizga kõrinadi va sahifa yangilanganda õçadi. Murojaatga raqami orqali qayting.
 
 AI-xodim har hafta Smartup kodini tahlil qilib, xulosalar yuboradi: qanday xatolar bor, qaçon çiqadi va nimani tekşiriş kerak. Portalda kod yõq: koddagi joy faqat havola bilan yoziladi (obyekt, fayl, qator). Mijoz, AI-yordamçi va maslahat bu xulosalarni kõrmaydi. «Bilimlar» guruhidagi «Koddan bilimlar» bõlimini ikkinçi liniya, Customer Care va administrator kõradi.
 
@@ -220,3 +300,15 @@ Mijoz Telegram, WhatsApp, portal, vidjet yoki sayt çatida yozişi va qõnğiroq
 **«Aniqlanmaganlar» navbati.** Bu yerga noma'lum manzillardan kelgan xatlar, messenjerlardagi mehmonlar va saytdagi çat taşrifçilarining murojaatlari tuşadi. Mehmon boğlanmagunça faqat murojaat raqamini oladi. Kimligini tekşiring va murojaatni taşkilotga boğlang: xat uçun «Boğlaş va taklif qiliş», sayt taşrifçisi uçun «Boğlaş». Mijoz emas: «Bu mijoz emas». Spam: «Spam». Boğlaş muddati 4 iş soati. Sayt taşrifçisi bilan uning varaği oçiq turganda çatda yozişiş mumkin; boğlaş uning çatini yakunlaydi, keyin aloqa telefon orqali. «Bu mijoz emas» va «Spam» tasdiq sõraydi. Uzun navbat sahifalarga bõlinadi, boğlağandan keyin õşa sahifada qolasiz.
 
 **Kanal işlamasa.** Portalda javob berişda davom eting, boşqa kanalni yoki «Faqat portal»ni tanlang va qõllab-quvvatlaş bõlimi rahbariga xabar bering. Suhbatni şaxsiy messenjerga kõçirmang. Harakatlar tartibi: `docs/runbooks/channel-down.md`.
+
+## 16. Qidiruv va tez tanlaş
+
+Joriy rõyxatdan qidiriş uçun F3, filtrlarga õtiş uçun F4 tugmasini bosing. Buyruqlar oynasini Ctrl+K yoki F2 bilan oçing. Murojaat raqamini, ismni yoki taşkilot nomini kiriting. Õxşaş talaffuz qilinadigan ismlarda taşkilot va qõşimça ma'lumotni tekşiring. Satrni yõnaliş tugmalari bilan tanlang va Enter tugmasini bosing. Esc oynani yopadi.
+
+Palitrada õxşaş variantlar çiqsa, kiritgan matningizni qayta qidiriş uçun «Tuzatişlarsiz» tugmasini bosing. Variantlarni yana kõriş uçun «Tuzatişlar bilan» tugmasini bosing. Guruh oçiq bõlsa, qidiruv birinçi sahifadan boşlanadi.
+
+«Hammasini kõrsatiş» tugmasi guruhdagi qolgan natijalarni yoki tegişli rõyxatni oçadi. Natijalar tõliq bõlmasa, «Qayta uriniş» tugmasini bosing. Murojaatlarni tuzatişlarsiz yoki @ belgisi bor manzil bõyiça qidirganda natijalar çeklangan bõlsa, «Barça murojaatlarni filtrlarsiz oçiş» tugmasi çiqişi mumkin. Bu tugma sizga kõrinadigan barça murojaatlarni qidiruv sõrovisiz navbatda kõrsatadi.
+
+Içki eslatmada @ belgisini va hamkasbingiz ismining bir neçta harfini yozing. Xodimni siçqonça yoki yõnaliş tugmalari va Enter bilan tanlang. Rolini tekşiring va «Eslatmani saqlaş» tugmasini bosing. Ismi va roli bir xil bõlgan xodimlar kõrsatilmaydi. Elektron manzil va mijozga javobda tavsiyalar oçilmaydi.
+
+Agar kiriş huquqi õzgarsa va portal belgilangan xodimni tekşira olmasa, xabar kimga borişini yana tekşiring. Xodimni @ orqali qayta tanlang yoki belgini olib taşlang, sõng eslatmani saqlang.

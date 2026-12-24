@@ -10,9 +10,9 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-primary text-primary-foreground enabled:active:bg-primary-hover hover:bg-primary-hover',
-        secondary: 'border border-input bg-card text-foreground hover:bg-card-soft hover:border-ring',
-        ghost: 'text-foreground hover:bg-accent',
+        primary: 'shadow-field bg-primary text-primary-foreground enabled:active:bg-primary-hover hover:bg-primary-hover',
+        secondary: 'shadow-field active:bg-selected active:text-selected-foreground border border-input bg-card text-foreground hover:bg-card-soft hover:border-ring',
+        ghost: 'text-foreground hover:bg-accent active:bg-selected active:text-selected-foreground',
         danger: 'border border-destructive bg-destructive-bg text-destructive-on-bg hover:underline',
       },
       size: {

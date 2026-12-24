@@ -11,8 +11,8 @@ export function PublishButton({ locale, releaseId, revision, labels }: {locale: 
   const [result, submit, pending] = useActionState(
     async () => publishReleaseAction(locale, releaseId, revision), null,
   );
-  return <form action={submit}>
-    <SubmitButton disabled={pending}>{labels.publish}</SubmitButton>
-    {result && <p role="status">{labels[result]}</p>}
+  return <form action={submit} className="flex min-w-0 flex-col items-start gap-2">
+    <SubmitButton className="h-auto min-h-control max-w-full whitespace-normal py-2" disabled={pending}>{labels.publish}</SubmitButton>
+    {result && <p role="status" className="text-sm">{labels[result]}</p>}
   </form>;
 }

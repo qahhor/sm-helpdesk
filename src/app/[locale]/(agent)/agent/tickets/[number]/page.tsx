@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { ContactPanel } from '../../contacts/ContactPanel';
 import { Suspense } from 'react';
-import { ArrowDownToLine, ArrowLeft } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeft, CircleUserRound, Clock3 } from 'lucide-react';
 import { Link } from '@/i18n/navigation';
 import { DialogRail } from '../../queues/DialogList';
 import { ChatPanel } from '../../chats/ChatPanel';
@@ -27,9 +27,10 @@ import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
 import { WorkButton } from '../../queues/WorkButton';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { cn } from '@/ui/cn';
-import { acceptOf } from '@/ui/ticket-status';
+import { acceptOf, priorityText } from '@/ui/ticket-status';
 import type { ArticlePickerLabels } from './ArticlePicker';
 import { Composer } from './Composer';
+import { mentionPeople } from './composer-mentions';
 import { ComposerDock } from './ComposerDock';
 import { MacroMenu } from './MacroMenu';
 import { LiveRefresh } from '@/ui/realtime/LiveRefresh';
@@ -43,7 +44,11 @@ import { TicketSidebar } from './TicketSidebar';
 import { TriageStrip } from './TriageStrip';
 import { TeamPanel } from './TeamPanel';
 import { TicketTimeline } from './Timeline';
-import { canTakeTicket } from './ticket-layout';
+import { assigneeChoice, canTakeTicket } from './ticket-layout';
+import { guideAnchor } from '../../playbooks/catalog';
+import { RegulationBlock } from './RegulationBlock';
+import { TicketGuideScope, TicketPlaybook } from './TicketPlaybook';
+import { FieldJump } from './TicketWorkspace';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { PriorityBadge } from '@/ui/components/PriorityBadge';
 import { TicketRef } from '@/ui/components/TicketRef';
@@ -108,6 +113,23 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const label = formatTicketRef(ticket.number);
   const statusName = (status: unknown) => (typeof status === 'string' && t.has(`queues.statuses.${status}`) ? t(`queues.statuses.${status}`) : String(status ?? ''));
 
+  const book = data.playbook;
+  const guide = book && {
+    items: book.items,
+    labels: {
+      progress: t('playbooks.workspace.progress'), complete: t('playbooks.workspace.complete'), reset: t('playbooks.workspace.reset'),
+      open: t('playbooks.quick'), help: t('playbooks.quickHint'), catalog: t('ticket.transfer.playbooksLink'), close: t('ticket.transfer.close'),
+    },
+    heading: book.kind === 'regulation' ? t('ticket.regulation.heading', { title: book.title }) : t('ticket.transfer.playbook', {
+      scope: [book.moduleId ? data.modules.find((m) => m.moduleId === book.moduleId)?.name ?? t('playbooks.workspace.archived')
+        : t('ticket.transfer.anyModule'), t(`ticket.types.${ticket.type}`)].join(' / '),
+    }),
+    catalogHref: '/agent/playbooks#' + (book.kind === 'playbook' ? 'playbook-' + book.playbookId : guideAnchor(book.moduleId, ticket.type)),
+    regulation: book.kind === 'regulation' ? (
+      <RegulationBlock number={book.number} locale={book.locale} labels={{ open: t('ticket.regulation.open'), noItems: book.items.length === 0 ? t('ticket.regulation.noItems') : null }} />
+    ) : null,
+  };
+
   const left = slaLabelKey(ticket.sla.minutesLeft, ticket.sla.overdue, ticket.sla.clock);
   const slaRunning = ticket.status !== 'resolved' && ticket.status !== 'closed' && !ticket.sla.pausedSince;
   const role = staff.actor.staffRole;
@@ -120,6 +142,9 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   // в браузер один раз, а не дважды (план HDR1, Г; разбор hdr-improve, М2).
   const pickerTemplates = templates.map((template) => ({ shortcut: template.shortcut, title: template.title, ...renderTemplate(template, ticket.locale), isEnabled: true as const }));
   const transitions = allowedStaffTransitions(ticket.status, role, { merged: ticket.mergedInto !== null });
+  const canAssign = assigneeChoice({ canWrite, line: ticket.line, role, assignable: data.assignable, developmentRoles: DEVELOPMENT_ROLES }).editable;
+  const assigneeName = ticket.assignee?.name ?? t('queues.unassigned');
+  const priority = <PriorityBadge priority={ticket.priority} className={ticket.priority === 'p1' ? '[&>span]:bg-destructive-bg' : undefined} />;
   const canTake = canTakeTicket({ canWrite, me: staff.user.id, assigneeId: ticket.assignee?.id ?? null, line: ticket.line, role, developmentRoles: DEVELOPMENT_ROLES });
 
   return (
@@ -165,44 +190,61 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
           </a>
         </div>
       )}
-      <PageHeader
-        title={chats ? (
-          <span className="flex items-center gap-3">
-            <span aria-hidden className="inline-flex size-10 shrink-0 items-center justify-center rounded-chip bg-selected font-semibold text-selected-foreground uppercase">
-              {Array.from(contact)[0]}
+      <TicketGuideScope guide={guide} key={JSON.stringify([ticket.number, guide?.catalogHref, guide?.items])}>
+        <PageHeader
+          title={chats ? (
+            <span className="flex items-center gap-3">
+              <span aria-hidden className="inline-flex size-10 shrink-0 items-center justify-center rounded-chip bg-selected font-semibold text-selected-foreground uppercase">
+                {Array.from(contact)[0]}
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate" title={contact}>{contact}</span>
+                <span className="block truncate text-sm font-medium text-secondary-foreground" title={ticket.title}>{label} · {ticket.title}</span>
+              </span>
             </span>
-            <span className="min-w-0">
-              <span className="block truncate" title={contact}>{contact}</span>
-              <span className="block truncate text-sm font-medium text-secondary-foreground" title={ticket.title}>{label} · {ticket.title}</span>
-            </span>
-          </span>
-        ) : (
-          <>
-            <TicketRef number={ticket.number} link={false} className="me-2" />
-            {ticket.title}
-          </>
-        )}
-        breadcrumbs={chats ? [] : [{ label: t('home.title'), href: '/agent' }, { label: t('queues.title'), href: back }, { label }]}
-        breadcrumbsLabel={t('breadcrumbs')}
-        action={<TicketHeaderActions data={data} role={role} canTake={canTake} canCall={canCall} transitions={transitions} statusName={statusName} when={when} />}
-        meta={
-          <>
-            <TicketStatusLabel status={ticket.status} label={statusName(ticket.status)} />
-            <PriorityBadge priority={ticket.priority} />
-            <WorkButton user={staff.user.id} current={ticket.number} />
-            {canWrite && <TeamPanel key={ticket.number} number={ticket.number} writable={ticket.status !== 'closed' && !ticket.mergedInto}
-              labels={{ ...t.raw('zc3'), loading: t('ticket.history.loading'), close: t('queues.preview.close') }} />}
-            {!ticket.priorityConfirmed && <span className={cn('text-muted-foreground', chats && 'max-tablet:sr-only')}>{t('ticket.priorityUnconfirmed')}</span>}
-            {slaRunning && <SlaBadge phase={ticket.sla.phase} label={t(`queues.sla.${left.key}`, { value: left.value })} wasBreached={ticket.sla.wasBreached ? t('queues.sla.wasBreached') : undefined} />}
-            <span className={chats ? 'max-tablet:sr-only' : undefined} data-assignee="">{t('ticket.assignee', { name: ticket.assignee?.name ?? t('queues.unassigned') })}</span>
-            <span className={chats ? 'max-tablet:sr-only' : undefined}>{t(`ticket.types.${ticket.type}`)}</span>
-            <span className={chats ? 'max-tablet:sr-only' : undefined}>{t(`ticket.lines.${ticket.line}`)}</span>
-          </>
-        }
-      />
+          ) : (
+            <>
+              <TicketRef number={ticket.number} link={false} className="me-2 inline-flex rounded-control bg-selected px-2 py-1 align-middle text-sm font-semibold text-selected-foreground" />
+              {ticket.title}
+            </>
+          )}
+          breadcrumbs={chats ? [] : [{ label: t('home.title'), href: '/agent' }, { label: t('queues.title'), href: back }, { label }]}
+          breadcrumbsLabel={t('breadcrumbs')}
+          action={<TicketHeaderActions data={data} role={role} canTake={canTake} canCall={canCall} transitions={transitions} statusName={statusName} when={when} />}
+          meta={
+            <>
+              <TicketStatusLabel status={ticket.status} label={statusName(ticket.status)} />
+              {canWrite && !chats ? (
+                <FieldJump target="ctl-priority" label={t('ticket.workspace.priority', { value: priorityText(ticket.priority) })}>
+                  {priority}
+                  {!ticket.priorityConfirmed && <span className="text-xs text-secondary-foreground" title={t('ticket.priorityUnconfirmed')}>{t('ticket.workspace.verify')}</span>}
+                </FieldJump>
+              ) : priority}
+              {slaRunning && (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-secondary-foreground">
+                  <Clock3 aria-hidden className="size-3.5" />{t('ticket.slaTitle')}
+                  <SlaBadge phase={ticket.sla.phase} label={t(`queues.sla.${left.key}`, { value: left.value })} wasBreached={ticket.sla.wasBreached ? t('queues.sla.wasBreached') : undefined} />
+                </span>
+              )}
+              {canAssign && !chats ? (
+                <FieldJump target="ctl-assignee" label={t('ticket.workspace.assignee', { value: assigneeName })}>
+                  <CircleUserRound aria-hidden className="size-4 shrink-0 text-link" />
+                  <span data-assignee="" className="truncate text-xs"><span className="sr-only">{t('ticket.controls.assignee')} </span>{assigneeName}</span>
+                </FieldJump>
+              ) : <span className={chats ? 'max-tablet:sr-only' : undefined} data-assignee="">{t('ticket.assignee', { name: assigneeName })}</span>}
+              <span className="sr-only">{t(`ticket.types.${ticket.type}`)} · {t(`ticket.lines.${ticket.line}`)}</span>
+              {guide && <TicketPlaybook />}
+              <WorkButton user={staff.user.id} current={ticket.number} />
+              {canWrite && <TeamPanel key={ticket.number} number={ticket.number} writable={ticket.status !== 'closed' && !ticket.mergedInto}
+                labels={{ ...t.raw('zc3'), loading: t('ticket.history.loading'), close: t('queues.preview.close') }} />}
+              {!ticket.priorityConfirmed && (!canWrite || chats) && <span className={cn('text-muted-foreground', chats && 'max-tablet:sr-only')}>{t('ticket.priorityUnconfirmed')}</span>}
+            </>
+          }
+        />
+      </TicketGuideScope>
       {/* grid-cols-1: на телефоне колонка не шире окна, даже если содержимое боковой колонки длиннее (план M9, решение 24). */}
       <div className={cn('grid grid-cols-1 gap-4', chats ? '@3xl/chat:grid-cols-3' : dialogs ? 'wide:grid-cols-3' : 'laptop:grid-cols-3')}>
-        <div id={dialogs ? 'dialog-thread' : undefined} className={cn('flex min-w-0 flex-col gap-4', dialogs && 'scroll-mt-header gap-2 laptop:gap-4', chats ? '@3xl/chat:col-span-2' : dialogs ? 'wide:col-span-2' : 'laptop:col-span-2')}>
+        <div id={dialogs ? 'dialog-thread' : undefined} className={cn('flex min-w-0 flex-col gap-2.5', dialogs && 'scroll-mt-header gap-2 laptop:gap-4', chats ? '@3xl/chat:col-span-2' : dialogs ? 'wide:col-span-2' : 'laptop:col-span-2')}>
           {/* Итог действия: одно сообщение на месте прежних строк над перепиской. Отметка показа notice.id
               пересоздаёт сообщение, чтобы второй одинаковый итог подряд снова получил фокус. */}
           {notice && <NoticeCookieClear id={notice.id} />}
@@ -229,12 +271,12 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
             }}
           />
           <SeenMark ticketId={ticket.ticketId} />
-          {ticket.org && <ContactPanel staff={staff} orgId={ticket.org.orgId} ticketId={ticket.ticketId}/>}
+          {ticket.org && <ContactPanel staff={staff} orgId={ticket.org.orgId} ticketId={ticket.ticketId} collapseScript={Boolean(chats)} />}
           {/* Обновление без перезагрузки (веха C0, ТЗ 19.9): новое сообщение, смена статуса, доставка в канал. Ключ свой, не
               тот же, что у поля ответа: при двух одинаковых ключах в одной колонке React после каждого перечитывания
               создавал обновление заново, оно снова спрашивало "изменилось ли" и снова перечитывало страницу (U1-3). */}
           <LiveRefresh key={`live-${ticket.version}`} url={ticketStreamUrl(ticket.number)} since={ticket.version} labels={{ fresh: t('ticket.live.fresh'), refresh: t('ticket.live.refresh') }} />
-          <div data-conversation="" className="flex min-w-0 flex-1 flex-col gap-2 rounded-card border border-border bg-card laptop:min-h-96">
+          <div id="ticket-conversation" data-conversation="" className="flex min-w-0 flex-1 scroll-mt-header flex-col gap-2 rounded-card border border-border bg-card laptop:min-h-96">
           <TicketTimeline ticket={ticket} from={search} canFlag={canWrite} translations={translations} voiceTranscripts={media.transcription} voiceStates={voiceStates} originals={originals} />
           {/* Записи и расшифровки звонков обращения (веха C7): только при включённых настройках. */}
           {(media.recording || media.transcription) && <CallMediaBlock staff={staff} ticketId={ticket.ticketId} />}
@@ -260,6 +302,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                 confirmCancel: t('ticket.macros.confirmCancel'),
                 filter: t('ticket.macros.filter'),
                 filterEmpty: t('ticket.macros.filterEmpty'),
+                check: t('ticket.macros.check'),
               }}
             />
           )}
@@ -271,9 +314,21 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                 key={`composer-${ticket.version}`}
                 number={ticket.number}
                 version={ticket.version}
-                draft={draft ? { body: draft.body, internal: draft.internal } : null}
+                draft={draft ? { body: draft.body, internal: draft.internal, mentionPicks: draft.mentionPicks } : null}
+                mentions={{
+                  people: mentionPeople(data.directory.map(({ userId, name, role, isLead }) => ({
+                    userId, name, detail: [t(`settings.staff.roles.${role}`), isLead && t('settings.staff.lead')].filter(Boolean).join(' · '),
+                  })), staff.actor.userId),
+                  list: t('ticket.composer.mentions.list'),
+                  empty: t('ticket.composer.mentions.empty'),
+                  sound: t('ticket.composer.mentions.sound'),
+                }}
                 accept={acceptOf(ALLOWED_FILE_EXTENSIONS)}
                 maxFiles={MAX_FILES_PER_MESSAGE}
+                chat={chats ? {
+                  write: t('chats.workspace.write'), files: t('chats.workspace.files'), more: t('chats.workspace.more'),
+                  leave: t('chats.workspace.leave'), uploadError: t('chats.workspace.uploadError'),
+                } : undefined}
                 // Шаблон на языке обращения, без перевода русский с отметкой для агента (FR-AG-06).
                 queue={fromQueue}
                 sort={fromSort}
@@ -354,6 +409,15 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                   form: t('ticket.composer.form'),
                   channel: { field: t('ticket.composer.channel.field'), portalOnly: t('ticket.composer.channel.portalOnly'), portalAlways: t('ticket.composer.channel.portalAlways') },
                   mode: t('ticket.composer.mode'),
+                  review: {
+                    title: t('ticket.workspace.transferTitle'),
+                    text: t('ticket.workspace.transferText'),
+                    accept: t('ticket.workspace.accept'),
+                    cancel: t('ticket.workspace.stay'),
+                    close: t('ticket.composer.confirm.close'),
+                    files: t('ticket.workspace.files'),
+                    recipient: t('ticket.workspace.receipt', { name: contact }),
+                  },
                   modeReply: t('ticket.composer.modeReply'),
                   modeNote: t('ticket.composer.modeNote'),
                   sendOptions: t('ticket.composer.sendOptions'),
@@ -385,7 +449,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                   size: { expand: t('ticket.composer.size.expand'), collapse: t('ticket.composer.size.collapse') },
                   more: t('ticket.composer.more'),
                   errors: Object.fromEntries(
-                    ['invalid_input', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'channel_unavailable', 'translation_unreviewed', 'resolution_required', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),
+                    ['invalid_input', 'mention_changed', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'channel_unavailable', 'translation_unreviewed', 'resolution_required', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),
                   ),
                   changed: {
                     title: t('ticket.composer.changed.title'),

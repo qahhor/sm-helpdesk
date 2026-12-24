@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, lazy, type ReactNode, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, lazy, type ReactNode, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { formatCalendar } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
@@ -15,11 +15,11 @@ const WaitGame = lazy(() => import('./wait-game/WaitGame').then((mod) => ({ defa
 
 // Полоса онлайн-чата над перепиской (веха C3, ТЗ 19.9, 19.14, CH-39, CH-41; план C3, решения 6, 9 и 11): кто сейчас
 // отвечает (AI-помощник, сотрудник на линии) или срок ответа, и "Поддержка Smartup печатает" без имени сотрудника.
-// Общая для портала и виджета: запрос и заголовки потока задаёт страница (у виджета токен только в заголовке).
+// Общая для портала и виджета: запросы, включая открытие потока с токеном, задаёт страница.
 // Состояние приходит лёгким запросом без сообщений (?state=1); сбой сети прежнее состояние не стирает.
 
 // Мини-игра при ожидании ответа (план GAME1, решение 0460): тексты передаёт страница; без них игра не предлагается.
-export type ChatBarLabels = { aiWithStaff: string; aiDue: string; waitingStaff: string; staffInChat: string; staffDue: string; async: string; typing: string; game?: WaitGameLabels };
+export type ChatBarLabels = { aiWithStaff: string; aiDue: string; waitingStaff: string; staffInChat: string; staffDue: string; async: string; typing: string; live?: string; game?: WaitGameLabels };
 type Request = (path: string, init?: RequestInit) => Promise<Response>;
 
 /** Сколько миллисекунд показывать "печатает" после сигнала: сотрудник шлёт отметку раз в 10 секунд. */
@@ -34,6 +34,7 @@ type Loaded = { ok: true; ticket: ChatView['ticket'] } | { ok: false };
 type GameChat = { gameMessages: readonly GameMessage[]; replyFieldId: string };
 type Slot = GameChat & { target: HTMLDivElement | null; attach: (node: HTMLDivElement | null) => void };
 const GameSlot = createContext<Slot | null>(null);
+const noSubscribe = () => () => {};
 
 export function ChatGameLayout({ children, gameMessages, replyFieldId }: GameChat & { children: ReactNode }) {
   const [target, attach] = useState<HTMLDivElement | null>(null);
@@ -52,16 +53,19 @@ export function ChatBar({
   locale,
   timeZone,
   request,
-  headers = null,
+  streamRequest = null,
 }: {
   number: number;
   labels: ChatBarLabels;
   locale: Locale;
   timeZone: string;
   request: Request;
-  headers?: (() => Record<string, string>) | null;
+  streamRequest?: Request | null;
 }) {
   const gameSlot = useContext(GameSlot);
+  // Контейнер под перепиской может появиться до гидратации этой границы Suspense.
+  // Портала в первом HTML нет, поэтому подключаем его после первой отрисовки самой полосы.
+  const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
   const [state, setState] = useState<ChatView['ticket']>(null);
   const [typing, setTyping] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -100,7 +104,7 @@ export function ChatBar({
       if (signal !== 'presence' && signal !== 'created') load();
     },
     null,
-    headers,
+    streamRequest,
   );
   // Срок с днём ("завтра, 09:15"): в нерабочее время это обычно следующий день.
   const when = state?.dueOn ? formatCalendar(new Date(state.dueOn), locale, new Date(), timeZone) : null;
@@ -121,18 +125,24 @@ export function ChatBar({
             : when && !state.responded
               ? fill(labels.staffDue, { time: when })
               : null;
+  const portal = Boolean(labels.live);
+  const tone = !state ? 'sr-only'
+    : !portal ? 'flex flex-col gap-1 rounded-card border border-border bg-card-soft px-3 py-2 text-sm text-secondary-foreground'
+      : state.mode === 'async' ? 'bg-card-soft text-secondary-foreground'
+        : state.assigned ? 'bg-success-bg text-foreground' : 'bg-selected text-selected-foreground';
   // Контейнер и живые области смонтированы всегда: программа экранного доступа объявляет и первое состояние.
   return (
     <>
-      <div className={state ? 'flex flex-col gap-1 rounded-card border border-border bg-card-soft px-3 py-2 text-sm text-secondary-foreground' : 'sr-only'} data-chat-mode={state?.mode ?? 'none'}>
-        <p role="status" aria-live="polite">
-          {text ?? ''}
+      <div className={portal && state ? `flex flex-col gap-1 border-b border-border px-4 py-2 text-sm ${tone}` : tone} data-chat-mode={state?.mode ?? 'none'}>
+        <p role="status" aria-live="polite" className="flex items-center gap-2">
+          {portal && state && <span aria-hidden className={state.mode === 'async' ? 'size-2 shrink-0 rounded-chip bg-muted-foreground' : state.assigned ? 'size-2 shrink-0 rounded-chip bg-success' : 'size-2 shrink-0 rounded-chip bg-primary'} />}
+          {text ?? (state ? labels.live : '')}
         </p>
-        <p aria-live="polite" className={typing ? 'text-foreground' : 'sr-only'}>
+        <p aria-live="polite" className={typing ? 'font-semibold text-foreground' : 'sr-only'}>
           {typing ? labels.typing : ''}
         </p>
       </div>
-      {labels.game && gameSlot?.target && createPortal(
+      {hydrated && labels.game && gameSlot?.target && createPortal(
         <Suspense fallback={null}>
           <WaitGame key={number} state={state} labels={labels.game} locale={locale} timeZone={timeZone} gameMessages={gameSlot.gameMessages} replyFieldId={gameSlot.replyFieldId} />
         </Suspense>,

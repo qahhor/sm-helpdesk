@@ -1,19 +1,23 @@
 import 'server-only';
 import * as z from 'zod';
+import { ticketSearchNumber } from '@/lib/ticket-ref';
+import { parseProblemRef } from '@/modules/hdp/api';
+import { orgFacts } from '@/modules/hdu/api/orgs';
 import { withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { type StaffContext, wakeAutomation, writeAudit } from '@/modules/hdc/api';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
 import type { Tx } from '@/db/client';
-import { findProblemForDevTaskTx, problemForDevTaskTx } from '@/modules/hdp/api/dev-task';
-import { devHandOverSourceTx, devHandOverTx, devLockTicketTx, devTaskHistoryTx, devTicketRefTx } from '@/modules/hdt/api/dev-tasks';
+import { devProblemRowsTx, findProblemForDevTaskTx, problemForDevTaskTx } from '@/modules/hdp/api/dev-task';
+import { devTicketRowsTx, devHandOverSourceTx, devHandOverTx, devLockTicketTx, devTaskHistoryTx, devTicketRefTx } from '@/modules/hdt/api/dev-tasks';
 import { devTaskUrlOrNull } from '../dev-task-url';
-import { applyDevTaskStatusTx, closeLeadsFor, type DevTask, type DevTaskListItem, devTaskByRefTx, devTaskOfProblemTx, devTaskOfTicketTx, type LinkInput, linkProblemTx, linkTicketTx, listDevTasksTx, lockDevTaskTx, unlinkProblemTx, unlinkTicketTx } from '../core/dev-tasks';
+import { applyDevTaskStatusTx, closeLeadsFor, type DevTask, DESK_LINKS_PAGE, deskLinksTx, devTaskCountsTx, devTaskTx, sourceTasksTx, devTaskByRefTx, devTaskOfProblemTx, devTaskOfTicketTx, type LinkInput, linkProblemTx, linkTicketTx, listDevTasksTx, lockDevTaskTx, unlinkProblemTx, unlinkTicketTx } from '../core/dev-tasks';
 import { devTrackerMode, getDevTracker } from '../dev-tracker';
 import { HdwError } from '../error';
 import { externalId, localPortal, parse, requireDeveloper, staffPageUrl } from './guards';
-import { DEV_TASK_QUERY_MAX, DEV_TASK_STATUSES, DEV_TASK_TITLE_MAX, DEV_TASK_VERSION_MAX, DEV_TASKS_PAGE } from '../pref';
+import { DEV_TASK_SCOPES, DEV_TASK_STATES, DEV_TRACKERS, DEV_TASK_QUERY_MAX, DEV_TASK_STATUSES, DEV_TASK_TITLE_MAX, DEV_TASK_VERSION_MAX, DEV_TASKS_PAGE } from '../pref';
 import { withActorForTicket } from '@/modules/hdt/api/notice-identity';
+import { isTicketFacts, type TicketFacts } from '@/modules/hdt/api/ticket-facts';
 
 // Модуль hdw, слой api: передача обращения в разработку (ТЗ 7.9, FR-DEV-01, 02, 05, 06, сценарий S4; план M8,
 // задача 7, решение 12).
@@ -37,7 +41,7 @@ import { withActorForTicket } from '@/modules/hdt/api/notice-identity';
 
 export type { DevTask, DevTaskListItem } from '../core/dev-tasks';
 export { devTrackerMode } from '../dev-tracker';
-export { DEV_TASK_CLOSED, DEV_TASK_QUERY_MAX, DEV_TASK_REF_MAX, DEV_TASK_STATUSES, DEV_TASKS_PAGE, DEV_TASK_TITLE_MAX, DEV_TASK_URL_MAX, DEV_TASK_VERSION_MAX, type DevTaskStatus, type DevTrackerKind } from '../pref';
+export { DEV_TASK_SCOPES, DEV_TASK_STATES, DEV_TRACKERS, DEV_TASK_CLOSED, DEV_TASK_QUERY_MAX, DEV_TASK_REF_MAX, DEV_TASK_STATUSES, DEV_TASKS_PAGE, DEV_TASK_TITLE_MAX, DEV_TASK_URL_MAX, DEV_TASK_VERSION_MAX, type DevTaskStatus, type DevTrackerKind } from '../pref';
 
 /** Коды отказов передачи в разработку, которые страница показывает своим текстом. */
 export const DEV_TASK_ERROR_CODES = ['invalid_url', 'already_linked', 'task_closed', 'not_manual', 'task_not_found', 'tracker_unavailable'] as const;
@@ -52,7 +56,7 @@ const manualInput = z.strictObject({
 });
 /** Режим API: только обращение и, если нужно привязать существующую задачу, её номер. Ссылку и название даёт таск-менеджер. */
 const apiInput = z.strictObject({ ticketNumber, externalId: externalId.optional() });
-const unlinkInput = z.strictObject({ ticketNumber });
+const unlinkInput = z.strictObject({ ticketNumber, devTaskId: z.uuid().optional() });
 const statusInput = z.strictObject({
   devTaskId: z.uuid(),
   status: z.enum(DEV_TASK_STATUSES),
@@ -176,6 +180,7 @@ export async function unlinkFromDevelopment(ctx: StaffContext, input: unknown): 
     const ticket = await devLockTicketTx(tx, ctx.actor, data.ticketNumber);
     const task = await unlinkTicketTx(tx, ticket.ticketId);
     if (!task) throw new HdwError('not_found');
+    if (data.devTaskId && task.devTaskId !== data.devTaskId) throw new HdwError('already_linked');
     await devTaskHistoryTx(tx, ticket, ctx.actor, { action: 'unlinked', devTaskId: task.devTaskId, ref: task.externalId });
     await writeAudit(tx, {
       action: 'devtask.unlinked',
@@ -207,8 +212,11 @@ export async function setDevTaskStatus(ctx: StaffContext, input: unknown): Promi
 export type DevTaskView = { task: Omit<DevTask, 'closedNotifiedOn'>; otherTickets: number[] };
 
 const listInput = z.strictObject({
-  state: z.enum(['all', 'open', 'closed']).default('all'),
+  state: z.enum(DEV_TASK_STATES).default('all'),
+  scope: z.enum(DEV_TASK_SCOPES).optional(),
+  tracker: z.enum(DEV_TRACKERS).optional(),
   query: z.string().trim().max(DEV_TASK_QUERY_MAX).optional(),
+  original: z.boolean().optional(),
   cursor: z.uuid().nullable().optional(),
 });
 
@@ -217,10 +225,79 @@ const listInput = z.strictObject({
  * DEV_TASKS_PAGE. Читает любой сотрудник. state: открытые или закрытые; query: часть номера задачи; cursor:
  * nextCursor предыдущей страницы.
  */
-export async function listDevTasks(ctx: StaffContext, input: unknown): Promise<{ items: DevTaskListItem[]; nextCursor: string | null }> {
+export async function listDevTasks(ctx: StaffContext, input: unknown) {
   if (ctx.actor.type !== 'staff') throw new HdwError('forbidden');
   const data = parse(listInput, input);
-  return withActor(ctx.actor, (tx) => listDevTasksTx(tx, { state: data.state, query: data.query || null, cursor: data.cursor ?? null }, DEV_TASKS_PAGE));
+  return withActor(ctx.actor, async (tx) => {
+    const ticket = ticketSearchNumber(data.query ?? '');
+    const problem = /^kp/i.test(data.query ?? '') ? parseProblemRef(data.query!) : null;
+    const filter = { ...data, query: data.query || null, cursor: data.cursor ?? null,
+      ticketId: ticket ? (await devTicketRefTx(tx, ticket))?.ticketId : undefined,
+      problemId: problem ? (await findProblemForDevTaskTx(tx, problem))?.problemId : undefined };
+    const counts = await devTaskCountsTx(tx, filter);
+    return { ...await listDevTasksTx(tx, filter, DEV_TASKS_PAGE), counts };
+  });
+}
+
+const detailInput = z.strictObject({ devTaskId: z.uuid(), after: z.uuid().optional() });
+const findInput = z.strictObject({ query: z.string().trim().min(1).max(DEV_TASK_QUERY_MAX) });
+const attachInput = z.strictObject({ devTaskId: z.uuid(), kind: z.enum(['ticket', 'problem']), number: ticketNumber });
+
+function sourceRows(tickets: Awaited<ReturnType<typeof devTicketRowsTx>>, problems: Awaited<ReturnType<typeof devProblemRowsTx>>, refs: Map<string, string>) {
+  return [
+    ...tickets.map((row) => ({ ...row, kind: 'ticket' as const, linked: refs.get(row.id) ?? null, available:
+      !row.mergedIntoId && (row.status === 'in_progress' || row.status === 'in_development') })),
+    ...problems.map((row) => ({ ...row, kind: 'problem' as const, linked: refs.get(row.id) ?? null, available: row.status !== 'closed' })),
+  ];
+}
+
+async function withOrganizations(ctx: StaffContext, rows: ReturnType<typeof sourceRows>) {
+  const ids = [...new Set(rows.flatMap((row) => row.kind === 'ticket' ? [row.orgId] : []))];
+  const names = new Map((await orgFacts(ctx.actor, ids)).map((org) => [org.orgId, org.name]));
+  return rows.map((row) => ({ ...row, orgName: row.kind === 'ticket' ? names.get(row.orgId) : undefined }));
+}
+
+export async function findDevSources(ctx: StaffContext, input: unknown) {
+  requireDeveloper(ctx);
+  const { query } = parse(findInput, input);
+  const ticket = ticketSearchNumber(query, true);
+  const problem = parseProblemRef(query);
+  const words = [...new Set(query.split(/\s+/))];
+  const rows = await withActor(ctx.actor, async (tx) => {
+    const tickets = !ticket && problem ? [] : await devTicketRowsTx(tx, ticket ? { number: ticket } : { words });
+    const problems = !problem && ticket ? [] : await devProblemRowsTx(tx, problem ? { number: problem } : { words });
+    const refs = await sourceTasksTx(tx, tickets.map((row) => row.id), problems.map((row) => row.id));
+    return sourceRows(tickets, problems, refs);
+  });
+  return withOrganizations(ctx, rows);
+}
+
+export async function readDevDesk(ctx: StaffContext, input: unknown) {
+  if (ctx.actor.type !== 'staff') throw new HdwError('forbidden');
+  const { devTaskId, after } = parse(detailInput, input);
+  const result = await withActor(ctx.actor, async (tx) => {
+    const task = await devTaskTx(tx, devTaskId);
+    if (!task) return null;
+    const links = await deskLinksTx(tx, devTaskId, after);
+    const page = links.slice(0, DESK_LINKS_PAGE);
+    const tickets = await devTicketRowsTx(tx, { ids: page.flatMap((l) => l.ticketId ? [l.ticketId] : []) });
+    const problems = await devProblemRowsTx(tx, { ids: page.flatMap((l) => l.problemId ? [l.problemId] : []) });
+    const rows = sourceRows(tickets, problems, new Map());
+    const items = page.flatMap((l) => rows.filter((row) => row.kind === 'ticket' ? row.id === l.ticketId : row.id === l.problemId));
+    return { task, items, next: links.length > DESK_LINKS_PAGE ? page.at(-1)?.id : undefined };
+  });
+  return result ? { ...result, items: await withOrganizations(ctx, result.items) } : null;
+}
+
+/** Существующая задача берётся по ID на сервере. Повторно проверяем её под блокировкой при привязке. */
+export async function attachDevTask(ctx: StaffContext, input: unknown) {
+  requireDeveloper(ctx);
+  const { devTaskId, kind, number } = parse(attachInput, input);
+  const task = await withActor(ctx.actor, (tx) => devTaskTx(tx, devTaskId));
+  if (!task) throw new HdwError('not_found');
+  if (task.tracker !== devTrackerMode()) throw new HdwError('not_manual');
+  const link = { tracker: task.tracker, externalId: task.externalId, url: task.url, title: task.title, expectedId: task.devTaskId };
+  return kind === 'ticket' ? linkAndHandOver(ctx, number, link) : linkProblem(ctx, number, link);
 }
 
 /** Задача разработки обращения и номера других обращений той же задачи. Читает любой сотрудник. Нет привязки или обращения: null. */
@@ -230,13 +307,23 @@ export async function readDevTaskForTicket(ctx: StaffContext, number: unknown): 
   if (!parsed.success) return null;
   return withActor(ctx.actor, async (tx) => {
     const ticket = await devTicketRefTx(tx, parsed.data);
-    if (!ticket) return null;
-    const found = await devTaskOfTicketTx(tx, ticket.ticketId);
-    if (!found) return null;
-    const { closedNotifiedOn: _closedNotifiedOn, ...task } = found.task;
-    void _closedNotifiedOn;
-    return { task, otherTickets: found.otherTickets };
+    return ticket ? taskViewTx(tx, ticket.ticketId) : null;
   });
+}
+
+/** Только для карточки, где getAgentTicket уже прочитал обращение под этим сотрудником (решение 0319). */
+export async function devTaskFor(ctx: StaffContext, facts: TicketFacts): Promise<DevTaskView | null> {
+  if (ctx.actor.type !== 'staff') throw new HdwError('forbidden');
+  if (!isTicketFacts(facts)) throw new HdwError('invalid_input');
+  return withActor(ctx.actor, tx => taskViewTx(tx, facts.ticketId));
+}
+
+async function taskViewTx(tx: Tx, ticketId: string): Promise<DevTaskView | null> {
+  const found = await devTaskOfTicketTx(tx, ticketId);
+  if (!found) return null;
+  const { closedNotifiedOn: _closedNotifiedOn, ...task } = found.task;
+  void _closedNotifiedOn;
+  return { task, otherTickets: found.otherTickets };
 }
 
 // --- Задача разработки у известной проблемы (ТЗ FR-KP-11, FR-DEV-06; план M5c, задача 8, решение 25) ---
@@ -248,7 +335,7 @@ const problemApiInput = z.strictObject({ problemNumber, externalId: externalId.o
 /** Привязка задачи к проблеме одной транзакцией: проблема заблокирована, задача найдена или создана, журнал аудита. */
 async function linkProblem(ctx: StaffContext, number: number, link: LinkInput): Promise<{ devTaskId: string; created: boolean }> {
   return withActor(ctx.actor, async (tx) => {
-    const problem = await problemForDevTaskTx(tx, number, { lock: true });
+    const problem = await problemForDevTaskTx(tx, number, { lock: true, forLink: true });
     const { task, created } = await linkProblemTx(tx, problem.problemId, link);
     // В журнале номер задачи без адреса: в адресе бывают ключи доступа.
     await writeAudit(tx, { action: 'devtask.linked', objectType: 'known_problem', objectId: problem.problemId, diff: { devTaskId: task.devTaskId, tracker: task.tracker, ref: task.externalId, created } });
@@ -273,7 +360,7 @@ export async function linkDevTaskToProblem(ctx: StaffContext, input: unknown): P
   }
   const data = parse(problemApiInput, input);
   const { problem, known } = await withActor(ctx.actor, async (tx) => {
-    const found = await problemForDevTaskTx(tx, data.problemNumber);
+    const found = await problemForDevTaskTx(tx, data.problemNumber, { forLink: true });
     if (await devTaskOfProblemTx(tx, found.problemId)) throw new HdwError('already_linked');
     return { problem: found, known: data.externalId ? await devTaskByRefTx(tx, 'smartup', data.externalId) : null };
   });
@@ -311,11 +398,12 @@ export async function linkDevTaskToProblem(ctx: StaffContext, input: unknown): P
 /** Снять привязку проблемы к задаче. Привязки нет: not_found. Задача остаётся. */
 export async function unlinkDevTaskFromProblem(ctx: StaffContext, input: unknown): Promise<void> {
   requireDeveloper(ctx);
-  const data = parse(z.strictObject({ problemNumber }), input);
+  const data = parse(z.strictObject({ problemNumber, devTaskId: z.uuid().optional() }), input);
   await withActor(ctx.actor, async (tx) => {
     const problem = await problemForDevTaskTx(tx, data.problemNumber, { lock: true });
     const task = await unlinkProblemTx(tx, problem.problemId);
     if (!task) throw new HdwError('not_found');
+    if (data.devTaskId && task.devTaskId !== data.devTaskId) throw new HdwError('already_linked');
     await writeAudit(tx, { action: 'devtask.unlinked', objectType: 'known_problem', objectId: problem.problemId, diff: { devTaskId: task.devTaskId, tracker: task.tracker, ref: task.externalId } });
   });
 }

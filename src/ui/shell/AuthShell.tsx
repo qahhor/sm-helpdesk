@@ -43,6 +43,7 @@ export async function AuthShell({
               light: t('theme.light'),
               dark: t('theme.dark'),
               system: t('theme.system'),
+              appearance: t.raw('theme.appearance'),
             }}
           />
         </div>
@@ -52,7 +53,7 @@ export async function AuthShell({
           {children}
         </main>
       ) : (
-        <main id="main" className="mx-auto flex w-full max-w-md flex-1 flex-col items-stretch gap-5 px-4 pb-8 pt-2">
+        <main id="main" className="mx-auto flex w-full max-w-md flex-1 flex-col items-stretch gap-5 px-4 pb-8 pt-2 has-[[data-client-login]]:justify-center has-[[data-client-login]]:gap-6">
           <Logo onDark live className="live-logo-lg self-center" />
           <div data-auth-card-area="" className="flex flex-col gap-4 *:rounded-card *:bg-card *:shadow-auth">
             {children}

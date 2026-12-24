@@ -13,11 +13,13 @@ export function CareForm({
   children,
   label,
   errors,
+  list,
   primary = false,
 }: {
   kind: string;
   children: ReactNode;
   label: string;
+  list?: string;
   primary?: boolean;
   errors: Record<string, string>;
 }) {
@@ -41,6 +43,7 @@ export function CareForm({
       }}
     >
       <input type="hidden" name="kind" value={kind} />
+      {list && <input type="hidden" name="list" value={list} />}
       {children}
       {error && <Alert tone="danger">{errors[error]}</Alert>}
       <SubmitButton

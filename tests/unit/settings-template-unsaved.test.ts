@@ -27,6 +27,7 @@ test('templateUnsaved: правка держит предупреждение, �
 test('поля формы подключают useUnsavedGuard и следят за правкой', () => {
   const source = readFileSync('src/app/[locale]/(agent)/agent/settings/templates/TemplateFields.tsx', 'utf8');
   expect(source).toContain("from '@/ui/components/unsaved-guard'");
-  expect(source).toMatch(/useUnsavedGuard\(templateUnsaved\(/);
-  expect(source).toMatch(/onChange=\{\(event\) => setCurrent\(templateValuesOf\(new FormData\(event\.currentTarget\)\)\)\}/);
+  expect(source).toContain('const dirty = templateUnsaved(draft, defaults)');
+  expect(source).toContain('useUnsavedGuard(dirty)');
+  expect(source).toMatch(/onChange=\{event => setCurrent\(templateValuesOf\(new FormData\(event\.currentTarget\)\)\)\}/);
 });

@@ -4,18 +4,15 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { acceptHostMessage, resolveHostOrigin, sendToHost, type WidgetHints } from './protocol';
 import {
-  draftScopeOf,
   exchangeContextToken,
-  type FormModule,
   formModulesLoader,
   platformOf,
-  requestWithRenewal,
+  useWidgetAccess,
   type WidgetLabels,
   type WidgetNav,
   WidgetContext,
   type WidgetSession,
   type WidgetStatus,
-  widgetFetch,
 } from './session';
 
 // Поставщик сессии страницы виджета во фрейме Smartup Web (план M6, задачи 4 и 5; решения 1, 8 и 16).
@@ -40,12 +37,13 @@ export function EmbedSession({ allowed, locale, labels, children }: { allowed: s
   const originParam = search.get('origin');
   const [status, setStatus] = useState<WidgetStatus>('waiting');
   const [hints, setHints] = useState<WidgetHints>({});
-  const [draftScope, setDraftScope] = useState<string | null>(null);
   const [platform, setPlatform] = useState<WidgetSession['platform']>(null);
   const [chatEnabled, setChatEnabled] = useState(false);
-  const token = useRef<string | null>(null);
+  const latest = useRef<ReturnType<typeof exchangeContextToken> | null>(null);
   const hostOrigin = useRef<string | null>(null);
   const renewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const expiry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [renewing, setRenewing] = useState(false);
   // Запросы, которые после ответа 401 ждут следующий токен виджета.
   const waiters = useRef<((token: string | null) => void)[]>([]);
 
@@ -66,33 +64,51 @@ export function EmbedSession({ allowed, locale, labels, children }: { allowed: s
           resolve(value);
         };
         // Несколько запросов с ответом 401 сразу: хозяина просят один раз.
-        if (waiters.current.push(done) === 1) askForToken();
+        if (waiters.current.push(done) === 1) {
+          setRenewing(true);
+          askForToken();
+        }
       }),
     [askForToken],
   );
 
+  const { token, install, scope, active, request } = useWidgetAccess(setStatus, nextToken);
+  const draftScope = scope?.draft ?? null;
   const exchange = useCallback(
     async (contextToken: string) => {
-      const result = await exchangeContextToken(contextToken, token.current);
+      const pending = exchangeContextToken(contextToken, token.current);
+      latest.current = pending;
+      const result = await pending;
+      if (latest.current !== pending) return;
+      latest.current = null;
       const settle = (value: string | null) => {
         for (const resolve of waiters.current.splice(0)) resolve(value);
       };
       if ('failed' in result) {
         // Продление не удалось, а прежний токен ещё действует: работа продолжается до его срока.
+        if (result.failed === 'denied') install(null);
         if (!token.current) setStatus(result.failed);
         settle(null);
         return;
       }
-      token.current = result.token;
+      install(result.token);
       settle(result.token);
-      setDraftScope(draftScopeOf(result.token));
       setPlatform(platformOf(result.token));
       setChatEnabled(result.chatEnabled);
       setStatus('ready');
+      setRenewing(false);
       if (renewTimer.current) clearTimeout(renewTimer.current);
+      if (expiry.current) clearTimeout(expiry.current);
       renewTimer.current = setTimeout(askForToken, Math.max(5, result.expiresIn - RENEW_BEFORE_SEC) * 1000);
+      // Хозяин может не ответить, а запрос превью зависнуть. Срок действует независимо от них.
+      expiry.current = setTimeout(() => {
+        if (token.current !== result.token) return;
+        install(null);
+        settle(null);
+        setStatus('expired');
+      }, result.expiresIn * 1000);
     },
-    [askForToken],
+    [askForToken, install, token],
   );
 
   useEffect(() => {
@@ -124,9 +140,11 @@ export function EmbedSession({ allowed, locale, labels, children }: { allowed: s
     document.addEventListener('keydown', onKey);
     sendToHost(window.parent, hostOrigin.current, { type: 'ready' });
     return () => {
+      latest.current = null;
       window.removeEventListener('message', onMessage);
       document.removeEventListener('keydown', onKey);
       if (renewTimer.current) clearTimeout(renewTimer.current);
+      if (expiry.current) clearTimeout(expiry.current);
     };
     // Подключение один раз: адрес хозяина и список не меняются за жизнь фрейма.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -150,36 +168,39 @@ export function EmbedSession({ allowed, locale, labels, children }: { allowed: s
     };
   }, [key, originParam, locale, pathname, router]);
 
-  // Ответ 401 (токен истёк, пока компьютер спал): новый токен у хозяина и один повтор (решение 0061).
-  const request = useCallback<WidgetSession['request']>((path, init) => requestWithRenewal((value) => widgetFetch(value, path, init), token.current, nextToken), [nextToken]);
-  // Справочник модулей формы один на сессию фрейма (П10, план UX7, решение 12): переходы между вкладками его не перечитывают.
-  const modulesLoader = useRef<(() => Promise<FormModule[]>) | null>(null);
-  const formModules = useCallback(() => {
-    modulesLoader.current ??= formModulesLoader(request, locale);
-    return modulesLoader.current();
-  }, [request, locale]);
+  // Справочник общий только для экранов одной сессии фрейма.
+  const formModules = useMemo(() => formModulesLoader(request, locale), [request, locale]);
 
   // Превью ответа у свёрнутой кнопки (план GAP1, CR-2; решение 0521): раз в 2 минуты и при возврате на вкладку.
   useEffect(() => {
-    if (status !== 'ready') return;
+    if (status !== 'ready' || renewing) return;
+    let live = true;
     const pull = () => {
       if (document.visibilityState === 'visible')
         void request('/api/embed/replies')
-          .then(async (r) => r.ok && sendToHost(window.parent, hostOrigin.current, { type: 'reply-preview', ...((await r.json()) as { count: number; number: number | null; text: string | null }) }))
+          .then(async (r) => {
+            if (!r.ok) return;
+            const preview = (await r.json()) as { count: number; number: number | null; text: string | null };
+            if (live && active()) sendToHost(window.parent, hostOrigin.current, { type: 'reply-preview', ...preview });
+          })
           .catch(() => {});
     };
     pull();
     const timer = setInterval(pull, 120_000);
     document.addEventListener('visibilitychange', pull);
     return () => {
+      live = false;
       clearInterval(timer);
       document.removeEventListener('visibilitychange', pull);
+      sendToHost(window.parent, hostOrigin.current, { type: 'reply-preview', count: 0, number: null, text: null });
+      sendToHost(window.parent, hostOrigin.current, { type: 'unread-releases', count: 0 });
     };
-  }, [status, request]);
+  }, [status, request, active, renewing]);
 
   const session = useMemo<WidgetSession>(
     () => ({
       status,
+      renewing,
       platform,
       locale,
       draftScope,
@@ -188,14 +209,20 @@ export function EmbedSession({ allowed, locale, labels, children }: { allowed: s
       labels,
       request,
       formModules,
-      authHeaders: (): Record<string, string> => (token.current ? { Authorization: `Bearer ${token.current}` } : {}),
-      ticketCreated: (number) => sendToHost(window.parent, hostOrigin.current, { type: 'ticket-created', number }),
-      reportUnread: (count) => sendToHost(window.parent, hostOrigin.current, { type: 'unread-releases', count }),
+      ticketCreated: (number) => active() && sendToHost(window.parent, hostOrigin.current, { type: 'ticket-created', number }),
+      reportUnread: (count) => !waiters.current.length && active() && sendToHost(window.parent, hostOrigin.current, { type: 'unread-releases', count }),
       close: () => sendToHost(window.parent, hostOrigin.current, { type: 'close' }),
       nav,
     }),
-    [status, platform, locale, draftScope, chatEnabled, hints, labels, request, formModules, nav],
+    [status, renewing, platform, locale, draftScope, chatEnabled, hints, labels, request, formModules, nav, active],
   );
 
-  return <WidgetContext.Provider value={session}>{children}</WidgetContext.Provider>;
+  // При 401 убираем прежние данные с экрана, сохраняя состояние формы для единственного повтора.
+  const waiting = renewing && status === 'ready';
+  return (
+    <WidgetContext.Provider key={scope?.key} value={session}>
+      {waiting && <p role="status">{labels['panel.waiting']}</p>}
+      <div hidden={waiting} inert={waiting}>{children}</div>
+    </WidgetContext.Provider>
+  );
 }

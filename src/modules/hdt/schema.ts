@@ -3,6 +3,7 @@ import { bigint, boolean, date, integer, jsonb, pgTable, primaryKey, smallint, t
 import type { FeedKind, FeedRow } from './care-prevention';
 import type { CareTotals } from './care-month';
 import { stampColumns } from '@/db/columns';
+import type { MentionPick } from '@/lib/mentions';
 import type {
   AiHandoffReason,
   AiPayload,
@@ -299,6 +300,7 @@ export const replyDrafts = pgTable('hdt_reply_drafts', {
   body: text('body').notNull(),
   isInternal: boolean('is_internal').notNull().default(false),
   ...stampColumns,
+  mentionPicks: jsonb('mention_picks').$type<MentionPick[]>().notNull().default([]),
 });
 
 export const ticketPresence = pgTable('hdt_ticket_presence', {

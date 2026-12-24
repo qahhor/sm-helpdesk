@@ -12,19 +12,13 @@ import './globals.css';
 
 type Texts = { title: string; text: string; retry: string; home: string };
 
-const LOADERS: Record<Locale, () => Promise<{ default: { common: { error: Texts } } }>> = {
-  ru: () => import('../../messages/ru.json'),
-  uz: () => import('../../messages/uz.json'),
-  en: () => import('../../messages/en.json'),
-};
-
 export default function GlobalError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const [state, setState] = useState<{ locale: Locale; texts: Texts | null }>({ locale: DEFAULT_LOCALE, texts: null });
   useEffect(() => {
     const first = window.location.pathname.split('/')[1] ?? '';
     const locale = isLocale(first) ? first : DEFAULT_LOCALE;
     let active = true;
-    LOADERS[locale]()
+    import(`../../messages/${locale}.json`)
       .then((messages) => {
         if (active) setState({ locale, texts: messages.default.common.error });
       })

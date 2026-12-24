@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState } from 'react';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
 import { Checkbox } from '@/ui/components/checkbox';
@@ -38,14 +39,14 @@ export function ConnectPbx({ hubUrl, labels }: { hubUrl: string; labels: Connect
   const [state, action] = useActionState<CreateChannelState, FormData>(connectPbxAction, {});
   const address = state.created ? `${hubUrl}${state.created.webhookPath}` : null;
   return (
-    <form key={state.values ? JSON.stringify(state) : 'start'} action={action} className="flex flex-col gap-3" data-pbx-connect-form="">
-      {state.error && <Alert tone="danger">{labels.errors[state.error] ?? labels.errors.invalid_input}</Alert>}
+    <form key={state.values ? JSON.stringify(state) : 'start'} action={action} className="@container flex min-w-0 flex-col gap-3" data-pbx-connect-form="">
+      {state.error && <FocusNotice trigger={state}><Alert tone="danger">{labels.errors[state.error] ?? labels.errors.invalid_input}</Alert></FocusNotice>}
       {address && (
-        <div className="flex flex-col gap-2" data-pbx-created="">
+        <div className="flex min-w-0 flex-col gap-3 rounded-control border border-border p-3" data-pbx-created="">
           <Alert tone="success">{labels.created}</Alert>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="text-sm text-secondary-foreground">{labels.address}:</span>
-            <code data-webhook-address className="wrap-anywhere rounded-control bg-card-soft px-2 py-1">
+            <code data-webhook-address className="w-full min-w-0 rounded-control bg-card-soft p-3 text-sm wrap-anywhere">
               {address}
             </code>
             <CopyButton text={address} label={labels.copy} copiedLabel={labels.copied} />
@@ -55,38 +56,38 @@ export function ConnectPbx({ hubUrl, labels }: { hubUrl: string; labels: Connect
           </a>
         </div>
       )}
-      <div className="grid gap-3 tablet:grid-cols-2" hidden={address !== null}>
-        <div className="flex flex-col gap-1">
+      <div className="grid min-w-0 gap-3 @xl:grid-cols-2" hidden={address !== null}>
+        <div className="flex min-w-0 flex-col gap-1">
           <Label htmlFor="pbx-name">{labels.name}</Label>
           <Input id="pbx-name" name="name" required maxLength={100} defaultValue={state.values?.name ?? labels.defaultName} />
         </div>
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1">
           <Label htmlFor="pbx-domain">{labels.domain}</Label>
           <Input id="pbx-domain" name="domain" required maxLength={253} defaultValue={state.values?.domain} aria-describedby="pbx-domain-hint" />
           <p id="pbx-domain-hint" className="text-xs text-muted-foreground">
             {labels.domainHint}
           </p>
         </div>
-        <div className="flex flex-col gap-1 tablet:col-span-2">
+        <div className="flex flex-col gap-1 @xl:col-span-2">
           <Label htmlFor="pbx-ips">{labels.allowedIps}</Label>
           <Input id="pbx-ips" name="allowedIps" maxLength={2000} defaultValue={state.values?.allowedIps} aria-describedby="pbx-ips-hint" />
           <p id="pbx-ips-hint" className="text-xs text-muted-foreground">
             {labels.allowedIpsHint}
           </p>
         </div>
-        <div className="flex flex-col gap-1 tablet:col-span-2">
+        <div className="flex flex-col gap-1 @xl:col-span-2">
           <Label htmlFor="pbx-api-key">{labels.apiKey}</Label>
           <Input id="pbx-api-key" name="apiKey" type="password" autoComplete="off" maxLength={500} aria-describedby="pbx-api-key-hint" />
           <p id="pbx-api-key-hint" className="text-xs text-muted-foreground">
             {labels.apiKeyHint}
           </p>
         </div>
-        <label className="inline-flex min-h-control items-center gap-3 text-sm tablet:col-span-2">
+        <label className="inline-flex min-h-control items-center gap-3 rounded-control bg-card-soft p-3 text-sm @xl:col-span-2">
           <Checkbox name="originate" defaultChecked={state.values?.originate === 'on'} />
           {labels.originate}
         </label>
       </div>
-      {!address && <SubmitButton className="self-start">{labels.submit}</SubmitButton>}
+      {!address && <SubmitButton className="h-auto min-h-control max-w-full self-start whitespace-normal">{labels.submit}</SubmitButton>}
     </form>
   );
 }

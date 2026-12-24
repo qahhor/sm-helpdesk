@@ -1,7 +1,7 @@
 import 'server-only';
 import { getTranslations } from 'next-intl/server';
 import type { StaffContext } from '@/modules/hdu/api';
-import { MACRO_NAME_MAX, macroOptions } from '@/modules/hdw/api';
+import { MACRO_NAME_MAX, MAX_ACTIONS, macroOptions } from '@/modules/hdw/api';
 import type { ActionRowsOptions } from '../rules/ActionRows';
 import { ASSIGN_ME } from '../rules/rule-draft';
 import { draftKey } from '@/ui/draft-key';
@@ -11,7 +11,7 @@ import type { MacroEditorLabels } from './MacroEditor';
 // Списки и подписи редактора макроса на языке страницы (FR-AG-15, UX-A-16). Подписи действий те же, что в редакторе
 // правил; у ответа по шаблону своя: макрос шаблон не отправляет, а вставляет в поле ответа (решение 7 плана M8).
 
-export async function macroEditorProps(staff: StaffContext, macroId: string | null = null): Promise<{ options: ActionRowsOptions; labels: MacroEditorLabels; draftKey: string }> {
+export async function macroEditorProps(staff: StaffContext, macroId: string | null = null, copyId?: string): Promise<{ options: ActionRowsOptions; labels: MacroEditorLabels; draftKey: string }> {
   const t = await getTranslations('agent');
   const r = await getTranslations('agent.settings.rules');
   const m = await getTranslations('agent.settings.macros');
@@ -34,6 +34,10 @@ export async function macroEditorProps(staff: StaffContext, macroId: string | nu
   /** Шаблон с подстановкой, которую заполняет редактор. */
   const template = (key: string, ...names: string[]) => r(key, Object.fromEntries(names.map((name) => [name, `{${name}}`])));
   const labels: MacroEditorLabels = {
+    ui: m.raw('ui'),
+    max: MAX_ACTIONS,
+    disabledTemplates: lists.templates.filter(item => !item.isEnabled).map(item => item.templateId),
+    on: m('states.enabled'), off: m('states.disabled'),
     name: m('editor.name'),
     nameHint: m('editor.nameHint'),
     actionsTitle: m('editor.actionsTitle'),
@@ -65,5 +69,5 @@ export async function macroEditorProps(staff: StaffContext, macroId: string | nu
     },
   };
   // Черновик несохранённой правки на устройстве (HDW1, У3): ключ пользователя и макроса.
-  return { options, labels, draftKey: draftKey(staff.user.id, `macro:${macroId ?? 'new'}`) };
+  return { options, labels, draftKey: draftKey(staff.user.id, `macro:${macroId ?? (copyId ? 'copy-' + copyId : 'new')}`) };
 }

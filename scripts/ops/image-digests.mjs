@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Проверка digest образов перед выкладкой (план AU2, И3-8; аудит 16.12.2026, S6). Запускается в scripts/ops/release-check.mjs без
 // установки зависимостей: только Node.js. Сторонние образы в compose.prod.yaml закреплены по digest. Свои образы
-// задаются переменной и собираются на сервере: их проверяет Dockerfile, у которого каждый внешний FROM по digest.
+// задаются переменной и поставляются готовыми: их проверяет Dockerfile, у которого каждый внешний FROM по digest.
 // Код выхода 1 и список образов без digest, если такие есть.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';

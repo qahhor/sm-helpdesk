@@ -5,6 +5,12 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { isHdaError, issueAgentToken, revokeAgentToken, saveTeamChat, setEventParent, updateAgentToken } from '@/modules/hda/api/agent-admin';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
 
+import { fromParams, href } from './directory';
+
+function selection(form: FormData) {
+  return fromParams({ find: text(form, 'find'), view: text(form, 'view') });
+}
+
 // Действия раздела "AI-сотрудники" (FR-AGT-02, FR-ADM-13, экран 8.12; план M8b, задача 3). Права, свежесть входа и
 // данные проверяет модуль hda. Значение токена возвращается только в состоянии формы выпуска: страница показывает его
 // один раз, после перезагрузки его нет нигде.
@@ -76,21 +82,21 @@ export async function updateTokenAction(_previous: TokenFormState, form: FormDat
   } catch (error) {
     return { ...(await failure(error)), values: data };
   }
-  redirect(`/${locale}/agent/settings/agents/${tokenId}?done=saved`);
+  redirect('/' + locale + href(selection(form), tokenId, { done: 'saved' }));
 }
 
 async function run(form: FormData, action: (staff: StaffContext, tokenId: string) => Promise<unknown>, done: string): Promise<never> {
   const staff = await requireStaffActor({ roles: ['admin'] });
-  const list = `/${await getLocale()}/agent/settings/agents`;
+  const locale = await getLocale();
   const tokenId = text(form, 'tokenId');
-  const page = UUID.test(tokenId) ? `${list}/${tokenId}` : list;
+  const page = (feedback: Record<string, string>) => '/' + locale + href(selection(form), UUID.test(tokenId) ? tokenId : undefined, feedback);
   try {
     await action(staff, tokenId);
   } catch (error) {
     if (!isHdaError(error)) throw error;
-    redirect(`${page}?error=${KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input'}`);
+    redirect(page({ error: KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input' }));
   }
-  redirect(`${page}?done=${done}`);
+  redirect(page({ done }));
 }
 
 export async function revokeTokenAction(form: FormData): Promise<void> {
@@ -106,12 +112,13 @@ export async function eventParentAction(form: FormData): Promise<void> {
 /** Чат команды для сообщений по сводкам: пустое поле убирает настройку. */
 export async function saveTeamChatAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor({ roles: ['admin'] });
-  const list = `/${await getLocale()}/agent/settings/agents`;
+  const locale = await getLocale();
+  const list = (feedback: Record<string, string>) => '/' + locale + href(selection(form), undefined, feedback) + '#team-chat';
   try {
     await saveTeamChat(staff, { chatId: text(form, 'chatId') });
   } catch (error) {
     if (!isHdaError(error)) throw error;
-    redirect(`${list}?error=${KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input'}#team-chat`);
+    redirect(list({ error: KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input' }));
   }
-  redirect(`${list}?done=chatSaved#team-chat`);
+  redirect(list({ done: 'chatSaved' }));
 }

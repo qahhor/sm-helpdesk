@@ -31,6 +31,7 @@ export type MacroMenuLabels = {
   confirmCancel: string;
   filter: string;
   filterEmpty: string;
+  check: string;
 };
 
 /** Пункт меню: название, сводка действий словами и что спросить перед запуском (HDW1, Б5 и У6). */

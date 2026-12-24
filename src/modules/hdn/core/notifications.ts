@@ -1,4 +1,5 @@
 import 'server-only';
+import { searchText } from '@/db/search';
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import * as z from 'zod';
@@ -126,6 +127,7 @@ export async function listNotificationsTx(
   actor: PersonActor,
   before: Date | { afterId: string } | null,
   unread = false,
+  q?: string,
 ): Promise<NotificationRow[]> {
   const cursor =
     before === null
@@ -137,7 +139,9 @@ export async function listNotificationsTx(
     tx
       .select()
       .from(notifications)
-      .where(and(eq(notifications.userId, actor.userId), cursor, unread ? isNull(notifications.readOn) : undefined))
+      .where(and(eq(notifications.userId, actor.userId), cursor, q ? searchText(sql`concat_ws(' ', ${notifications.kind}, 'SUP-' || (${notifications.payload}->>'number'),
+        ${notifications.payload}->>'title', ${notifications.payload}->>'name', ${notifications.payload}->>'rule',
+        ${notifications.payload}->>'reason', ${notifications.payload}->>'idea')`,q) : undefined, unread ? isNull(notifications.readOn) : undefined))
       .orderBy(desc(notifications.createdOn), desc(notifications.notificationId))
       .limit(PAGE),
   );

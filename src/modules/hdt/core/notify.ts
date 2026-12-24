@@ -223,11 +223,13 @@ async function tell(
     // Приложение Smartup (план MOB1, решение 0410): то же короткое уведомление, что в Telegram, событием на сервер
     // Smartup. Канал дополнительный: письмо и Telegram ставятся по прежним правилам. Ответ, ушедший в диалог канала
     // (выше), события не получает: человек уже видит его там.
+    // Источник ответа Теза нужен каждому каналу для сверки с публикацией перед отправкой.
+    const source = mail.template === 'tez_answer' && messageId ? { messageId } : {};
     if (channels.app && TELEGRAM_TEMPLATES.has(mail.template))
-      await enqueueTx(tx, { channel: 'app', recipient: { kind: 'user', userId }, template: mail.template, payload: mail, ticketId, orgId: ticket.orgId, locale });
+      await enqueueTx(tx, { channel: 'app', recipient: { kind: 'user', userId }, template: mail.template, payload: mail, ticketId, orgId: ticket.orgId, locale, ...source });
     const telegramId =
       channels.telegram && TELEGRAM_TEMPLATES.has(mail.template)
-        ? await enqueueTx(tx, { channel: 'telegram', recipient: { kind: 'user', userId }, template: mail.template, payload: own ? withTelegramRating(mail, ticket) : mail, ticketId, locale })
+        ? await enqueueTx(tx, { channel: 'telegram', recipient: { kind: 'user', userId }, template: mail.template, payload: own ? withTelegramRating(mail, ticket) : mail, ticketId, locale, ...source })
         : null;
     // О своём обращении письмо при выключенной почте ставится запасным к сообщению в Telegram: оно уйдёт, если
     // Telegram не доставит (бот заблокирован, сбой). Нет сообщения в Telegram: обычное письмо (решение 0036, пункт 3).

@@ -1,3 +1,6 @@
+import { deskHref, parseDesk, type Search } from '../desk';
+import { DirectorySearch } from '../DirectorySearch';
+import { firstParam } from '@/lib/search-params';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -8,7 +11,7 @@ import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { StatusLabel } from '@/ui/components/StatusLabel';
-import { CodeTabs } from '../CodeTabs';
+import { CodeTabs, TicketReturn } from '../CodeTabs';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.codeKnowledge.tabs.scans');
@@ -18,29 +21,40 @@ export const generateMetadata = localizedTitle('agent.codeKnowledge.tabs.scans')
 
 const RULES = ['code_too_long', 'regex', 'bad_placeholder', 'template_too_loose'] as const;
 
-export default async function CodeScansPage() {
+export default async function CodeScansPage({ searchParams }: { searchParams: Promise<Search> }) {
   const staff = await requireStaffActor({ roles: [...CODE_READER_ROLES] });
+  const search = await searchParams;
+  const desk = parseDesk(search);
+  const find = (firstParam(search.find) ?? '').trim().slice(0, 120);
+  const terms = find.toLowerCase().split(/\s+/u);
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.codeKnowledge');
   const d = await getDates();
-  const scans = await listCodeScans(staff);
+  const all = await listCodeScans(staff);
+  const scans = all.filter(scan => {
+    const text = [scan.repository, scan.commit, scan.scanKey].join(' ').toLowerCase();
+    return terms.every(word => text.includes(word));
+  });
   return (
     <>
       <PageHeader
         title={s('tabs.scans')}
-        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title'), href: '/agent/code-knowledge' }, { label: s('tabs.scans') }]}
+        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title'), href: deskHref(desk) }, { label: s('tabs.scans') }]}
+        action={desk.ticket ? <TicketReturn number={desk.ticket} /> : undefined}
         breadcrumbsLabel={t('breadcrumbs')}
       />
       <div className="flex flex-col gap-4">
-        <CodeTabs current="scans" />
+        <CodeTabs current="scans" desk={desk} />
+        {all.length > 0 && <DirectorySearch desk={desk} view="scans" find={find} count={scans.length} />}
+        {all.length > 0 && <p className="text-sm text-secondary-foreground">{s('desk.latest')}</p>}
         {scans.length === 0 ? (
           <Card>
-            <EmptyState title={s('scans.empty')} text={s('emptyText')} />
+            <EmptyState title={find ? s('desk.empty') : s('scans.empty')} text={find ? s('desk.searchHint') : s('emptyText')} />
           </Card>
         ) : (
-          <Card className="overflow-x-auto">
-            <Table aria-label={s('tabs.scans')} data-testid="code-scans">
-              <THead>
+          <Card className="@container min-w-0 overflow-hidden">
+            <Table className="@max-4xl:block" aria-label={s('tabs.scans')} data-testid="code-scans">
+              <THead className="@max-4xl:sr-only">
                 <tr>
                   {(['date', 'repository', 'commit', 'result'] as const).map((column) => (
                     <Th key={column}>
@@ -49,17 +63,17 @@ export default async function CodeScansPage() {
                   ))}
                 </tr>
               </THead>
-              <tbody>
+              <tbody className="@max-4xl:block">
                 {scans.map((scan) => (
-                  <Tr key={scan.scanId} data-code-scan={scan.scanKey}>
-                    <Td className="whitespace-nowrap">{d.dateTime(scan.receivedOn)}</Td>
-                    <Td className="break-all">{scan.repository}</Td>
-                    <Td className="font-mono text-xs">{scan.commit}</Td>
-                    <Td>
+                  <Tr className="@max-4xl:flex @max-4xl:flex-col @max-4xl:gap-2 @max-4xl:p-3" key={scan.scanId} data-code-scan={scan.scanKey}>
+                    <Td className="@max-4xl:h-auto @max-4xl:p-0 break-words"><span className="block break-all font-medium">{scan.scanKey}</span><span className="text-secondary-foreground">{d.dateTime(scan.receivedOn)}</span></Td>
+                    <Td className="@max-4xl:h-auto @max-4xl:p-0 break-all"><span className="@4xl:sr-only">{s('scans.columns.repository')} </span>{scan.repository}</Td>
+                    <Td className="@max-4xl:h-auto @max-4xl:p-0 break-all font-mono text-xs"><span className="font-sans @4xl:sr-only">{s('scans.columns.commit')} </span>{scan.commit}</Td>
+                    <Td className="@max-4xl:h-auto @max-4xl:p-0">
                       {scan.status === 'accepted' ? (
-                        s('scans.accepted', { added: scan.added, changed: scan.changed, removed: scan.removed })
+                        <StatusLabel tone="green" className="whitespace-normal">{s('scans.accepted', { added: scan.added, changed: scan.changed, removed: scan.removed })}</StatusLabel>
                       ) : (
-                        <StatusLabel tone="gray">
+                        <StatusLabel tone="orange" className="whitespace-normal">
                           {s('scans.rejected', {
                             rules: [...new Set(scan.reasons.map((r) => r.rule))]
                               .filter((rule): rule is (typeof RULES)[number] => (RULES as readonly string[]).includes(rule))

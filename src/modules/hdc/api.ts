@@ -11,7 +11,7 @@ export { HdcError, isHdcError } from './error';
 // Для других модулей: запись аудита в транзакции их действия, счётчики частоты, адрес посетителя,
 // ответы обработчиков. Внутренние файлы модуля другим модулям не видны (правило линтера, проверка main, Q6).
 export { type AuditEntry, writeAudit } from './audit';
-export { cleanupRateLimits, consumeRateLimit, peekRateLimit, resetRateLimit } from './rate-limit';
+export { cleanupRateLimits, consumeClientRateLimits, consumeRateLimit, consumeRateLimitTx, peekRateLimit, resetRateLimit } from './rate-limit';
 // Ночные очистки пачками для любого модуля (план HDC1, шаг 3).
 export { CLEANUP_BATCH, CLEANUP_MAX_BATCHES, type CleanupTarget, deleteInBatches } from './cleanup';
 export { clientIp, clientIpHeader, ipBucket, ipRateKey, isOwnNavigation, isSameOriginJson, problemResponse, rateKey, readLimited, readLimitedBytes } from './util';
@@ -113,6 +113,7 @@ export {
   HIDDEN_IDEA_STATUSES,
   localeField,
   localizedFields,
+  ticketOrgVisibility,
   noteIsolationDrop,
   SEARCH_COLLECTIONS,
   type SearchCollection,
@@ -133,6 +134,7 @@ export {
   type SynonymItem,
   TEXT_LIMITS,
 } from './search';
+export { searchIndexSnapshot, requestSearchIndex, type SearchIndexSnapshot } from './search/control';
 export { issueSearchKeys } from './search/admin';
 export {
   cleanupDroppedOutbox,

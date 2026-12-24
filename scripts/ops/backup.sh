@@ -40,6 +40,10 @@ fi
 mv "$part" "$file"
 
 rclone copy "$file" "$BACKUP_REMOTE"
+rclone cat "$BACKUP_REMOTE/${file##*/}" | cmp -s "$file" - || {
+  echo "Содержимое удалённой копии не подтверждено" >&2
+  exit 1
+}
 find "$BACKUP_DIR" -name 'hub-*.dump.age' -mtime +"$BACKUP_KEEP_DAYS" -delete
 # Отметка последней удачной копии: по её возрасту внешняя проверка даёт сигнал дежурным.
 date -u +%Y-%m-%dT%H:%M:%SZ > "$BACKUP_DIR/last-success"

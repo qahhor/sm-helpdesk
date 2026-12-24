@@ -146,6 +146,10 @@ test.describe('рабочее место', () => {
     await page.getByLabel('Разрешённые домены').fill('smartup.uz 10.0.0.1');
     await page.getByRole('button', { name: 'Сохранить домены', exact: true }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'Это не домен' })).toContainText('Это не домен: 10.0.0.1');
+    await expect(page.getByLabel('Разрешённые домены')).toHaveValue('smartup.uz 10.0.0.1');
+    await page.locator('#links').getByRole('button', { name: 'Отменить изменения' }).click();
+    await expect(page.getByLabel('Разрешённые домены')).toHaveValue('docs.smartup.uz\nsmartup.uz');
+    await page.reload();
     await expect(page.getByLabel('Разрешённые домены')).toHaveValue('docs.smartup.uz\nsmartup.uz');
     const axe = await new AxeBuilder({ page }).analyze();
     expect(axe.violations).toEqual([]);

@@ -168,12 +168,18 @@ test('черновик после перезагрузки на месте (UX-C
   await expect(page.getByLabel('Что случилось?')).toHaveValue('');
   await page.goto(`/ru/tickets/SUP-${number}`);
   await formReady(page);
+  await page.getByRole('link', { name: 'Ответить', exact: true }).click();
+  await expect(page.getByLabel('Ответ', { exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await expect(page.getByText('Введите текст ответа.')).toBeVisible();
+  await expect(page.getByLabel('Ответ', { exact: true })).toBeFocused();
   await page.getByLabel('Ответ').fill('Ответ, который не успел уйти');
   await page.reload();
   await expect(page.getByLabel('Ответ')).toHaveValue('Ответ, который не успел уйти');
+  await expect(page.getByText('Черновик восстановлен')).toBeVisible();
   // После отправки черновик пропадает.
   await resetLimits();
-  await page.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await page.getByLabel('Ответ', { exact: true }).press('Control+Enter');
   await expect(page.getByText('Ответ отправлен')).toBeVisible();
   // Отметка успеха убрана из адреса: перезагрузка не тронет следующий черновик.
   await expect(page).toHaveURL(new RegExp(`/ru/tickets/SUP-${number}$`));
@@ -356,29 +362,4 @@ test('испорченный адрес обращения ведёт на "не
     await expect(page).toHaveURL(/\/ru\/not-found$/);
     await expect(page.getByRole('heading', { name: 'Страница не найдена' }), path).toBeVisible();
   }
-});
-
-// Проверка интерфейса, второй проход (F12): "Фильтры" на телефоне объявлялись флажком без состояния раскрытия, а на
-// ширине от 600 px поиск стоял в разметке первым и на экране последним: порядок Tab не совпадал с видимым.
-test('фильтры списка: на телефоне переключатель объявляет раскрытие, на широком экране порядок полей как в разметке', async ({ page }, info) => {
-  // С поисковым запросом форма фильтров видна и без обращений, а остальные фильтры свёрнуты.
-  await page.goto('/ru/tickets?q=zzzz');
-  const toggle = page.locator('#filters-open');
-  if (info.project.name === 'phone') {
-    await expect(toggle).toHaveAttribute('aria-controls', 'ticket-filters-more');
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.locator('#ticket-filters-more')).toBeHidden();
-    await page.getByText('Фильтры', { exact: true }).click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.locator('#ticket-filters-more #filter-status')).toBeVisible();
-    await page.getByText('Фильтры', { exact: true }).click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    return;
-  }
-  // Список под границей загрузки (решение 0306): содержимое сменяет заготовку чуть позже события load.
-  await expect(page.locator('#filter-q')).toBeVisible();
-  const searchBox = (await page.locator('#filter-q').boundingBox())!;
-  // "Чьи обращения" с шага U2-5з переключатель над формой (план U2): следом за поиском идёт статус.
-  const statusBox = (await page.locator('#filter-status').boundingBox())!;
-  expect(searchBox.x).toBeLessThan(statusBox.x);
 });

@@ -1,223 +1,171 @@
-import type { StaffContext } from '@/modules/hdc/api';
 import { getTranslations } from 'next-intl/server';
-import { listScripts } from '@/modules/hdr/api/contact-scripts';
+import { ArrowLeft, ChevronRight, FileSpreadsheet, Megaphone, Plus, Search, SlidersHorizontal } from 'lucide-react';
+import { notFound } from 'next/navigation';
+import { Link } from '@/i18n/navigation';
+import type { StaffContext } from '@/modules/hdc/api';
 import { contactJobs } from '@/modules/hdt/api/contact-jobs';
-import { listCampaigns } from '@/modules/hdt/api/contact-campaigns';
+import { goals, isHdtError } from '@/modules/hdt/api/contacts';
+import { campaignDirectory, listCampaigns } from '@/modules/hdt/api/contact-campaigns';
+import { Alert } from '@/ui/components/alert';
+import { buttonVariants } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
-import { Label } from '@/ui/components/label';
+import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
+import { SubmitButton } from '@/ui/components/SubmitButton';
+import { StatusLabel } from '@/ui/components/StatusLabel';
 import { TextLink } from '@/ui/components/TextLink';
-import { Form, RefreshJobs, OrganizationChoices } from './Form';
-import { TaskSettings, Check, Choice, Due, Fields, Goal, root, Text, type View } from './view';
+import { Form, RefreshJobs } from './Form';
+import { CampaignBuilder } from './CampaignBuilder';
+import { CampaignDetail } from './CampaignDetail';
+import { campaignHref, campaignParams, campaignRoot, campaignTone, sources, states, summarizeTasks, type ReadQuery } from './campaigns';
+import { Choice, Fields, type View } from './view';
 
-export async function Campaigns({ ctx, v, focus, offset }: { ctx: StaffContext; offset: number; v: View; focus?: string }) {
-  const summary = await getTranslations('agent.ccSummary');
-  const summaryWarning = (await getTranslations('agent.ccDetail'))('alert');
-  const w = await getTranslations('agent.ccWork');
-  const reason = (key: string) => key==='noSource'?plus('noSource'):(['csv', 'person', 'deadline', 'purpose'].includes(key) ? w(key) : extra(key));
-  const { errors, extra, t, owners, orgs, org, d } = v;
-  const plus = await getTranslations('agent.ccPlus');
-  const [rows, cc, scripts, jobs, queue] = await Promise.all([
-    listCampaigns(ctx, focus ? 0 : offset, focus),
-    getTranslations('agent.ccNext'),
-    listScripts(ctx),
-    contactJobs(ctx),
-    getTranslations('agent.ccQueue'),
+export async function CampaignCreate({q,offset}: {q:ReadQuery;offset:number}) {
+  const m = await getTranslations('agent.ccCampaign');
+  return <Link href={campaignHref(campaignParams(q,offset),{new:'1'})}
+    className={buttonVariants({variant:'primary'})} aria-label={m('create')}>
+    <Plus aria-hidden className="size-4"/><span className="max-tablet:sr-only">{m('create')}</span>
+  </Link>;
+}
+
+export async function Campaigns({ctx,v,q,offset}: {ctx:StaffContext;v:View;q:ReadQuery;offset:number}) {
+  const {board,t,d,extra,errors} = v;
+  const [m,plus,queue] = await Promise.all([
+    getTranslations('agent.ccCampaign'),getTranslations('agent.ccPlus'),getTranslations('agent.ccQueue'),
   ]);
-  return (
-    <div className="grid min-w-0 items-start gap-4 desktop:grid-cols-2">
-      <Card className="grid gap-3 p-4">
-        <h2 className="font-semibold">{t('campaigns')}</h2>
-        <Form kind="preview" label={extra('preview')} errors={errors}>
-          <Fields />
-          <Label className="grid gap-1">
-            {extra('name')}
-            <Input name="name" required maxLength={120} />
-          </Label>
-          <Goal v={v} value="check" />
-          <Due v={v} />
-          <TaskSettings v={v} />
-          <Choice
-            name="scriptId"
-            label={cc('script')}
-            empty={cc('auto')}
-            choices={scripts
-              .filter((s) => s.status === 'published' && s.scope.channel !== 'chat' && s.scope.direction !== 'in')
-              .map((s) => [s.scriptId, t(s.goal) + ' · ' + t('version') + ' ' + s.revision])}
-          />
-          <Choice
-            name="distribution"
-            label={cc('distribution')}
-            choices={['capacity', 'equal', 'manual'].map((k) => [k, cc(k)])}
-          />
-          <Label className="grid gap-1">
-            {cc('zone')}
-            <Input name="zone" defaultValue="Asia/Tashkent" required maxLength={80} />
-          </Label>
-          <div className="grid grid-cols-2 gap-2">
-            <Label className="grid gap-1">
-              {cc('from')}
-              <Input type="time" name="from" defaultValue="09:00" required />
-            </Label>
-            <Label className="grid gap-1">
-              {cc('until')}
-              <Input type="time" name="until" defaultValue="18:00" required />
-            </Label>
-          </div>
-          <fieldset className="flex flex-wrap gap-2">
-            <legend>{cc('days')}</legend>
-            {[1, 2, 3, 4, 5, 6, 0].map((day) => (
-              <Check
-                key={day}
-                name="days"
-                label={d.weekday(new Date(Date.UTC(2026, 11, 20 + day)), 'UTC')}
-                value={String(day)}
-                checked={day > 0 && day < 6}
-              />
-            ))}
-          </fieldset>
-          <Choice label={extra('mode')} name="mode" choices={['manual', 'silent','renewal','control'].map((k) => [k, k==='renewal'||k==='control'?plus(k):extra(k)])} />
-          <Label>{plus('leadDays')}<Input type="number" name="leadDays" min={1} max={90} defaultValue={7}/></Label>
-          <fieldset>
-            <legend>{t('org')}</legend>
-            <OrganizationChoices orgs={orgs} search={summary('search')} hint={summary('limit')} />
-          </fieldset>
-          <Text name="import" label={cc('codes')} optional />
-          <Label className="grid min-w-0 gap-1">
-            {w('file')}
-            <Input type="file" accept=".csv,text/csv" name="csv" />
-          </Label>
-          <p className="break-words">
-            {w('format')} {queue('hint')}
-          </p>
-          <Check name="daily" value="1" label={w('daily')} />
-          <fieldset>
-            <legend>{extra('team')}</legend>
-            {owners.map(([id, name]) => (
-              <div key={id} className="grid min-w-0 gap-1 tablet:grid-cols-2">
-                <Check name="team" label={name} value={id} />
-                <Label>{plus('capacity')}<Input name={'limit.' + id} type="number" min={1} max={100} /></Label>
-              </div>
-            ))}
-          </fieldset>
-          <Label className="grid gap-1">
-            {extra('limit')}
-            <Input type="number" name="limit" required min={1} max={100} defaultValue={10} />
-          </Label>
-          <Label>{plus('start')}<Input type="datetime-local" name="starts" /></Label>
-          <Label>{plus('ends')}<Input type="datetime-local" name="ends" /></Label>
-          <Label>{plus('priority')}<Input type="number" name="priority" min={0} max={9} defaultValue={0} /></Label>
-          <Label>{plus('hours')}<Input type="number" name="hours" min={24} max={720} defaultValue={24} /></Label>
-          <Choice name="success" label={plus('success')} choices={['resolved','verified'].map(k => [k,plus(k)])} />
-          <Label>{plus('attempts')}<Input type="number" name="attempts" min={1} max={10} defaultValue={3} />
-          </Label>
-        </Form>
-      </Card>
-      <div className="grid min-w-0 gap-3">
-        {!!jobs.length && <RefreshJobs label={queue('update')} />}
-        {jobs.map((job) => (
-          <Card key={job.id} className="grid gap-3 p-4">
-            <strong className="break-words">{job.name}</strong>
-            <p>
-              {queue('upload')} {job.received} / {job.total}
-            </p>
-            <label>
-              {queue('processed')} {job.processed} / {job.total}
-              <progress className="block w-full" value={job.processed} max={job.total} />
-            </label>
-            {job.received < job.total && <p>{queue('partial')}</p>}
-            {job.processed === job.total && (
-              <Form kind="import.finish" label={queue('finish')} errors={errors}>
-                <Fields id={job.id} />
-              </Form>
-            )}
-            <Form kind="import.cancel" label={queue('stop')} errors={errors}>
-              <Fields id={job.id} />
-            </Form>
-          </Card>
-        ))}
-        {(focus || offset > 0) && <TextLink href={root + '?view=campaigns&page=' + (focus ? 0 : Math.max(0, offset-100))}>{t('previous')}</TextLink>}
-        {!focus && rows.length === 100 && <TextLink href={root + '?view=campaigns&page=' + (offset+100)}>{t('next')}</TextLink>}
-        {!rows.length && !jobs.length && <p>{t('empty')}</p>}
-        {rows.map((row) => {
-          const start = focus === row.campaignId && offset < row.rules.rows.length ? offset : 0;
-          const link = (page: number) => root + '?view=campaigns&focus=' + row.campaignId + '&page=' + page;
-          const actions =
-            row.status === 'active'
-              ? ['pause', 'complete', 'cancel']
-              : row.status === 'paused'
-                ? ['resume', 'cancel']
-                : row.status === 'draft'
-                  ? row.rules.ids.length || row.rules.daily
-                    ? ['launch', 'cancel']
-                    : ['cancel']
-                  : [];
-          return (
-            <Card key={row.campaignId} className="grid gap-3 p-4">
-              <strong className="break-words">
-                {row.name} · {extra(row.status)}
-              </strong>
-              <p>
-                {t(row.goal)} · {d.dateTime(row.dueOn)} · {extra('ready')} {row.rules.ids.length}
-              </p>
-              <details open={focus === row.campaignId}>
-                <summary className="cursor-pointer">{extra('preview')}</summary>
-                {row.rules.window && (
-                  <p>
-                    {row.rules.window.zone} · {row.rules.window.from} / {row.rules.window.until} ·{' '}
-                    {row.rules.window.days.map((day) => d.weekday(new Date(Date.UTC(2026, 11, 20 + day)), 'UTC')).join(', ')}
-                  </p>
-                )}
-                <p>
-                  {row.rules.contactLanguage?.toUpperCase()}{' '}
-                  {row.rules.warningMinutes > 0 && (
-                    <>
-                      {summaryWarning} · {row.rules.warningMinutes}
-                    </>
-                  )}
-                </p>
-                <p>
-                  {plus('priority')} · {row.rules.priority} · {plus('attempts')} {row.rules.attempts} · {plus('hours')} {row.rules.hours} · {plus(row.rules.success)}
-                  {row.rules.starts && ' · ' + d.dateTime(new Date(row.rules.starts))}
-                  {row.rules.ends && ' · ' + d.dateTime(new Date(row.rules.ends))}
-                </p>
-                {row.status==='draft' && <details><summary>{plus('volume')} · {row.rules.window?.zone ?? 'Asia/Tashkent'}</summary>
-                  {row.daily.map(item=><p key={item.day+item.owner}>{item.day} · {item.owner?v.owner(item.owner):t('unassigned')} · {item.count}</p>)}
-                </details>}
-                {row.status === 'draft' && <div><strong>{plus('forecast')}</strong>{row.forecast.map(person =>
-                  <p key={person.id}>{v.owner(person.id)} · {person.load} + {person.added} / {person.limit}</p>)}</div>}
-                <p>
-                  {cc(row.rules.distribution)} · {row.rules.team.map(v.owner).join(', ')}
-                </p>
-                <p>
-                  {Array.from(new Set(row.rules.rows.map((r) => r.reason)))
-                    .map((key) => reason(key) + ' ' + row.rules.rows.filter((r) => r.reason === key).length)
-                    .join(' · ')}
-                </p>
-                <ol>
-                  {row.rules.rows.slice(start, start + 100).map((r) => (
-                    <li key={r.line}>
-                      {r.line} · {r.orgId && org(r.orgId)} {reason(r.reason)} {r.due && d.dateTime(new Date(r.due))}
-                    </li>
-                  ))}
-                </ol>
-                <div className="flex gap-3">
-                  {start > 0 && <TextLink href={link(Math.max(0, start - 100))}>{t('previous')}</TextLink>}
-                  {start + 100 < row.rules.rows.length && <TextLink href={link(start + 100)}>{t('next')}</TextLink>}
-                </div>
-              </details>
-              <TextLink href={root + '?campaignId=' + row.campaignId}>{t('tasks')}</TextLink>
-              <div className="flex flex-wrap gap-2">
-                {actions.map((kind) => (
-                  <Form key={kind} kind={'campaign.' + kind} label={extra(kind)} errors={errors}>
-                    <Fields id={row.campaignId} version={row.version} />
-                  </Form>
-                ))}
-              </div>
-            </Card>
-          );
-        })}
+  const enabled = board.allowCampaigns;
+  const focus = q('focus');
+  const create = q('new') === '1' && !focus;
+  const back = campaignParams(q,focus || create ? Number(q('listPage')) : offset);
+  const origin = new URLSearchParams(back);
+  origin.delete('listPage');
+  const previous = campaignHref(origin,{page:back.get('listPage') ?? ''});
+  const goBack = <Link href={previous} className="inline-flex min-h-control-small w-fit items-center gap-2 font-medium text-link hover:underline">
+    <ArrowLeft aria-hidden className="size-4"/>{m('back')}
+  </Link>;
+  if (focus) {
+    const rows = await listCampaigns(ctx,0,focus).catch(error=>{
+      if (isHdtError(error)) notFound();
+      throw error;
+    });
+    if (!rows[0]) notFound();
+    return <>{goBack}<CampaignDetail v={v} row={rows[0]} back={back} offset={offset} q={q}/></>;
+  }
+  if (create) return <>
+    {goBack}<h2 className="text-base font-semibold">{m('create')}</h2>
+    {enabled ? <CampaignBuilder ctx={ctx} v={v} back={back.toString()}/> : <Alert live={false}>{m('disabled')}</Alert>}
+  </>;
+
+  const [catalog, jobs] = await Promise.all([
+    campaignDirectory(ctx,{...Object.fromEntries(origin),offset}).catch(error=>{
+      if (isHdtError(error)) notFound();
+      throw error;
+    }),contactJobs(ctx),
+  ]);
+  const {counts,rows} = catalog;
+  const total = [...counts.values()].reduce((sum,n)=>sum+n,0);
+  const visible = q('state') ? counts.get(q('state')!) ?? 0 : total;
+  const mode = (key:string) => key === 'renewal' || key === 'control' ? plus(key) : extra(key);
+  const reset = {href:campaignRoot,label:t('reset')};
+  return <>
+    {!enabled && <Alert live={false}>{m('disabled')}</Alert>}
+    <Card className="grid min-w-0 gap-3 p-3 tablet:p-4">
+      <form key={origin.toString()} className="grid min-w-0 items-end gap-3 @md:grid-cols-2 @5xl:grid-cols-5">
+        <input type="hidden" name="view" value="campaigns"/>
+        {q('state') && <input type="hidden" name="state" value={q('state')}/>}
+        <Label className="grid min-w-0 gap-1 @md:col-span-2">
+          {m('find')}
+          <span className="relative">
+            <Search aria-hidden className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
+            <Input type="search" name="find" maxLength={100} defaultValue={q('find')} placeholder={m('searchHint')} className="ps-9"/>
+          </span>
+        </Label>
+        <Choice name="purpose" label={t('goal')} empty={t('all')} value={q('purpose')} choices={v.options(goals)}/>
+        <Choice name="source" label={m('source')} empty={t('all')} value={q('source')} choices={sources.map(key=>[key,mode(key)])}/>
+        <div className="flex flex-wrap items-center gap-2 @max-5xl:col-span-full">
+          <SubmitButton className="grow @max-5xl:grow-0">{t('filter')}</SubmitButton>
+          {origin.size>0 && <TextLink href={campaignRoot}>{t('reset')}</TextLink>}
+        </div>
+        <details className="col-span-full min-w-0" open={!!q('member')}>
+          <summary className="w-fit cursor-pointer text-sm font-medium text-link">
+            <SlidersHorizontal aria-hidden className="mx-1 inline size-4"/>{m('byMember')}
+          </summary>
+          <div className="max-w-md pt-2"><Choice name="member" label={extra('staff')} empty={t('all')} value={q('member')}
+            choices={board.names.map(p=>[p.userId,p.name])}/></div>
+        </details>
+      </form>
+      <nav aria-label={t('status')} className="flex flex-wrap gap-1 border-t border-border pt-3">
+        {['',...states].map(state=><Link key={state} href={campaignHref(origin,{state})} aria-current={(q('state') ?? '') === state ? 'page' : undefined}
+          className="inline-flex min-h-control-small items-center gap-2 rounded-control px-2 text-sm font-medium hover:bg-card-soft aria-[current=page]:bg-selected aria-[current=page]:text-selected-foreground">
+          {state ? extra(state) : t('all')}<span className="text-xs tabular-nums">{state ? counts.get(state) ?? 0 : total}</span>
+        </Link>)}
+      </nav>
+    </Card>
+
+    {!!jobs.length && <section className="grid min-w-0 gap-2" aria-label={m('uploads')}>
+      <div className="flex flex-wrap justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-semibold"><FileSpreadsheet aria-hidden className="size-4"/>{m('uploads')}</h2>
+        <RefreshJobs label={queue('update')}/>
       </div>
-    </div>
-  );
+      {jobs.map(job=><Card key={job.id} className="grid min-w-0 gap-2 p-4">
+        <strong className="wrap-anywhere">{job.name}</strong>
+        <p>{queue('upload')} {job.received} / {job.total}</p>
+        <label>{queue('processed')} {job.processed} / {job.total}
+          <progress className="block w-full accent-primary" value={job.processed} max={job.total}/>
+        </label>
+        {job.received < job.total && <p>{queue('partial')}</p>}
+        <div className="flex flex-wrap items-start gap-2">
+          {job.processed === job.total && <Form kind="import.finish" label={queue('finish')} errors={errors}>
+            <Fields id={job.id}/><input type="hidden" name="campaignBack" value={back.toString()}/>
+          </Form>}
+          <Form kind="import.cancel" label={queue('stop')} errors={errors}><Fields id={job.id}/></Form>
+        </div>
+      </Card>)}
+    </section>}
+
+    <Card className="min-w-0 divide-y divide-border">
+      <h2 className="px-4 py-3 font-semibold" aria-live="polite">{m('registry')} · {visible}</h2>
+      {!rows.length && (origin.size || offset
+        ? <EmptyState kind="no-results" text={m('noMatches')} reset={reset}/>
+        : <EmptyState text={enabled ? m('empty') : t('empty')}/>)}
+      {rows.map(row=>{
+        const stats = summarizeTasks(row.progress);
+        return <Link key={row.id} href={campaignHref(back,{focus:row.id})}
+          className="grid min-w-0 items-center gap-3 p-4 text-sm hover:bg-card-soft @3xl:grid-cols-5">
+          <div className="flex min-w-0 items-start gap-3 @3xl:col-span-2">
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-control bg-selected text-selected-foreground">
+              <Megaphone aria-hidden className="size-5"/>
+            </span>
+            <div className="grid min-w-0 gap-1 wrap-anywhere">
+              <strong className="text-link">{row.name}</strong>
+              <span>{t(row.goal)} · {mode(row.source)}</span>
+              <span className="text-xs text-muted-foreground">{row.team.length ? row.team.map(v.owner).join(', ') : t('unassigned')}</span>
+            </div>
+          </div>
+          <div className="grid min-w-0 gap-1 @3xl:col-span-2">
+            <span>{t('due')} · {d.dateTime(row.due)}</span>
+            {row.status === 'draft' ? <span className="text-sm text-muted-foreground">
+              {extra('ready')} · {row.included} / {row.volume}{row.daily && ' · ' + m('daily')}
+            </span> : <>
+              <span className="flex flex-wrap gap-x-3 text-xs">
+                <span>{t('done')} · {stats.done} / {stats.total}</span>
+                {stats.late>0 && <strong className="text-destructive-on-bg">{m('late')} · {stats.late}</strong>}
+                {stats.cancelled>0 && <span>{m('cancelledTasks')} · {stats.cancelled}</span>}
+              </span>
+              {stats.total>0 && <progress className="h-1.5 w-full accent-primary" value={stats.done} max={stats.total} aria-label={t('done')+' · '+row.name}/>}
+            </>}
+          </div>
+          <div className="flex min-w-0 items-center justify-between gap-2 @3xl:justify-end">
+            <StatusLabel tone={campaignTone(row.status)} className="whitespace-normal">{extra(row.status)}</StatusLabel>
+            <ChevronRight aria-hidden className="size-4 shrink-0 text-link"/>
+          </div>
+        </Link>;
+      })}
+    </Card>
+    {(offset>0 || offset+50<visible) && <div className="flex justify-between gap-4">
+      {offset>0 && <TextLink href={campaignHref(origin,{page:String(offset-50)})}>{t('previous')}</TextLink>}
+      {offset+50<visible && <TextLink href={campaignHref(origin,{page:String(offset+50)})}>{t('next')}</TextLink>}
+    </div>}
+  </>;
 }

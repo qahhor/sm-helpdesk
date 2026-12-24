@@ -1,4 +1,5 @@
 import 'server-only';
+import { searchText } from '@/db/search';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type FileMime, type FileScanStatus, type KbAudience, type MediaAlt, mediaQuarantineKey, type OcrFinding, type OcrStatus } from '../pref';
@@ -90,7 +91,7 @@ export type MediaListRow = MediaRow & { articles: number };
 
 /**
  * Медиатека: видимые актору изображения, новые сверху; articles: число видимых статей, где изображение использовано.
- * Поиск по имени файла и описанию идёт по уже отобранным строкам (не больше limit), без шаблона LIKE.
+ * Поиск по имени файла и описанию до ограничения числа строк.
  */
 export async function listMediaTx(
   tx: Tx,
@@ -108,15 +109,15 @@ export async function listMediaTx(
     })
     .from(kbMedia)
     .where(and(
+      input.query ? sql`(${searchText(kbMedia.fileName, input.query)} or exists
+        (select 1 from jsonb_each_text(${kbMedia.alt}) as alt_text where ${searchText(sql`alt_text.value`, input.query)}))` : undefined,
       input.mediaId ? eq(kbMedia.mediaId, input.mediaId) : undefined,
       input.spaceId ? eq(kbMedia.spaceId, input.spaceId) : undefined,
       sql`${kbMedia.replacedBy} is null`,
     ))
-    .orderBy(desc(kbMedia.createdOn))
+    .orderBy(desc(kbMedia.createdOn), kbMedia.mediaId)
     .limit(input.limit);
-  const query = input.query?.toLocaleLowerCase();
-  if (!query) return rows;
-  return rows.filter((row) => [row.fileName, ...Object.values(row.alt)].some((text) => (text ?? '').toLocaleLowerCase().includes(query)));
+  return rows;
 }
 
 /** Описание и версия Smartup изображения. false: строки нет или прав нет (политика отфильтровала). */

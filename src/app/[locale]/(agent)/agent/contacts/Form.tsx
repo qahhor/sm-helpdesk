@@ -2,11 +2,18 @@
 
 import { createContext, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { searchRows } from '@/lib/search';
 import { Label } from '@/ui/components/label';
 import { Input } from '@/ui/components/input';
 import { Alert } from '@/ui/components/alert';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { submitContact } from './actions';
+import { campaignIssue } from './campaigns';
+
+const ReturnParams = createContext('');
+export function QueueReturn({ value, children }: { value: string; children: ReactNode }) {
+  return <ReturnParams.Provider value={value}>{children}</ReturnParams.Provider>;
+}
 
 /** На каждый разговор один таймер и одна выполняемая команда. Данные остаются в форме до ответа сервера. */
 const Session = createContext<{
@@ -32,25 +39,31 @@ export function OrganizationChoices({
   orgs,
   search,
   hint,
+  selected,
+  empty,
 }: {
+  selected?:string;
+  empty?:string;
   orgs: readonly (readonly [string, string])[];
   search: string;
   hint: string;
 }) {
   const [filter, setFilter] = useState('');
   const [picked, setPicked] = useState(new Set<string>());
-  const query = filter.trim().toLowerCase();
-  const matches = orgs.filter(([id, name]) => !picked.has(id) && name.toLowerCase().includes(query));
+  const remaining = orgs.filter(([id]) => !picked.has(id));
+  const matches = filter.trim() ? searchRows(remaining, filter, ([, name]) => name, 'name') : remaining;
   const visible = [...orgs.filter(([id]) => picked.has(id)), ...matches.slice(0, 50)];
   return (
     <>
-      {orgs.length > 50 && (
+      {(selected || orgs.length > 50) && (
         <Label className="grid gap-1">
           {search}
           <Input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} />
         </Label>
       )}
+      {selected && <span className="text-xs font-medium text-muted-foreground" role="status">{selected} · {picked.size} / {orgs.length}</span>}
       {matches.length > 50 && <p>{hint}</p>}
+      {empty && !matches.length && picked.size < orgs.length && <p className="text-sm text-muted-foreground">{empty}</p>}
       {visible.map(([id, name]) => (
         <Label key={id} className="flex min-h-control items-center gap-2">
           <input
@@ -98,6 +111,7 @@ export function Form({
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
   const session = useContext(Session);
+  const back = useContext(ReturnParams);
   const stop = useRef(false);
   const [progress, setProgress] = useState<{ received: number; total: number }>();
   async function send(form: FormData) {
@@ -166,6 +180,13 @@ export function Form({
           return;
         }
         const form = new FormData(event.currentTarget);
+        if (kind === 'preview') {
+          const issue = campaignIssue(form, Date.now());
+          if (issue) {
+            setError(issue);
+            return;
+          }
+        }
         if (event.currentTarget.closest('[data-contact-panel]')) form.set('inline', '1');
         if (['save', 'ended', 'transfer', 'insert', 'changeScript'].includes(kind) && contactId) {
           const end = document.getElementById('finish-' + contactId);
@@ -204,7 +225,8 @@ export function Form({
       }}
     >
       <input type="hidden" name="kind" value={kind} />
-      {children}
+      {back && <input type="hidden" name="back" value={back} />}
+      {kind === 'preview' ? <fieldset className="grid min-w-0 gap-3" disabled={pending}>{children}</fieldset> : children}
       {progress && (
         <div role="status" className="grid gap-2">
           <label>
@@ -230,7 +252,7 @@ export function Form({
           {errors.refresh}
         </button>
       )}
-      <SubmitButton className="max-w-full justify-self-start whitespace-normal" disabled={pending} aria-busy={pending}>
+      <SubmitButton variant={kind === 'cancel' || kind === 'block' || kind === 'campaign.cancel' || kind === 'import.cancel' ? 'danger' : kind === 'start' || kind === 'ended' || kind === 'campaign.pause' ? 'secondary' : 'primary'} className="h-auto min-h-control max-w-full justify-self-start py-2 whitespace-normal" disabled={pending} aria-busy={pending}>
         {label}
       </SubmitButton>
     </form>

@@ -172,6 +172,11 @@ test('CC1 П21-П23. После передачи выборка содержит
   const queue = await qualityQueue(admin, period);
   expect(queue.rows).toHaveLength(2);
   expect(queue.rows[0]?.reasons).toContain('complaint');
+  const number = queue.rows[0]?.number;
+  expect(number).toBeTruthy();
+  expect((await qualityQueue(admin, {...period,find:'sup-' + number})).total).toBe(2);
+  expect((await qualityQueue(admin, {...period,find:'other-queue-000'})).total).toBe(0);
+  expect(queue.rows.find(r=>r.agentId===admin.actor.userId)?.editable).toBe(false);
   expect((await qualityQueue(admin, { ...period, sample: 'random' })).rows).toHaveLength(0);
   expect((await qualityQueue(admin, { ...period, team: 'care' })).rows).toHaveLength(1);
   const agentId = care.actor.userId;
@@ -206,6 +211,10 @@ test('CC1 П21-П23. После передачи выборка содержит
   }
   await expect(saveReviewDraft(care, draft)).rejects.toMatchObject({ code: 'forbidden' });
   await saveReviewDraft(admin, draft);
+  const mine = await qualityQueue(admin, {...period,drafts:'1'});
+  expect(mine.rows).toMatchObject([{agentId,draft:true,editable:true,status:'pending',score:null}]);
+  expect(mine.risk).toEqual(queue.risk);
+  expect((await qualityQueue(care, {...period,size:undefined,drafts:'1'})).total).toBe(0);
   expect(await reviewDraft(admin, ref)).toMatchObject({ revision: 1, fields: draft.fields });
   await expect(saveReviewDraft(admin, draft)).rejects.toMatchObject({ code: 'changed' });
   await expect(reviewContact(admin, grade)).rejects.toMatchObject({ code: 'changed' });
@@ -225,6 +234,8 @@ test('CC1 П21-П23. После передачи выборка содержит
   ).toBe(1);
   expect((await contactMessages(admin, id)).positions.get(messageId)?.offset).toBe(50);
   expect((await qualityQueue(admin, { ...period, agentId })).risk).toMatchObject({ total: 1, reviewed: 1 });
+  expect((await qualityQueue(admin, {...period,drafts:'1'})).total).toBe(0);
+  expect((await qualityQueue(admin, {...period,agentId})).rows[0]).toMatchObject({score:80,editable:false});
   const dispute = { orgId, id, agentId, version: 1, dispute: true, evidence: 'Пример' };
   await expect(reviewContact(care, { ...dispute, messageId: rows[61].message_id })).rejects.toMatchObject({
     code: 'invalid_input',

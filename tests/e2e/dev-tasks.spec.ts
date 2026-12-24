@@ -156,6 +156,14 @@ test('HDW1 Е: экран "Задачи разработки": вторая ли
   await expect(row).toContainText('Не начата');
   await expect(row).toContainText('обращений: 1');
   expect(await seriousAxe(page)).toEqual([]);
+  await row.getByRole('link', { name: `Список задач ${stamp}` }).click();
+  const panel = page.getByTestId('dev-panel');
+  await expect(panel.getByRole('link', { name: `SUP-${number}` })).toBeVisible();
+  await panel.getByRole('button', { name: 'Отвязать', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Отмена' }).click();
+  await panel.getByRole('link', { name: 'Закрыть', exact: true }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator('#dev-tasks-q')).toHaveValue(ref);
   await row.getByText('Изменить статус', { exact: true }).click();
   await row.getByLabel('Статус задачи', { exact: true }).selectOption({ label: 'Готова' });
   await row.getByLabel('Версия с исправлением').fill('5.14.3');

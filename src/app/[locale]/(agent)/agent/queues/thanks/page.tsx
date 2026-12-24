@@ -1,4 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { SearchField } from '@/ui/components/SearchField';
+import { listQuery } from '@/lib/list-search';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -15,13 +17,14 @@ export const generateMetadata = localizedTitle('agent.queues.thanks.title');
 // и обращение заново не открыли. Сотрудник проверяет, не пропущен ли за "спасибо" новый вопрос.
 
 export default async function ThanksPage({ searchParams }: { searchParams: Promise<{ after?: string | string[] }> }) {
+  const find = listQuery(await searchParams);
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const d = await getDates();
   // Ключ листания (HDT2, М24): негодный ключ показывает первую страницу.
   const raw = (await searchParams).after;
   const after = typeof raw === 'string' ? raw : undefined;
-  const { items, next } = await listThanks(staff, after ? { after } : {}).catch((error: unknown) => {
+  const { items, next } = await listThanks(staff, { q:find, ...(after ? {after} : {}) }).catch((error: unknown) => {
     if (isHdtError(error) && error.code === 'invalid_input') return listThanks(staff, {});
     throw error;
   });
@@ -32,6 +35,7 @@ export default async function ThanksPage({ searchParams }: { searchParams: Promi
         breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('queues.title'), href: '/agent/queues' }, { label: t('queues.thanks.title') }]}
         breadcrumbsLabel={t('breadcrumbs')}
       />
+        <SearchField q={find} name="find" />
       <div className="flex max-w-3xl flex-col gap-3">
         <p className="text-secondary-foreground">{t('queues.thanks.intro')}</p>
         {items.length === 0 ? (
@@ -63,7 +67,7 @@ export default async function ThanksPage({ searchParams }: { searchParams: Promi
             </Link>
           )}
           {next && (
-            <Link href={`/agent/queues/thanks?after=${next}`} className="text-sm text-link hover:underline">
+            <Link href={`/agent/queues/thanks?after=${next}${find ? '&find=' + encodeURIComponent(find) : ''}`} className="text-sm text-link hover:underline">
               {t('queues.next')}
             </Link>
           )}

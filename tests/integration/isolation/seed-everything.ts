@@ -547,6 +547,7 @@ export async function seedEverything() {
   ), i as (
     insert into hdk_release_items(release_id,kind,position) select release_id,'new',0 from r returning item_id
   ) insert into hdk_release_item_translations select item_id,'ru','Обновление' from i`);
+  await pools.root.query("insert into hdk_release_links (release_id,ticket_id) select release_id,$1 from hdk_releases where version='1.1'", [f.tickets.aOrg.ticketId]);
   await pools.root.query("insert into hdk_release_review_queue (release_id) select release_id from hdk_releases where version='1.1'");
   await pools.root.query(`with pub as (select * from hdk_published limit 1),
     scope as (insert into hdk_review_scopes(space_id,settings,reviewer_id) select space_id,'{}',$1 from pub),

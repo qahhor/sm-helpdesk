@@ -224,21 +224,31 @@ export async function assignTx(
   seen?: Date,
 ): Promise<void> {
   assertCanWrite(actor);
-  await withActor(actor, async (tx) => {
-    const ticket = await lockAgentTicket(tx, number, actor);
-    refuseMerged(ticket);
-    // Обращение второй линии ведёт вторая линия (решение 0031, пункты 15 и 26): назначает, переназначает и снимает
-    // исполнителя только она, и исполнитель только из неё. Иначе поле "Исполнитель" обходило бы запрет "Взять себе"
-    // (разбор модуля hdt, план MR1, пункт А).
-    if (ticket.queue !== 'l1' && ticket.queue !== 'sales' && !isDevelopmentRole(actor.staffRole)) throw new HdtError('forbidden');
-    // Исполнитель только из ролей, которые ведут эту линию (EXT1-5): продажи не исполнители поддержки и наоборот.
-    if (assignee && !canBeAssignee(assignee.role, ticket.queue)) throw new HdtError('invalid_input');
-    await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
-    await changeAssigneeTx(tx, actor, ticket, assignee?.id ?? null, assignee?.name ?? null);
-    await flushTicketTx(tx, ticket);
-    // Руководитель линии назначил исполнителя: передача взята (HDT2, Б15).
-    if (assignee) await markPickedUpTx(tx, actor, ticket);
-  });
+  await withActor(actor, (tx) => assignInTransaction(tx, actor, number, assignee, seen));
+}
+
+/** Назначение при создании и в карточке проходит одни и те же проверки и пишет одну историю. */
+export async function assignInTransaction(
+  tx: Tx,
+  actor: StaffActor,
+  number: number,
+  assignee: { id: string; name: string; role: string } | null,
+  seen?: Date,
+): Promise<void> {
+  assertCanWrite(actor);
+  const ticket = await lockAgentTicket(tx, number, actor);
+  refuseMerged(ticket);
+  // Обращение второй линии ведёт вторая линия (решение 0031, пункты 15 и 26): назначает, переназначает и снимает
+  // исполнителя только она, и исполнитель только из неё. Иначе поле "Исполнитель" обходило бы запрет "Взять себе"
+  // (разбор модуля hdt, план MR1, пункт А).
+  if (ticket.queue !== 'l1' && ticket.queue !== 'sales' && !isDevelopmentRole(actor.staffRole)) throw new HdtError('forbidden');
+  // Исполнитель только из ролей, которые ведут эту линию (EXT1-5): продажи не исполнители поддержки и наоборот.
+  if (assignee && !canBeAssignee(assignee.role, ticket.queue)) throw new HdtError('invalid_input');
+  await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
+  await changeAssigneeTx(tx, actor, ticket, assignee?.id ?? null, assignee?.name ?? null);
+  await flushTicketTx(tx, ticket);
+  // Руководитель линии назначил исполнителя: передача взята (HDT2, Б15).
+  if (assignee) await markPickedUpTx(tx, actor, ticket);
 }
 
 export async function setStatusTx(

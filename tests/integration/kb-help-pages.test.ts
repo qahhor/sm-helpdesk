@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { setJobQueueForTests, MemoryJobQueue } from '@/modules/hdc/testing';
 import { publicHome, publicSection } from '@/modules/hdk/api/public';
-import { clientHelpArticleLinks, clientHelpSection } from '@/modules/hdk/api/reader';
+import { clientHelpArticleLinks, clientHelpLatest, clientHelpSection } from '@/modules/hdk/api/reader';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { staffCtx } from './helpers/auth';
 import { clientA, pools } from './helpers/db';
-import { article, docWith, type ReaderStaff, readerStaff, section } from './helpers/kb-reader';
+import { article, docWith, type ReaderStaff, readerStaff, section, translate } from './helpers/kb-reader';
 
 // Веха K3, поток Б (решение 0231): два правила чтения, которые нужны страницам и которых не было в ядре потока А.
 // 1. Раздел без статьи, видимой читателю, по прямому адресу не найден: название раздела, где пока только закрытые
@@ -20,6 +20,18 @@ beforeEach(async () => {
   staff = await readerStaff();
 });
 afterEach(() => setJobQueueForTests(null));
+
+test('последние статьи кабинета: права и вид до ограничения, одна копия на статью, язык клиента и запасной', async () => {
+  const a = await article(staff, { title: 'Проверка заказа' });
+  const b = await article(staff, { title: 'Цены клиента', audience: 'clients' });
+  await translate(staff, b, 'en', 'Customer prices');
+  await article(staff, { title: 'Памятка поддержки', audience: 'internal' });
+  await article(staff, { title: 'Фрагмент помощника', type: 'ai_fragment', audience: 'clients' });
+  const recent = await clientHelpLatest(client, { locale: 'en' });
+  expect(recent.map((item) => item.number)).toEqual([b.number, a.number]);
+  expect(recent.map((item) => item.title)).toEqual(['Customer prices', 'Проверка заказа']);
+  expect((await clientHelpLatest(client, { locale: 'ru' }))[0]?.title).toBe('Цены клиента');
+});
 
 test('section without an article visible to the reader is not found by its address', async () => {
   const empty = await section(staff, 'help', { ru: 'Пустой раздел' });

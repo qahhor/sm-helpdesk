@@ -11,10 +11,16 @@ import { bindGroup, setGroupLang, unbindGroup } from '@/modules/hdh/api/groups';
 import { connectPbx, savePbxSettings, setStaffExtension } from '@/modules/hdh/api/calls';
 import { saveRecordingSettings } from '@/modules/hdh/api/recordings';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { channelFilters, channelQuery } from './directory';
 import { groupErrorOutcome } from './group-outcome';
 
 // Действия раздела "Каналы" (ТЗ 19.14, CH-20; веха C0). Права, свежесть входа и данные проверяет модуль hdh, роль ещё
 // раз проверяют политики базы. Адрес вебхука заглушки возвращается только в ответе на создание и показывается один раз.
+
+function filterSuffix(form: FormData) {
+  const query = channelQuery(channelFilters(Object.fromEntries(form)));
+  return query ? '&' + query : '';
+}
 
 const KNOWN_ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'group_unavailable', 'pbx_off', 'extension_taken', 'warning_required', 'telegram_privacy_off', 'group_bot_admin', 'telegram_duplicate', 'origin_taken', 'channel_in_use']);
 
@@ -117,7 +123,7 @@ export async function setPrimaryChannelAction(form: FormData): Promise<void> {
   } catch (error) {
     outcome = `error=${codeOf(error)}`;
   }
-  redirect(`/${locale}/agent/settings/channels?${outcome}`);
+  redirect(`/${locale}/agent/settings/channels?${outcome}${filterSuffix(form)}`);
 }
 
 /** "Подключить чат на сайте" (веха C4, CH-20): аккаунт канала с названием из текстов страницы. */
@@ -143,7 +149,7 @@ export async function setChannelStatusAction(form: FormData): Promise<void> {
   } catch (error) {
     outcome = `error=${codeOf(error)}`;
   }
-  redirect(`/${locale}/agent/settings/channels?${outcome}`);
+  redirect(`/${locale}/agent/settings/channels?${outcome}${filterSuffix(form)}`);
 }
 
 /** "Переименовать" (HDH1, Б10; решение 0600): название канала для сотрудников. */
@@ -156,7 +162,7 @@ export async function renameChannelAction(form: FormData): Promise<void> {
   } catch (error) {
     outcome = `error=${codeOf(error)}`;
   }
-  redirect(`/${locale}/agent/settings/channels?${outcome}`);
+  redirect(`/${locale}/agent/settings/channels?${outcome}${filterSuffix(form)}`);
 }
 
 /** "Удалить" после подтверждения (HDH1, Б10): только канал, через который ничего не приходило. */
@@ -169,7 +175,7 @@ export async function deleteChannelAction(form: FormData): Promise<void> {
   } catch (error) {
     outcome = `error=${codeOf(error)}`;
   }
-  redirect(`/${locale}/agent/settings/channels?${outcome}`);
+  redirect(`/${locale}/agent/settings/channels?${outcome}${filterSuffix(form)}`);
 }
 
 /** Подключение номера WhatsApp (веха C5): адрес вебхука показывается один раз из состояния формы. */
@@ -314,7 +320,7 @@ export async function saveChannelProfileAction(form: FormData): Promise<void> {
   } catch (error) {
     outcome = `error=${codeOf(error)}`;
   }
-  redirect(`/${locale}/agent/settings/channels?tab=${backTab(form)}&${outcome}`);
+  redirect(`/${locale}/agent/settings/channels?tab=${backTab(form)}&${outcome}${filterSuffix(form)}`);
 }
 
 /** Адреса сайтов чата на сайте (план EXT1-3): по одному на строку. */

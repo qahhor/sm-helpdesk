@@ -9,6 +9,15 @@ test('MET1: руководитель открывает детали, меняе
   await page.goto('/ru/agent/metrics');
   const main = page.getByRole('main');
   await expect(main.locator('[data-review-live]')).toBeVisible();
+  await main.getByRole('link', {name:'7 дней',exact:true}).click();
+  await expect(page).toHaveURL(/period=7/);
+  await main.locator('summary').filter({hasText:'Фильтры'}).click();
+  await main.locator('#metrics-from').fill('2020-01-01');
+  await main.locator('#metrics-to').fill('2020-01-07');
+  await expect(main.locator('#metrics-period')).toHaveValue('custom');
+  await main.locator('form[data-period-form] button[type=submit]').click();
+  await expect(main.getByRole('heading',{name:'За этот период обращений нет'})).toBeVisible();
+  await expect(main.locator('[data-review-live]')).toBeVisible();
   await main.locator('[data-review-live] a').first().click();
   await expect(page).toHaveURL(/live=unassigned/);
   await expect(main.locator('#review-details')).toBeVisible();

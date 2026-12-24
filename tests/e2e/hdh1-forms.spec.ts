@@ -1,10 +1,21 @@
 import { expect, type Page, test } from '@playwright/test';
+import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount } from './helpers/staff';
 
 // HDH1, часть Г (разбор hdh-improve.md, У2, У3, У5; решение 0600): формы экрана "Каналы" после отказа сохраняют
 // введённое, ошибка открывает вкладку своей формы, "Сделать основным" спрашивает перед сменой.
 
 const main = (page: Page) => page.getByRole('main');
+
+// Та же запись, что в chat-c5. Эти проверки должны работать и при отдельном запуске раздела.
+async function ensureWhatsAppNumber() {
+  await dbRows(
+    `insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config, is_primary)
+     values ('whatsapp_number', 'WhatsApp поддержки', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), 'WHATSAPP_ACCESS_TOKEN',
+             '{"phoneNumberId":"100200300400","wabaId":"900800700","displayPhone":"998712000000"}', true)
+     on conflict do nothing`,
+  );
+}
 
 test.describe('администратор', () => {
   // Каналы меняет только свежий вход администратора (не старше 15 минут): тест входит сам, сохранённая сессия к
@@ -48,23 +59,35 @@ test.describe('администратор', () => {
   });
 
   test('У3: сохранение цен WhatsApp возвращает на вкладку WhatsApp, а не на "Все каналы"', async ({ page }) => {
+    await ensureWhatsAppNumber();
     await page.goto('/ru/agent/settings/channels?tab=whatsapp');
     const billing = main(page).locator('[data-wa-billing]');
-    test.skip((await billing.count()) === 0, 'форма цен WhatsApp на этом стенде не показывается');
     // Те же значения: сохранение ничего не меняет, проверяется только вкладка после перехода.
     await billing.getByRole('button', { name: 'Сохранить цены и предел' }).click();
-    await expect(page).toHaveURL(/tab=whatsapp/);
+    await expect(page).toHaveURL(/done=billing&tab=whatsapp/);
     await expect(main(page).getByRole('navigation', { name: 'Виды каналов' }).getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('aria-current', 'page');
   });
 
   test('У5: "Сделать основным" сначала спрашивает, "Отмена" ничего не меняет', async ({ page }) => {
-    await page.goto('/ru/agent/settings/channels');
-    const button = main(page).getByRole('button', { name: /^Сделать основным: / }).first();
-    test.skip((await button.count()) === 0, 'на стенде нет второго канала одного вида');
-    await button.click();
-    await expect(main(page).getByTestId('confirm-submit')).toContainText('основным?');
-    await main(page).getByTestId('confirm-submit').getByRole('button', { name: 'Отмена' }).click();
-    await expect(main(page).getByTestId('confirm-submit')).toHaveCount(0);
-    await expect(page).not.toHaveURL(/done=primary/);
+    await ensureWhatsAppNumber();
+    const name = `WhatsApp UX9 ${test.info().project.name} ${Date.now()}`;
+    const [extra] = await dbRows<{ account_id: string }>(
+      `insert into hdh_accounts (kind, name, webhook_key_hash, config, is_primary)
+       values ('whatsapp_number', $1, encode(sha256(gen_random_uuid()::text::bytea), 'hex'),
+               jsonb_build_object('phoneNumberId', $2::text, 'wabaId', '900800700'), false) returning account_id`,
+      [name, String(Date.now())],
+    );
+    try {
+      await page.goto('/ru/agent/settings/channels');
+      const button = main(page).getByRole('button', { name: 'Сделать основным: ' + name, exact: true });
+      await button.click();
+      await expect(main(page).getByTestId('confirm-submit')).toContainText('основным?');
+      await main(page).getByTestId('confirm-submit').getByRole('button', { name: 'Отмена' }).click();
+      await expect(main(page).getByTestId('confirm-submit')).toHaveCount(0);
+      await expect(button).toBeVisible();
+      await expect(page).not.toHaveURL(/done=primary/);
+    } finally {
+      await dbRows('delete from hdh_accounts where account_id = $1 and name = $2', [extra.account_id, name]);
+    }
   });
 });

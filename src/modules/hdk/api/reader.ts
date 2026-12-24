@@ -3,7 +3,7 @@ import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
-import { homeTx, type ReaderArticle, type ReaderHome, readerLinkTargetsTx, type ReaderSection } from '../core/reader';
+import { homeTx, latestClientArticlesTx, type ReaderArticle, type ReaderHome, readerLinkTargetsTx, type ReaderPopularCard, type ReaderSection } from '../core/reader';
 import { type ReaderZone, resolveArticle, resolveSection } from './reader-pages';
 import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError } from '../error';
@@ -34,6 +34,14 @@ export async function clientHelpHome(ctx: Pick<ClientContext, 'actor'>, input: {
   const parsed = localeInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
   return withActor(zone.reader, (tx) => homeTx(tx, parsed.data.locale));
+}
+
+/** До четырёх последних статей, включая инструкции без раздела. Права читателя действуют на оба запроса. */
+export async function clientHelpLatest(ctx: Pick<ClientContext, 'actor'>, input: { locale: Locale }): Promise<ReaderPopularCard[]> {
+  const zone = helpZone(ctx);
+  const parsed = localeInput.safeParse(input);
+  if (!parsed.success) throw new HdkError('invalid_input');
+  return withActor(zone.reader, (tx) => latestClientArticlesTx(tx, parsed.data.locale));
 }
 
 /** Раздел по адресу /help/s/{ref}. Не адрес раздела и раздел, не видимый клиенту: null; другой slug: moved. */

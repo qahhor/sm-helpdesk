@@ -352,7 +352,10 @@ async function deliver(row: Row, provider: EmailProvider, run: RunMemo): Promise
   // Письмо ждало в очереди: получатель мог потерять доступ к тому, о чём оно (W15, строка A2.2). Правило даёт модуль
   // объекта через hdc; шаблон без проверки идёт как раньше. Отказ это пропуск строки, а не ошибка с повтором.
   if (row.recipientKind === 'thread') return deliverThread(row);
-  if (row.recipientKind === 'user' && row.recipientUserId && !(await mailAccessAllowed({ template: row.template, userId: row.recipientUserId, payload: row.payload }))) return { kind: 'skipped' };
+  if (row.recipientKind === 'user' && row.recipientUserId) {
+    const allowed = await mailAccessAllowed({ template: row.template, userId: row.recipientUserId, payload: row.payload, ticketId: row.ticketId, messageId: row.messageId });
+    if (!allowed) return { kind: 'skipped' };
+  }
   if (row.channel === 'telegram' && row.recipientKind === 'user') return deliverTelegram(row, run);
   if (row.channel === 'app') return deliverApp(row, run);
   if (row.channel === 'telegram') {

@@ -1,3 +1,4 @@
+import { ArrowUp, Building2, Clock3, SlidersHorizontal } from 'lucide-react';
 import { Fragment, type ReactNode, Suspense } from 'react';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import type { callbackNumberOf } from '@/modules/hdh/api/calls';
@@ -74,7 +75,7 @@ export async function TicketSidebar({ staff, data, pulse, callback, when }: Prop
   const pending = <Skeleton className="h-24 w-full" />;
   const blocks: Record<SideBlockId, ReactNode> = {
     client: (
-      <SideBlock title={t('ticket.clientTitle')} className="gap-1">
+      <SideBlock title={<span className="flex items-center gap-2"><Building2 aria-hidden className="size-4 text-link" />{t('ticket.clientTitle')}</span>} className="gap-1">
         {/* Организация ссылкой на её карточку: история клиента в одно нажатие (аудит 06.12.2026, Р-7). */}
         {ticket.org ? (
           <Link href={`/agent/organizations/${ticket.org.orgId}`} className="font-semibold text-link underline-offset-2 hover:underline">
@@ -154,7 +155,7 @@ export async function TicketSidebar({ staff, data, pulse, callback, when }: Prop
       </SideBlock>
     ),
     sla: (
-      <SideBlock title={t('ticket.slaTitle')} className="gap-1 laptop:pt-3">
+      <SideBlock title={<span className="flex items-center gap-2"><Clock3 aria-hidden className="size-4 text-link" />{t('ticket.slaTitle')}</span>} className="gap-1 laptop:pt-3">
         <InfoList
           items={[
             {
@@ -196,10 +197,13 @@ export async function TicketSidebar({ staff, data, pulse, callback, when }: Prop
       );
     })(),
     work: (
-      <SideBlock title={t('ticket.workTitle')} className="gap-3">
+      <SideBlock title={<span className="flex items-center gap-2"><SlidersHorizontal aria-hidden className="size-4 text-link" />{t('ticket.workTitle')}</span>} className="gap-2">
+        <a href="#ticket-conversation" className="inline-flex min-h-control-small items-center gap-1 self-start text-sm font-semibold text-link hover:underline">
+          <ArrowUp aria-hidden className="size-4" />{t('ticket.workspace.dialog')}
+        </a>
         {canWrite ? (
           // Поля без "Применить" (план U1, решение 5): изменение уходит само, без скриптов обычной формой.
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3 rounded-control bg-card-soft p-2.5">
             {assigneeField.editable ? (
               <AutoSaveSelect
                 field="assignee"

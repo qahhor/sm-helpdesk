@@ -235,7 +235,7 @@ export type LiveChatRow = {
 };
 
 /** Живые открытые чаты для раздела "Чаты" (19.14): сотрудник видит все обращения, отбор по линии делает экран. */
-export async function liveChatsTx(tx: Tx, limit: number): Promise<LiveChatRow[]> {
+export async function liveChatsTx(tx: Tx, limit: number, after?: number): Promise<LiveChatRow[]> {
   const result = await tx.execute<{
     number: number;
     author_id: string;
@@ -264,6 +264,7 @@ export async function liveChatsTx(tx: Tx, limit: number): Promise<LiveChatRow[]>
          limit 1
       ) recent on true
      where t.mode = 'live' and t.merged_into_id is null and t.status in (${sql.join(OPEN.map((s) => sql`${s}`), sql`, `)})
+       ${after ? sql`and (t.created_on, t.number) > (select c.created_on, c.number from hdt_tickets c where c.number = ${after})` : sql``}
      order by t.created_on, t.number
      limit ${limit}`);
   const date = (v: Date | string | null) => (v ? new Date(v) : null);

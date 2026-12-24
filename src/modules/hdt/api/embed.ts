@@ -69,11 +69,14 @@ export function handleEmbedTickets(request: Request, opts: { afterCreate?: After
   return withEmbedRequest(request, async (ctx, body) => {
     try {
       if (request.method === 'GET') {
-        const cursor = new URL(request.url).searchParams.get('cursor') ?? undefined;
-        const page = await listTickets(ctx, { scope: 'mine', cursor });
+        const params = new URL(request.url).searchParams;
+        const page = await listTickets(ctx, { scope: 'mine', cursor: params.get('cursor') ?? undefined, q: params.get('q') || undefined });
+        if (page.searchLimited) return Response.json({ code: 'rate_limited' }, { status: 429 });
+        if (page.searchTooShort) return Response.json({ code: 'too_short' }, { status: 400 });
         return Response.json({
           items: page.items.map((row) => ({ number: row.number, title: row.title, status: row.status, modifiedOn: row.modifiedOn.toISOString() })),
           nextCursor: page.nextCursor,
+          ...(page.searchBasic ? { searchBasic: true } : {}),
         });
       }
       const created = await createWidgetTicket(ctx, body, { platform: ctx.platform });

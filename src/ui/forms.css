@@ -18,3 +18,21 @@
 [data-key-hints="off"] [data-key-hint] {
   display: none;
 }
+
+/* Подсказки на главной и в форме обращения. Вся строка открывает статью.
+   Оформление остаётся в CSS и не увеличивает скрипты формы на телефоне. */
+@layer components {
+  .solution-links {
+    @apply flex flex-col gap-2;
+  }
+  .solution-links a {
+    @apply flex min-h-control flex-col justify-center gap-1 rounded-control border border-border bg-card px-3 py-2 text-sm wrap-anywhere text-secondary-foreground outline-none;
+    @apply hover:border-ring hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  .solution-links strong {
+    @apply text-base font-medium text-link;
+  }
+  .solution-links span:first-child {
+    @apply text-xs font-semibold uppercase;
+  }
+}

@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest';
 // тема, описание, файлы), остальное под "Подробнее" со значениями по умолчанию; автор выбирается явно, без
 // подстановки первого участника; поиск автора по имени, почте и телефону в уже загруженном списке.
 
-vi.mock('@/app/[locale]/(agent)/agent/tickets/new/actions', () => ({ createForClientAction: async () => null }));
+vi.mock('@/app/[locale]/(agent)/agent/tickets/new/actions', () => ({ createForClientAction: async () => null, loadMoreAuthors: async () => null }));
 
 const { StaffTicketForm } = await import('@/app/[locale]/(agent)/agent/tickets/new/StaffTicketForm');
 const { filterAuthors } = await import('@/app/[locale]/(agent)/agent/tickets/new/author-filter');
@@ -18,6 +18,12 @@ const members = [
 
 const option = (value: string) => ({ value, label: value });
 const labels = {
+  workspace: {
+    assignee: 'Исполнитель', self: 'Назначить себе', unassigned: 'Без исполнителя', routing: 'Назначение',
+    visibility: 'Доступ', attachments: 'Вложения', placeholder: 'Опишите проблему', authorHint: 'Имя, почта или телефон',
+    noMatches: 'Нет совпадений', choose: 'Выбрать', failed: 'Удалите файл с ошибкой', saved: 'Черновик восстановлен',
+    change: 'Изменить', defaultPriority: 'По влиянию', confirmed: 'Подтверждён', subject: 'Тема', leave: 'Сменить организацию?', personal: 'Личное', load: 'Ещё участники', loadError: 'Повторите загрузку',
+  },
   author: 'От чьего имени',
   authorSearch: 'Поиск участника',
   authorChoose: 'Выберите участника',
@@ -45,12 +51,16 @@ const labels = {
   files: { add: 'Добавить файл', hint: '', remove: 'Убрать {name}', uploading: '{name}', ready: 'Готово', failed: 'Ошибка', errors: {} },
 };
 
-const render = (extra: { callId?: string; defaultAuthor?: string } = {}) =>
+const render = (extra: { callId?: string; defaultAuthor?: string; next?: string | null } = {}) =>
   renderToStaticMarkup(
     <StaffTicketForm
+      organization={<h2>ACME</h2>}
       orgId="o1"
       userId="u1"
       members={members}
+      next={null}
+      assignees={[{ value: 'u1', label: 'Рустам' }, { value: 'u4', label: 'Камила' }]}
+      priorityByImpact={{ minor: 'p3', blocker: 'p1' }}
       intakeChannels={['telegram', 'phone'].map(option)}
       types={['bug', 'question'].map(option)}
       impacts={['minor', 'blocker'].map(option)}
@@ -137,4 +147,27 @@ test('фильтр автора: имя и почта без учёта реги
   expect(filterAuthors(members, '9934', '').map((m) => m.value)).toEqual([]);
   expect(filterAuthors(members, 'нет такого', '').map((m) => m.value)).toEqual([]);
   expect(filterAuthors(members, 'нет такого', 'u3').map((m) => m.value)).toEqual(['u3']);
+});
+
+test('назначение доступно до раскрытия деталей и по умолчанию обращение остаётся в очереди', () => {
+  const html = render();
+  const select = /<select[^>]*name="assigneeId"[^>]*>(.*?)<\/select>/.exec(html)?.[0] ?? '';
+  expect(select).toContain('<option value="" selected="">Без исполнителя</option>');
+  expect(select).toContain('Камила');
+  expect(select).not.toContain('required');
+  expect(html).toContain('Назначить себе');
+  expect(html).toContain('data-priority="p3"');
+  expect(html).toContain('Вложения');
+});
+
+test('подгрузка участников доступна лишь при наличии следующей страницы', () => {
+  expect(render()).not.toContain('Ещё участники');
+  expect(render({ next: 'key' })).toContain('Ещё участники');
+});
+
+test('вторая страница дополняет список без дублей при изменении имени', async () => {
+  const { appendAuthors } = await import('@/app/[locale]/(agent)/agent/tickets/new/author-filter');
+  const updated = { ...members[1]!, name: 'Новое имя' };
+  const additional = { ...members[0]!, value: 'u4' };
+  expect(appendAuthors(members, [updated, additional])).toEqual([members[0], updated, members[2], additional]);
 });

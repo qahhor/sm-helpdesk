@@ -33,8 +33,8 @@ export async function SiteWidgetsSection({ staff }: { staff: StaffContext }) {
         const code = widget.embedKey ? `<script src="${hub}/widget/v1/site-widget.js" data-key="${widget.embedKey}" async></script>` : null;
         const profile = profiles.get(widget.accountId);
         return (
-          <Card key={widget.accountId} data-site-widget={widget.name}>
-            <CardContent className="flex flex-col gap-4 pt-6">
+          <Card key={widget.accountId} id={`widget-${widget.accountId}`} className="scroll-mt-header wrap-anywhere" data-site-widget={widget.name}>
+            <CardContent className="flex flex-col gap-4 pt-4">
               <h3 className="flex flex-wrap items-center gap-2 text-base font-semibold">
                 {widget.name}
                 {widget.isPrimary && <StatusLabel tone="blue">{c('primary')}</StatusLabel>}
@@ -55,18 +55,19 @@ export async function SiteWidgetsSection({ staff }: { staff: StaffContext }) {
                 </div>
               </form>
               {code && (
-                <div className="flex flex-col gap-1" data-site-widget-code="">
+                <div className="flex min-w-0 flex-col gap-2 rounded-control bg-card-soft p-3" data-site-widget-code="">
                   <span className="font-semibold">{c('site.widgets.code')}</span>
                   <p className="text-sm text-muted-foreground">{c('site.widgets.codeHint')}</p>
                   <div className="flex flex-wrap items-center gap-2">
-                    <code className="min-w-0 flex-1 overflow-x-auto rounded-control border border-border bg-muted px-3 py-2 text-sm">{code}</code>
+                    <code className="min-w-0 flex-1 basis-64 rounded-control border border-border bg-card px-3 py-2 text-sm wrap-anywhere">{code}</code>
                     <CopyButton text={code} label={c('site.widgets.copy')} copiedLabel={c('site.widgets.copied')} />
                   </div>
-                  {widget.origins.length === 0 && <p className="text-sm text-muted-foreground">{c('site.widgets.noOrigins')}</p>}
+                  {widget.origins.length === 0 && <p className="text-sm font-medium text-label-orange-fg">{c('site.widgets.noOrigins')}</p>}
                 </div>
               )}
               {profile && (
                 <div className="border-t border-border pt-4">
+                  <h4 className="mb-2 font-semibold">{c('columns.profile')}</h4>
                   <ProfileForm accountId={widget.accountId} profile={profile} back="site" sites={sites} locale={locale} />
                 </div>
               )}

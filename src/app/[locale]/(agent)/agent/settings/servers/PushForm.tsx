@@ -1,6 +1,9 @@
 'use client';
 
 import { useActionState, useState } from 'react';
+import { FocusNotice } from '@/ui/components/FocusNotice';
+import { StatusLabel } from '@/ui/components/StatusLabel';
+import { pushState } from './directory';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { CopyButton } from '@/ui/components/copy-button';
@@ -10,6 +13,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { type PushFormState, rotatePushSecretAction, savePushAction } from './actions';
 
 export type PushFormLabels = {
+  ui: Record<string, string>;
   pushUrl: string;
   pushUrlHint: string;
   save: string;
@@ -39,57 +43,71 @@ const START: PushFormState = {};
  * создаёт портал и показывает один раз; замена прежнего секрета только через подтверждение.
  */
 export function PushForm({ code, pushUrl, hasSecret, labels, reauthHref }: { code: string; pushUrl: string; hasSecret: boolean; labels: PushFormLabels; reauthHref: string }) {
-  const [state, action, pending] = useActionState(savePushAction, START);
-  const [rotated, rotate, rotating] = useActionState(rotatePushSecretAction, START);
   const [confirming, setConfirming] = useState(false);
-  const secret = rotated.secret;
-  const error = rotated.error ?? state.error;
-  const reauth = rotated.reauth ?? state.reauth;
-  const secretForm = <input type="hidden" name="code" value={code} />;
+  const [savedUrl, setSavedUrl] = useState(pushUrl);
+  const [secretSet, setSecretSet] = useState(hasSecret);
+  const [state, action, pending] = useActionState(async (_: PushFormState, data: FormData) => {
+    // В запросе нет предыдущего одноразового секрета.
+    const result = data.has('rotate') ? await rotatePushSecretAction(START, data) : await savePushAction(START, data);
+    if (result.secret) setSecretSet(true);
+    if (result.saved) setSavedUrl(result.pushUrl ?? '');
+    return result;
+  }, START);
+  const { secret, error, reauth } = state;
+  const status = pushState(savedUrl, secretSet);
+  const secretForm = <><input type="hidden" name="code" value={code} /><input type="hidden" name="rotate" value="1" /></>;
   return (
     <div className="flex flex-col gap-4">
-      {error && (
-        <Alert tone="danger">
-          {error}
-          {reauth && (
-            <>
-              {' '}
-              <a href={reauthHref} className="font-semibold underline">
-                {labels.reauth}
-              </a>
-            </>
+      <div data-push-status="" className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-medium">{labels.ui.events}</span>
+        <StatusLabel tone={status === 'off' ? 'gray' : status === 'missing' ? 'orange' : 'teal'} className="whitespace-normal">{labels.ui[status]}</StatusLabel>
+      </div>
+      {(error || state.saved || secret) && (
+        <FocusNotice trigger={state} className="scroll-mt-header flex min-w-0 flex-col gap-2">
+          {error && (
+            <Alert tone="danger">
+              {error}
+              {reauth && (
+                <>
+                  {' '}
+                  <a href={reauthHref} className="font-semibold underline">
+                    {labels.reauth}
+                  </a>
+                </>
+              )}
+            </Alert>
           )}
-        </Alert>
+          {state.saved && !error && <Alert tone="success">{labels.saved}</Alert>}
+          {secret && (
+            <Alert tone="success">
+              <p className="font-semibold">{labels.secretShownTitle}</p>
+              <p>{labels.secretShownText}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <code className="wrap-anywhere rounded-control bg-card-soft px-2 py-1" data-testid="push-secret">
+                  {secret}
+                </code>
+                <CopyButton text={secret} label={labels.copy} copiedLabel={labels.copied} />
+              </div>
+            </Alert>
+          )}
+        </FocusNotice>
       )}
-      {state.saved && !error && <Alert tone="success">{labels.saved}</Alert>}
-      {secret && (
-        <Alert tone="success">
-          <p className="font-semibold">{labels.secretShownTitle}</p>
-          <p>{labels.secretShownText}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <code className="wrap-anywhere rounded-control bg-card-soft px-2 py-1" data-testid="push-secret">
-              {secret}
-            </code>
-            <CopyButton text={secret} label={labels.copy} copiedLabel={labels.copied} />
-          </div>
-        </Alert>
-      )}
-      <form action={action} className="flex flex-col gap-4" aria-label={labels.save}>
+      <form action={action} onReset={event => event.preventDefault()} className="flex flex-col gap-4" aria-label={labels.save}>
         <input type="hidden" name="code" value={code} />
         <FormField name="pushUrl" label={labels.pushUrl} hint={labels.pushUrlHint} defaultValue={state.pushUrl ?? pushUrl} type="url" maxLength={500} spellCheck={false} />
-        <SubmitButton disabled={pending} className="self-start">
+        <SubmitButton disabled={pending} className="h-auto min-h-control max-w-full self-start whitespace-normal py-2">
           {labels.save}
         </SubmitButton>
       </form>
       <div className="flex flex-col items-start gap-2 border-t border-border pt-4">
         <p className="text-sm">
-          <span className="font-medium">{labels.secret}:</span> {hasSecret || secret ? labels.secretSet : labels.secretMissing}
+          <span className="font-medium">{labels.secret}:</span> {secretSet ? labels.secretSet : labels.secretMissing}
         </p>
-        {hasSecret || secret ? (
+        {secretSet ? (
           <div className="flex flex-col items-start gap-1">
             <Dialog open={confirming} onOpenChange={setConfirming}>
               <DialogTrigger asChild>
-                <Button variant="secondary" disabled={rotating}>
+                <Button variant="secondary" className="h-auto min-h-control max-w-full whitespace-normal py-2" disabled={pending}>
                   {labels.rotate}
                 </Button>
               </DialogTrigger>
@@ -99,7 +117,7 @@ export function PushForm({ code, pushUrl, hasSecret, labels, reauthHref }: { cod
                 <form
                   action={(formData) => {
                     setConfirming(false);
-                    rotate(formData);
+                    action(formData);
                   }}
                   className="flex flex-wrap justify-end gap-2"
                 >
@@ -107,7 +125,7 @@ export function PushForm({ code, pushUrl, hasSecret, labels, reauthHref }: { cod
                   <DialogClose asChild>
                     <Button variant="secondary">{labels.rotateCancel}</Button>
                   </DialogClose>
-                  <SubmitButton variant="danger" disabled={rotating}>
+                  <SubmitButton variant="danger" disabled={pending}>
                     {labels.rotateConfirm}
                   </SubmitButton>
                 </form>
@@ -116,9 +134,9 @@ export function PushForm({ code, pushUrl, hasSecret, labels, reauthHref }: { cod
             <p className="text-sm text-muted-foreground">{labels.rotateHint}</p>
           </div>
         ) : (
-          <form action={rotate}>
+          <form action={action}>
             {secretForm}
-            <SubmitButton variant="secondary" disabled={rotating}>
+            <SubmitButton variant="secondary" className="h-auto min-h-control max-w-full whitespace-normal py-2" disabled={pending}>
               {labels.create}
             </SubmitButton>
           </form>

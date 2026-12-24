@@ -1,4 +1,5 @@
 import 'server-only';
+import { channel } from 'node:diagnostics_channel';
 import type { Tx } from '@/db/client';
 import type { ClientActor, StaffActor, SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
@@ -17,6 +18,16 @@ import { localeChain, queryVector } from './suggest';
 // приходят только заголовок и описание, без автора и организации.
 
 export type { IdeaIndexText, IdeaSearchHit };
+
+// В профиль FR-IDEA-02 уходят только имя этапа и длительность. Поиск документов
+// включает параллельные этапы слов и вектора, их длительности не складываются.
+const stages = channel('hdi.similar.stage');
+type IdeaStage = 'searchIdeaDocuments' | 'ideaCardsTx' | 'queryVector' | 'typesenseWords' | 'hybridIdeaSearchTx';
+export function timeIdeaSearch<T>(stage: IdeaStage, run: () => Promise<T>): Promise<T> {
+  if (!stages.hasSubscribers) return run();
+  const start = performance.now();
+  return run().finally(() => stages.publish({ stage, ms: performance.now() - start }));
+}
 
 /** Строки индекса идеи и векторы к ним (задание ideas.index, система). Пустой список текстов снимает идею. */
 export async function indexIdeaTexts(system: SystemActor, input: { ideaId: string; moduleId: string | null; texts: readonly IdeaIndexText[] }): Promise<{ indexed: number; removed: number; embedded: number }> {
@@ -49,11 +60,16 @@ export function removeIdeaFromIndexTx(tx: Tx, ideaId: string): Promise<number> {
 export async function searchIdeaDocuments(actor: ClientActor | StaffActor, input: { text: string; locale: Locale; limit: number }): Promise<IdeaSearchHit[]> {
   const words = input.text.match(/[\p{L}\p{N}]{2,}/gu)?.length ?? 0;
   if (words < 2) return [];
-  const vector = await queryVector(input.text);
   const locales = localeChain(input.locale);
   // Слова из Typesense (план W6, задача 7): опечатки и другая письменность; не ответил, прежние списки SQL.
-  const tsWords = await typesenseWords(actor, 'ideas', input.text, locales);
-  const hits = await withActor(actor, (tx) => hybridIdeaSearchTx(tx, { text: input.text, vector, locales, ...(tsWords ? { words: tsWords } : {}) }));
+  const [vector, tsWords] = await Promise.all([
+    timeIdeaSearch('queryVector', () => queryVector(input.text)),
+    timeIdeaSearch('typesenseWords', () => typesenseWords(actor, 'ideas', input.text, locales)),
+  ]);
+  // Пустой индекс мог отстать от публикации. Возвращаем оба словесных списка SQL,
+  // в том числе при недоступности сервиса векторов.
+  const hits = await withActor(actor, tx => timeIdeaSearch('hybridIdeaSearchTx', () =>
+    hybridIdeaSearchTx(tx, { text: input.text, vector, locales, ...(tsWords?.length ? { words: tsWords } : {}) })));
   const best = new Map<string, IdeaSearchHit>();
   for (const hit of hits) {
     const prev = best.get(hit.ideaId);

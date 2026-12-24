@@ -1,5 +1,6 @@
 'use server';
 
+import { findReleaseWork } from '@/modules/hdk/api/release-work';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { saveReleaseDraft } from '@/modules/hdk/api/release-editor';
 import { getReleaseItemSuggestion, requestReleaseItems } from '@/modules/hdk/api/release-ai';
@@ -27,4 +28,9 @@ export async function requestReleaseItemsAction(input: unknown) {
 
 export async function releaseSuggestionAction(jobId: string) {
   return getReleaseItemSuggestion(await requireStaffActor(), { jobId });
+}
+
+export async function lookupReleaseWork(input: unknown) {
+  const staff = await requireStaffActor({ roles: ['product','admin'] });
+  return findReleaseWork(staff, input);
 }

@@ -87,7 +87,7 @@ export async function TicketStateStrip({ ticket, when }: { ticket: PageData['tic
   // Полоса состояния (план U1, решение 5): отложение, канал отправителя, прошлый визит и кто ещё здесь одной
   // строкой вместо нескольких строк над перепиской.
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground" data-ticket-strip="">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground empty:hidden" data-ticket-strip="">
       {ticket.snoozedUntil && <span>{t('ticket.snoozed', { time: when(ticket.snoozedUntil) })}</span>}
       {ticket.snoozeReturned && <StatusLabel tone="orange">{t('ticket.snoozeReturned')}</StatusLabel>}
       {ticket.senderUnconfirmed && (

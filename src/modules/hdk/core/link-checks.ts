@@ -1,4 +1,5 @@
 import 'server-only';
+import { searchText } from '@/db/search';
 import { and, asc, desc, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { env } from '@/env';
@@ -167,14 +168,15 @@ export async function badExternalUrlsTx(tx: Tx, articleId: string, urls: readonl
 export type BrokenLinkRow = LinkCheckRow & { number: number; title: string; locale: Locale };
 
 /** Нерабочие ссылки опубликованных версий, видимых актору: новые первыми, до limit. */
-export async function brokenLinksTx(tx: Tx, input: { spaceId?: string; limit: number }): Promise<BrokenLinkRow[]> {
+export async function brokenLinksTx(tx: Tx, input: { q?: string; spaceId?: string; limit: number }): Promise<BrokenLinkRow[]> {
   return tx
     .select({ ...rowColumns, number: kbArticles.number, title: kbArticleVersions.title, locale: kbLinkChecks.locale })
     .from(kbLinkChecks)
     .innerJoin(kbArticleTranslations, and(eq(kbArticleTranslations.articleId, kbLinkChecks.articleId), eq(kbArticleTranslations.publishedVersionId, kbLinkChecks.versionId)))
     .innerJoin(kbArticles, eq(kbArticles.articleId, kbLinkChecks.articleId))
     .innerJoin(kbArticleVersions, eq(kbArticleVersions.versionId, kbLinkChecks.versionId))
-    .where(and(inArray(kbLinkChecks.state, ['broken', 'redirect', 'blocked']), eq(kbArticles.status, 'active'), input.spaceId ? eq(kbArticles.spaceId, input.spaceId) : sql`true`))
+    .where(and(input.q ? searchText(sql`concat_ws(' ',${kbArticles.number},${kbArticleVersions.title},${kbLinkChecks.url},${kbLinkChecks.locale})`,input.q) : undefined,
+      inArray(kbLinkChecks.state, ['broken', 'redirect', 'blocked']), eq(kbArticles.status, 'active'), input.spaceId ? eq(kbArticles.spaceId, input.spaceId) : sql`true`))
     .orderBy(desc(kbLinkChecks.checkedOn), asc(kbArticles.number))
     .limit(input.limit);
 }

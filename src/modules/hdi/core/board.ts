@@ -2,7 +2,7 @@ import 'server-only';
 import { and, asc, desc, eq, inArray, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import { alias, type PgColumn } from 'drizzle-orm/pg-core';
 import type { Tx } from '@/db/client';
-import { containsText } from '@/db/contains';
+import { searchText } from '@/db/search';
 import type { Locale } from '@/i18n/locales';
 import type { BoardTab, IdeaStatus, VoteMode } from '../pref';
 import { BOARD_PAGE, BOARD_TAB_STATUSES, VOTING_STATUSES } from '../pref';
@@ -112,32 +112,18 @@ function orderOf(tx: Tx, tab: BoardTab, mode: VoteMode, after: number | null): {
   };
 }
 
-/** textIds: идеи, найденные Typesense (план W6, задача 7); есть, и они заменяют поиск containsText по заголовку. */
+/** textIds: кандидаты Typesense (план W6, задача 7). Пусто или сбой: поиск по видимым заголовкам. */
 export type BoardQuery = { tab: BoardTab; moduleId: string | null; q: string | null; after: number | null; locale: Locale; textIds?: string[] | null };
 
 /** Страница вкладки доски: до BOARD_PAGE карточек и номер последней для следующей страницы. "Мои" без пользователя пуста. */
 export async function boardTx(tx: Tx, query: BoardQuery, userId: string | null, mode: VoteMode): Promise<{ items: BoardCard[]; next: number | null }> {
   if (query.tab === 'mine' && userId === null) return { items: [], next: null };
   const { order, cursor } = orderOf(tx, query.tab, mode, query.after);
-  // Поиск по заголовку на языке пользователя и по оригиналу (решение 22): знаки шаблона экранирует containsText.
-  const search = query.q && query.textIds
-    ? inArray(ideas.ideaId, query.textIds.length > 0 ? query.textIds : ['00000000-0000-0000-0000-000000000000'])
-    : query.q
-    ? inArray(
-        ideas.ideaId,
-        tx
-          .select({ id: ideaTranslations.ideaId })
-          .from(ideaTranslations)
-          .where(
-            and(
-              containsText(ideaTranslations.title, query.q),
-              notInArray(ideaTranslations.status, [...HIDDEN_TEXT]),
-              or(eq(ideaTranslations.locale, query.locale), eq(ideaTranslations.status, 'original')),
-            ),
-          ),
-      )
-    : undefined;
-  const rows = await tx
+  const indexed = query.q && query.textIds?.length ? query.textIds : null;
+  // На вкладке «Мои» есть неопубликованные идеи. Сохраняем совпадения по описанию из
+  // индекса и дополняем их заголовками, доступными этому автору, до ограничения страницы.
+  const localText = !indexed || query.tab === 'mine' ? query.q : null;
+  const candidates = tx
     .select()
     .from(ideas)
     .where(
@@ -145,12 +131,28 @@ export async function boardTx(tx: Tx, query: BoardQuery, userId: string | null, 
         inArray(ideas.status, [...BOARD_TAB_STATUSES[query.tab]]),
         query.tab === 'mine' && userId !== null ? eq(ideas.authorId, userId) : undefined,
         query.moduleId ? eq(ideas.moduleId, query.moduleId) : undefined,
-        search,
+        indexed && !localText ? inArray(ideas.ideaId, indexed) : undefined,
         cursor,
       ),
     )
-    .orderBy(...order)
-    .limit(BOARD_PAGE + 1);
+    .orderBy(...order);
+  // При резервном поиске сначала сортируем доступные идеи вкладки. Проверяем по одной
+  // идее в этом порядке, пока не заполнится страница. До проверки заголовка лимита нет.
+  const ordered = candidates.as('hdi_ideas');
+  const match = localText ? tx.select({ found: sql`true` })
+    .from(ideaTranslations)
+    .where(and(
+      eq(ideaTranslations.ideaId, ordered.ideaId),
+      notInArray(ideaTranslations.status, [...HIDDEN_TEXT]),
+      or(eq(ideaTranslations.locale, query.locale), eq(ideaTranslations.status, 'original')),
+      searchText(ideaTranslations.title, localText),
+    ))
+    .limit(1) : null;
+  const rows = match
+    ? await tx.select().from(ordered)
+      .where(or(indexed ? inArray(ordered.ideaId, indexed) : undefined, sql`(${match})`))
+      .orderBy(...order).limit(BOARD_PAGE + 1)
+    : await candidates.limit(BOARD_PAGE + 1);
   const page = rows.slice(0, BOARD_PAGE);
   const items = await cardsOf(tx, page, query.locale, userId, mode);
   return { items, next: rows.length > BOARD_PAGE ? (page[page.length - 1]?.number ?? null) : null };

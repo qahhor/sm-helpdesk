@@ -14,12 +14,12 @@ export async function WaitGameForm({ value }: { value: WaitGame }) {
   const t = await getTranslations('agent.settings.sla.waitGame');
   return (
     <section aria-labelledby="sla-wait-game" className="flex flex-col gap-3">
-      <SectionTitle id="sla-wait-game">
+      <SectionTitle className="scroll-mt-20" id="sla-wait-game">
         {t('title')}
       </SectionTitle>
-      <p className="text-secondary-foreground">{t('intro')}</p>
+      <p className="text-sm text-secondary-foreground">{t('intro')}</p>
       <Card>
-        <CardContent className="pt-6">
+        <CardContent className="@container pt-4">
           <form action={saveWaitGameAction} className="flex flex-col gap-3">
             <label className="flex min-h-11 items-center gap-3">
               <input type="checkbox" name="enabled" defaultChecked={value.enabled} className="size-5 accent-primary" />
@@ -35,14 +35,14 @@ export async function WaitGameForm({ value }: { value: WaitGame }) {
                 max={WAIT_GAME_SECONDS_MAX}
                 required
                 defaultValue={value.seconds}
-                className="max-w-32"
+                className="max-w-32 tabular-nums"
                 aria-describedby="wait-game-seconds-hint"
               />
               <p id="wait-game-seconds-hint" className="text-sm text-secondary-foreground">
                 {t('secondsHint', { min: WAIT_GAME_SECONDS_MIN, max: WAIT_GAME_SECONDS_MAX, value: WAIT_GAME_DEFAULT.seconds })}
               </p>
             </div>
-            <SubmitButton className="self-start">{t('save')}</SubmitButton>
+            <SubmitButton className="h-auto min-h-control max-w-full self-start whitespace-normal">{t('save')}</SubmitButton>
           </form>
         </CardContent>
       </Card>

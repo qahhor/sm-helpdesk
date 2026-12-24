@@ -1,17 +1,22 @@
 import 'server-only';
+import { searchText } from '@/db/search';
+import { taskMatch } from './task-match';
 import { sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { LOCALES } from '@/i18n/locales';
 import { type ArticleStatus, type ArticleType, KB_LIST_LIMIT, type TranslationListKind, type TranslationStatus } from '../pref';
-import { type FlowListColumns, flowListColumns, flowListSelectSql, type FlowListSqlRow, needsVerificationSql } from './flow-list';
+import { type FlowListColumns, flowListColumns, type FlowListSqlRow, needsVerificationSql, verificationReasonSql, verifiedExpiredSql, verifiedUntilSql } from './flow-list';
 import { KB_LEVELS } from '../pref';
 
 // Модуль hdk, слой core: список статей базы знаний /agent/kb внутри withActor (веха K1, задача 9; ТЗ 18.9 "Список
 // статей"; решение 18 плана K1). Какие статьи видны, решают политики hdk_articles (уровень 1 в пространстве статьи):
 // запрос фильтров видимости не добавляет.
 
+export const KB_LIST_STATES = ['draft', 'in_review', 'approved', 'scheduled', 'published', 'changes', 'archived'] as const;
+
 export type KbListFilters = {
+  state?: (typeof KB_LIST_STATES)[number];
   spaceId?: string;
   /** Раздел и все вложенные в него разделы. */
   sectionId?: string;
@@ -19,8 +24,9 @@ export type KbListFilters = {
   /** Есть версия на этом языке. */
   locale?: Locale;
   ownerId?: string;
-  /** Часть заголовка любой версии без учёта регистра. */
+  /** Номер статьи или слова из одного заголовка любой версии. */
   q?: string;
+  original?: boolean;
   /** Веха K2: "Требуют проверки" (пометка актуальности у действующей статьи). */
   needsVerification?: boolean;
 };
@@ -65,7 +71,24 @@ export async function kbListTx(tx: Tx, filters: KbListFilters, page: { after?: K
   if (filters.locale) where.push(sql`exists (select 1 from hdk_article_versions v where v.article_id = a.article_id and v.locale = ${filters.locale})`);
   if (filters.ownerId) where.push(sql`a.owner_id = ${filters.ownerId}::uuid`);
   if (filters.needsVerification) where.push(needsVerificationSql);
-  if (filters.q) where.push(sql`exists (select 1 from hdk_article_versions v where v.article_id = a.article_id and strpos(lower(v.title), lower(${filters.q})) > 0)`);
+  if (filters.q) {
+    const words = [...new Set(filters.q.split(/\s+/))];
+    const title = sql`exists (select 1 from hdk_article_versions v where v.article_id = a.article_id and
+      ${sql.join(words.map((word) => searchText(sql`v.title`, word, filters.original ? 'literal' : 'text')), sql` and `)})`;
+    const ref = /^(#|№)?\s*(\d{1,12})$/.exec(filters.q);
+    if (!ref) where.push(title);
+    else {
+      const exact = sql`a.number = ${ref[2]}::bigint`;
+      where.push(ref[1] ? exact : sql`(${exact} or ${title})`);
+    }
+  }
+  // Состояние в фильтре и на экране берётся из одной колонки до разбиения на страницы.
+  const conditions = [sql`true`];
+  if (filters.state === 'archived') conditions.push(sql`x.status = 'archived'`);
+  else if (filters.state) conditions.push(filters.state === 'changes'
+    ? sql`x.status = 'active' and x.flow_state = 'published' and x.has_draft`
+    : sql`x.status = 'active' and x.flow_state = ${filters.state}`);
+  if (page.after) conditions.push(sql`((extract(epoch from x.updated_on) * 1000000)::bigint, x.number) < (${page.after.micros}::bigint, ${page.after.number}::bigint)`);
   const result = await tx.execute<{
     article_id: string;
     number: string;
@@ -84,19 +107,25 @@ export async function kbListTx(tx: Tx, filters: KbListFilters, page: { after?: K
     micros: string;
   } & FlowListSqlRow>(sql`
     select x.*, (extract(epoch from x.updated_on) * 1000000)::bigint::text as micros from (
-    select a.article_id, a.number, coalesce(nullif(d.title, ''), p.title, '') as title, a.type, a.status, a.space_id, a.section_id,
+    select a.article_id, a.number, coalesce(nullif(w.title, ''), nullif(d.title, ''), p.title, '') as title, a.type, a.status, a.space_id, a.section_id,
            a.original_locale, a.owner_id, a.helped_count, a.not_helped_count,
-           greatest(a.modified_on, coalesce(d.modified_on, a.modified_on), coalesce(p.modified_on, a.modified_on)) as updated_on,
+           greatest(a.modified_on, w.modified_on, d.modified_on, p.modified_on) as updated_on,
            (select jsonb_agg(jsonb_build_object('locale', t.locale, 'published', t.published_version_id is not null,
                                                 'draft', t.draft_version_id is not null, 'status', t.status))
               from hdk_article_translations t where t.article_id = a.article_id) as languages,
-           d.version_id is not null as has_draft, ${flowListSelectSql}
+           d.version_id is not null as has_draft, coalesce(w.state, p.state, 'draft') as flow_state,
+           ${verifiedUntilSql} as verified_until, ${verifiedExpiredSql} as verified_expired, ${verificationReasonSql} as verification_reason
       from hdk_articles a
+      left join lateral (
+        select v.title, v.modified_on, v.state from hdk_article_versions v
+        where v.article_id = a.article_id and v.locale = a.original_locale and v.state in ('scheduled', 'approved', 'in_review')
+        order by case v.state when 'scheduled' then 1 when 'approved' then 2 else 3 end, v.number desc limit 1
+      ) w on true
       left join hdk_article_versions d on d.article_id = a.article_id and d.locale = a.original_locale and d.state = 'draft'
       left join hdk_article_versions p on p.article_id = a.article_id and p.locale = a.original_locale and p.state = 'published'
      where ${sql.join(where, sql` and `)}
     ) x
-     ${page.after ? sql`where ((extract(epoch from x.updated_on) * 1000000)::bigint, x.number) < (${page.after.micros}::bigint, ${page.after.number}::bigint)` : sql``}
+     where ${sql.join(conditions, sql` and `)}
      order by x.updated_on desc, x.number desc
      limit ${page.limit ?? KB_LIST_LIMIT}`);
   return result.rows.map((row) => ({
@@ -138,6 +167,7 @@ export type TranslationWorkRow = {
 
 export type TranslationWorkFilters = {
   kinds: readonly TranslationListKind[];
+  q?: string;
   locale?: Locale;
   spaceId?: string;
   /** "Мои задачи": статьи владельца, где у него уровень автора (переводит сам). */
@@ -148,6 +178,7 @@ export type TranslationWorkFilters = {
 /** Языки статей видимых пространств (политики hdk_articles), где нужен перевод. Действующие статьи, свежие сверху. */
 export async function translationWorkTx(tx: Tx, filters: TranslationWorkFilters): Promise<TranslationWorkRow[]> {
   const where = [sql`a.status = 'active'`, sql`l.locale <> a.original_locale`];
+  if (filters.q) where.push(taskMatch({ q: filters.q }, sql`ov.title`, sql`l.locale`));
   if (filters.locale) where.push(sql`l.locale = ${filters.locale}`);
   if (filters.spaceId) where.push(sql`a.space_id = ${filters.spaceId}::uuid`);
   if (filters.ownerId) where.push(sql`a.owner_id = ${filters.ownerId}::uuid and app.kb_level(a.space_id) >= ${KB_LEVELS.author}`);

@@ -99,9 +99,12 @@ export async function bulkQueueAction(_prev: BulkState, form: FormData): Promise
       return { status: 'error', code: `problem_${error.code}` };
     }
   }
+  // Пустое поле не снимает исполнителя. Для этого есть отдельное действие с подтверждением.
+  const assigneeId = text(form, 'assigneeId');
+  if (kind === 'assign' && !assigneeId) return { status: 'error', code: 'invalid_input' };
   const input =
-    kind === 'assign'
-      ? { action: 'assign', numbers, assigneeId: text(form, 'assigneeId') || null }
+    kind === 'assign' || kind === 'unassign'
+      ? { action: 'assign', numbers, assigneeId: kind === 'unassign' ? null : assigneeId }
       : kind === 'duplicate'
         ? { action: 'duplicate', numbers, intoNumber: parseNumber(text(form, 'into')) ?? 'invalid' }
         : kind === 'queue_l2'

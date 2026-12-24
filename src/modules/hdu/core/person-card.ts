@@ -15,8 +15,8 @@ const MERGE_SYSTEM: SystemActor = { type: 'system', job: 'identity.guest-merge' 
  * Организация карточки: название и вид. Без соединения с сервером: у служебной организации "Неопознанные" сервера
  * нет, а карточка гостя открывается и там.
  */
-export async function cardOrgTx(actor: StaffActor, orgId: string): Promise<{ orgId: string; name: string; kind: string } | null> {
-  const rows = await withActor(actor, (tx) => tx.select({ orgId: organizations.orgId, name: organizations.name, kind: organizations.kind }).from(organizations).where(eq(organizations.orgId, orgId)).limit(1));
+export async function cardOrgTx(actor: StaffActor, orgId: string): Promise<{ orgId: string; name: string; kind: string; state: string } | null> {
+  const rows = await withActor(actor, (tx) => tx.select({ orgId: organizations.orgId, name: organizations.name, kind: organizations.kind, state: organizations.state }).from(organizations).where(eq(organizations.orgId, orgId)).limit(1));
   return rows[0] ?? null;
 }
 

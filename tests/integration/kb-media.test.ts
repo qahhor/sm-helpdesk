@@ -148,6 +148,20 @@ async function publish(number: number, ctx?: Awaited<ReturnType<typeof l2>>) {
 
 const media = (id: string) => pools.root.query(`select * from hdk_media where media_id = $1`, [id]).then((r) => r.rows[0]);
 
+test('поиск по описанию видимого файла до ограничения новейшими 200 строками', async () => {
+  const ctx = staffCtx(f.l1);
+  const {mediaId} = await upload(ctx);
+  await pools.root.query(`update hdk_media set alt='{"ru":"Накладная"}', created_on=now()-interval '1 day' where media_id=$1`,[mediaId]);
+  await pools.root.query(`with ids as materialized (select uuidv7() id from generate_series(1,200))
+    insert into hdk_media (media_id,space_id,storage_key,file_name,mime,size,scan_status,created_by)
+    select id,space_id,'files/kb/media/'||id,'image.png',mime,size,scan_status,created_by
+    from hdk_media cross join ids where media_id=$1`,[mediaId]);
+  const first = await listMedia(ctx, {spaceCode:'clients'});
+  expect(first.map(row => row.mediaId)).not.toContain(mediaId);
+  const found = await listMedia(ctx, {spaceCode:'clients',query:'yfrkflyfz'});
+  expect(found.map(row => row.mediaId)).toEqual([mediaId]);
+});
+
 test('one image is used in two articles and stored once', async () => {
   const { mediaId } = await upload(staffCtx(f.l1), { seed: 77, sha: true });
   expect(await media(mediaId)).toMatchObject({

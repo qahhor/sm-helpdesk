@@ -1,8 +1,9 @@
 import { beforeEach, expect, test } from 'vitest';
-import { startStaffTelegramLink } from '@/modules/hdu/api/forward';
+import { dispatchOutbox } from '@/modules/hdn/api/outbox';
+import { startStaffTelegramLink, unlinkStaffTelegram } from '@/modules/hdu/api/forward';
 import { getOwnPhone, removeOwnPhone, setMemberPhone } from '@/modules/hdu/api/phones';
 import { unlinkTelegram } from '@/modules/hdu/api/telegram';
-import { clientCtx, staffCtx } from './helpers/auth';
+import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { channelsPerTest, ticketsOfThread } from './helpers/channels';
 import { pools } from './helpers/db';
 import { linkTelegramFixture, memoryBotPerTest } from './helpers/telegram';
@@ -12,7 +13,7 @@ import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 // Веха C1, поток В (план C1, задачи 10-12; решения 5, 11, 12; ответы владельца 0262): номер телефона и опознание по
 // нему, номер в профиле и в карточке пользователя, пересылка сообщения клиента сотрудником.
 
-channelsPerTest();
+const box = channelsPerTest();
 const tg = memoryBotPerTest();
 let f: Fixture;
 let nextId = 660_000;
@@ -103,6 +104,72 @@ async function staffLinked() {
   await linkTelegramFixture(f.care, staff.id);
   return { account, staff };
 }
+
+async function pendingForward(guest: boolean) {
+  const { account, staff } = await staffLinked();
+  const id = ++nextId;
+  if (!guest) await linkTelegramFixture(f.aUser, id);
+  const text = 'Пересланный отчёт по кассе';
+  await deliverTelegram(account, tgMessage(staff, text, { forward_origin: { type: 'user', date: 1, sender_user: { id, is_bot: false, first_name: 'Алишер' } } }));
+  const pending = await lastNotice(account.accountId, staff.id);
+  expect(pending).toMatchObject({ notice: guest ? 'forward_search' : 'forward_choose', guest: true });
+  return { account, staff, text, button: tgButton(staff, `f:${guest ? 'g' : '0'}:${pending.anchor as string}`) };
+}
+
+async function changeStaff(staff: { id: number }, mode: string) {
+  if (mode === 'unlinked' || mode === 'relinked') await unlinkStaffTelegram(staffCtx(f.care), 'ru');
+  if (mode === 'relinked') await linkTelegramFixture(await staffWithRole('care'), staff.id);
+  if (mode === 'passive') await pools.root.query("update hdu_staff set state = 'passive' where user_id = $1", [f.care.userId]);
+  if (mode === 'role') await pools.root.query("update hdu_staff set role = 'agent_l2' where user_id = $1", [f.care.userId]);
+}
+
+for (const notice of ['forward_created', 'forward_created_guest']) {
+  test.each(['ok', 'unlinked', 'relinked', 'passive', 'role', 'legacy'])(`SRCH1-final: подтверждение ${notice} только исходному сотруднику (%s)`, async (mode) => {
+    const { account, staff, button } = await pendingForward(notice === 'forward_created_guest');
+    const dispatch = () => dispatchOutbox({ type: 'system', job: 'outbox.dispatch' }, new Date(), box.provider);
+    await dispatch();
+    await deliverTelegram(account, button);
+    const created = await lastNotice(account.accountId, staff.id);
+    expect(created).toMatchObject({ notice });
+    await changeStaff(staff, mode);
+    if (mode === 'legacy') await pools.root.query("update hdn_outbox set payload = payload - 'recipient' where payload->>'notice' = $1", [notice]);
+    const before = tg.bot.sent.length;
+    await dispatch();
+    const rows = (await botNotices(account.accountId, staff.id)).filter(row => row.payload.notice === notice);
+    expect(rows.map(row => row.status)).toEqual([mode === 'ok' ? 'sent' : 'skipped']);
+    const sent = tg.bot.sent.slice(before).filter(message => message.chatId === String(staff.id));
+    expect(sent).toHaveLength(mode === 'ok' ? 1 : 0);
+    if (mode === 'ok') expect(sent[0]?.text).toContain(`SUP-${created.number}`);
+  });
+}
+
+for (const step of ['поиск', 'клиент', 'гость']) {
+  test.each(['relinked', 'role', 'legacy'])(`SRCH1-final: прежняя пересылка недоступна, шаг ${step} (%s)`, async (mode) => {
+    const { account, staff, text, button } = await pendingForward(step !== 'клиент');
+    await changeStaff(staff, mode);
+    if (mode === 'legacy') await pools.root.query("update hdh_threads set settings = settings #- '{forward,recipient}' where account_id = $1", [account.accountId]);
+    const search = step === 'поиск';
+    await deliverTelegram(account, search ? tgMessage(staff, 'Алиш') : button);
+    expect(await lastNotice(account.accountId, staff.id)).toMatchObject({ notice: search ? 'staff_help' : 'forward_expired' });
+    expect((await pools.root.query('select ticket_id from hdt_tickets where description = $1', [text])).rows).toEqual([]);
+  });
+}
+
+test.each(['ok', 'unlinked', 'role', 'legacy'])('SRCH1-R7 выбор клиента доступен только исходному сотруднику (%s)', async (mode) => {
+  const { account, staff } = await staffLinked();
+  const id = ++nextId;
+  await linkTelegramFixture(f.aUser, id);
+  await deliverTelegram(account, tgMessage(staff, 'Не грузится отчёт', { forward_origin: { type: 'user', date: 1, sender_user: { id, is_bot: false, first_name: 'Алишер' } } }));
+  expect(await lastNotice(account.accountId, staff.id)).toMatchObject({ notice: 'forward_choose', options: [expect.objectContaining({ org: f.orgA.name })] });
+  if (mode === 'unlinked') await unlinkStaffTelegram(staffCtx(f.care), 'ru');
+  if (mode === 'role') await pools.root.query("update hdu_staff set role = 'agent_l2' where user_id = $1", [f.care.userId]);
+  if (mode === 'legacy') await pools.root.query("update hdn_outbox set payload = payload - 'recipient' where payload->>'notice' = 'forward_choose'");
+  const before = tg.bot.sent.length;
+  await dispatchOutbox({ type: 'system', job: 'outbox.dispatch' }, new Date(), box.provider);
+  const result = await pools.root.query("select status from hdn_outbox where payload->>'notice' = 'forward_choose'");
+  expect(result.rows).toEqual([{ status: mode === 'ok' ? 'sent' : 'skipped' }]);
+  expect(tg.bot.sent.slice(before)).toHaveLength(mode === 'ok' ? 1 : 0);
+});
 
 test('пересылка от привязанного клиента: бот предлагает его организацию, обращение от его имени с каналом поступления telegram (CH-29)', async () => {
   const { account, staff } = await staffLinked();

@@ -60,7 +60,10 @@ test('SC6: карточка звонка у сотрудника, разбор �
   // Разговор завершён: карточка просит разобрать звонок.
   await dbRows(`update hdh_calls set status = 'ended', answered_on = now() - interval '252 seconds', ended_on = now(), duration_s = 252 where external_call_id = $1`, [uuid]);
   await expect(card).toContainText('Звонок завершён', { timeout: 20_000 });
-  await card.getByLabel('Номер обращения').fill(String(number));
+  const choose = card.getByRole('button', { name: new RegExp('Выбрать.*SUP-' + number) });
+  await choose.click();
+  await expect(card.getByLabel('Номер обращения')).toHaveValue(String(number));
+  await expect(choose).toHaveAttribute('aria-pressed', 'true');
   await card.getByLabel('Итог звонка').fill('Объяснил, как перезапустить печать.');
   await card.getByRole('button', { name: 'Сохранить' }).click();
   await expect(card).toHaveCount(0, { timeout: 20_000 });
@@ -71,5 +74,11 @@ test('SC6: карточка звонка у сотрудника, разбор �
 
   await staff.goto('/ru/agent/calls?filter=mine');
   await expect(staff.locator('[data-calls-table]')).toContainText(`SUP-${number}`);
+  await staff.getByRole('searchbox', { name: 'Поиск звонков' }).fill('SUP-' + number);
+  await staff.getByRole('button', { name: 'Найти', exact: true }).click();
+  await expect(staff).toHaveURL(/q=SUP-/);
+  await expect(staff.locator('[data-call-row]')).toHaveCount(1);
+  await expect(staff.locator('[data-call-row]')).toContainText('Итог добавлен');
+  await expect(staff.locator('[data-call-row]')).not.toContainText('1110217');
   await staffContext.close();
 });

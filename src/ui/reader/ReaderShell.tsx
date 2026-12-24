@@ -76,7 +76,7 @@ export async function ReaderShell({ children, search }: { children: ReactNode; s
                 <LanguageLinks locale={locale} names={names} label={languageLabel} vertical />
               </div>
             </ReaderMenu>
-            <ThemeSwitch labels={{ label: t('common.theme.label'), light: t('common.theme.light'), dark: t('common.theme.dark'), system: t('common.theme.system') }} />
+            <ThemeSwitch labels={{ label: t('common.theme.label'), light: t('common.theme.light'), dark: t('common.theme.dark'), system: t('common.theme.system'), appearance: t.raw('common.theme.appearance') }} />
             <AccountLink labels={{ signIn: t('kbReader.account.signIn'), cabinet: t('kbReader.account.cabinet'), workplace: t('kbReader.account.workplace') }} />
           </div>
         </header>

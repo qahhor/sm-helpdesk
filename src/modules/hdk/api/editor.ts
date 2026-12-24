@@ -56,6 +56,7 @@ const locale = z.enum(LOCALES);
 const number = z.coerce.number().int().positive().max(ARTICLE_NUMBER_MAX);
 const revision = z.string().min(1).max(REVISION_MAX);
 const listInput = z.strictObject({
+  q: z.string().trim().max(100).optional(),
   status: z.enum(SOLUTION_LIST_STATUSES).optional(),
   moduleId: z.uuid().optional(),
   locale: locale.optional(),
@@ -113,6 +114,7 @@ export async function listSolutions(ctx: StaffContext, input: unknown): Promise<
     const space = data.spaceCode ? await spaceByCodeTx(tx, data.spaceCode) : null;
     if (data.spaceCode && !space) return [];
     return listArticlesTx(tx, {
+      ...(data.q ? {q:data.q} : {}),
       ...(data.status ? { status: data.status } : {}),
       ...(data.moduleId ? { moduleId: data.moduleId } : {}),
       ...(data.locale ? { locale: data.locale } : {}),

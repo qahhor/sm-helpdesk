@@ -6,7 +6,9 @@ import { formatDateTime, formatWeekday } from '@/i18n/format';
 import type { SlaPreview } from '@/modules/hdt/api';
 import { Alert } from '@/ui/components/alert';
 
-import { Card, CardContent } from '@/ui/components/card';
+import type { SlaUi } from './editor';
+import { PriorityBadge } from '@/ui/components/PriorityBadge';
+import { Card } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
@@ -41,9 +43,7 @@ export type SlaPoliciesLabels = {
   unsaved: string;
   reauth: string;
   previewTitle: string;
-  previewIntro: string;
   createdAt: string;
-  previewPriority: string;
   previewFirst: string;
   previewResolution: string;
   previewOrder: string;
@@ -72,12 +72,16 @@ function readValues(form: HTMLFormElement): Record<PriorityKey, PolicyValues> {
 }
 
 export function SlaPoliciesForm({
+  ui,
+  timeZone,
   defaults,
   defaultCreatedAt,
   locale,
   labels,
   reauthHref,
 }: {
+  ui: SlaUi;
+  timeZone: string;
   defaults: Record<PriorityKey, PolicyValues>;
   /** Местные дата и время обращения для предпросмотра по умолчанию, 'YYYY-MM-DDTHH:mm'. */
   defaultCreatedAt: string;
@@ -95,17 +99,22 @@ export function SlaPoliciesForm({
   const [edits, setEdits] = useState(0);
   const [submitted, setSubmitted] = useState(0);
   const dirty = state.saved ? edits > submitted : edits > 0;
-  const [, startPreview] = useTransition();
+  const request = useRef(0);
+  const [calculating, startPreview] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const refresh = useCallback(
     (at: string) => {
       clearTimeout(timer.current);
+      const version = ++request.current;
       timer.current = setTimeout(() => {
         const form = formRef.current;
         if (!form) return;
         const input = { createdAt: at, values: readValues(form) };
-        startPreview(async () => setPreview(await previewSlaAction(input)));
+        startPreview(async () => {
+          const result = await previewSlaAction(input);
+          if (version === request.current) setPreview(result);
+        });
       }, PREVIEW_DELAY);
     },
     [],
@@ -153,7 +162,7 @@ export function SlaPoliciesForm({
           refresh(createdAt);
         }}
       >
-        {state.saved && <Alert tone="success">{labels.saved}</Alert>}
+        {state.saved && !dirty && <Alert tone="success">{labels.saved}</Alert>}
         {state.error && (
           <Alert tone="danger">
             {state.error}
@@ -167,20 +176,23 @@ export function SlaPoliciesForm({
             )}
           </Alert>
         )}
-        {PRIORITIES.map((p) => {
-          const v = values[p];
-          const error = state.fieldErrors?.[p];
-          const name = labels.priorities[p];
-          return (
-            <Card key={p}>
-              <CardContent className="pt-6">
-                {/* Столбиком до 1024 px, дальше две колонки (проверка интерфейса, второй проход, F2). */}
-                <div className="grid gap-3 laptop:grid-cols-2 laptop:items-start">
-                  <SectionTitle as="h3" size="sub" className="laptop:col-span-2">{name}</SectionTitle>
-                  <fieldset className="flex flex-col gap-1">
-                    <legend className="mb-1 text-sm font-medium">{labels.firstResponse}</legend>
-                    {/* Поля часов и минут не сжимаются: на 600 px строка переносится (проверка раскладки agent-layout). */}
-                    <div className="flex flex-wrap items-center gap-2">
+        <Card className="min-w-0 divide-y divide-border">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+            <SectionTitle as="h3" size="sub">{ui.edit}</SectionTitle>
+            <a className="inline-flex min-h-control-small items-center text-sm font-medium text-link hover:underline" href="#sla-preview">{labels.previewTitle}</a>
+          </div>
+          {PRIORITIES.map((p) => {
+            const v = values[p];
+            const error = state.fieldErrors?.[p];
+            const name = labels.priorities[p];
+            return (
+              <div key={p} className="grid min-w-0 items-start gap-3 p-3 @2xl:grid-cols-2 @4xl:grid-cols-12">
+                <div className="@2xl:col-span-2 @4xl:col-span-1 @4xl:pt-8"><PriorityBadge priority={p} /></div>
+                <fieldset className="flex min-w-0 flex-col gap-1 @4xl:col-span-4">
+                  <legend className="mb-1 text-sm font-medium">{labels.firstResponse}</legend>
+                  {/* Поля часов и минут не сжимаются: на 600 px строка переносится (проверка раскладки agent-layout). */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       <Input
                         id={`fr-${p}`}
                         name={`${p}.hours`}
@@ -191,11 +203,13 @@ export function SlaPoliciesForm({
                         aria-label={labels.hoursOf.replace('{priority}', name)}
                         aria-invalid={error ? true : undefined}
                         aria-describedby={error ? `fr-${p}-error` : undefined}
-                        className="w-32 shrink-0"
+                        className="w-24 shrink-0 scroll-mt-24 px-2"
                       />
                       <span className="text-sm text-secondary-foreground" aria-hidden="true">
                         {labels.hours}
                       </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
                       <Input
                         id={`frm-${p}`}
                         name={`${p}.minutes`}
@@ -206,49 +220,50 @@ export function SlaPoliciesForm({
                         aria-label={labels.minutesOf.replace('{priority}', name)}
                         aria-invalid={error ? true : undefined}
                         aria-describedby={error ? `fr-${p}-error` : undefined}
-                        className="w-32 shrink-0"
+                        className="w-24 shrink-0 scroll-mt-24 px-2"
                       />
                       <span className="text-sm text-secondary-foreground" aria-hidden="true">
                         {labels.minutes}
                       </span>
                     </div>
-                    {error && (
-                      <p id={`fr-${p}-error`} className="text-sm text-destructive-on-bg">
-                        {error}
-                      </p>
-                    )}
-                  </fieldset>
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor={`res-${p}`}>{labels.resolution}</Label>
-                    <div className="flex gap-2">
-                      <Input
-                        id={`res-${p}`}
-                        name={`${p}.resolution`}
-                        type="number"
-                        min={1}
-                        required
-                        defaultValue={v.resolution}
-                        aria-label={labels.resolutionOf.replace('{priority}', name)}
-                      />
-                      {/* Список единицы занимает ширину своей самой длинной подписи, остальное место у числа. */}
-                      <Select name={`${p}.kind`} defaultValue={v.kind} aria-label={labels.resolutionKindOf.replace('{priority}', name)} className="w-auto shrink-0">
-                        <option value="minutes">{labels.unitMinutes}</option>
-                        <option value="days">{labels.unitDays}</option>
-                      </Select>
-                    </div>
                   </div>
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor={`clock-${p}`}>{labels.clock}</Label>
-                    <Select id={`clock-${p}`} name={`${p}.clock`} defaultValue={v.clock}>
-                      <option value="business">{labels.clockBusiness}</option>
-                      <option value="24x7">{labels.clock24x7}</option>
+                  {error && (
+                    <p id={`fr-${p}-error`} className="text-sm text-destructive-on-bg">
+                      {error}
+                    </p>
+                  )}
+                </fieldset>
+                <div className="flex min-w-0 flex-col gap-1 @4xl:col-span-4">
+                  <Label htmlFor={`res-${p}`}>{labels.resolution}</Label>
+                  <div className="flex flex-wrap gap-2">
+                    <Input
+                      id={`res-${p}`}
+                      name={`${p}.resolution`}
+                      type="number"
+                      min={1}
+                      required
+                      defaultValue={v.resolution}
+                      className="min-w-28 flex-1 px-2"
+                      aria-label={labels.resolutionOf.replace('{priority}', name)}
+                    />
+                    {/* Список единицы занимает ширину своей самой длинной подписи, остальное место у числа. */}
+                    <Select name={`${p}.kind`} defaultValue={v.kind} aria-label={labels.resolutionKindOf.replace('{priority}', name)} className="w-auto shrink-0">
+                      <option value="minutes">{labels.unitMinutes}</option>
+                      <option value="days">{labels.unitDays}</option>
                     </Select>
                   </div>
                 </div>
-              </CardContent>
-            </Card>
+                <div className="flex min-w-0 flex-col gap-1 @2xl:col-span-2 @4xl:col-span-3">
+                  <Label htmlFor={`clock-${p}`}>{labels.clock}</Label>
+                  <Select id={`clock-${p}`} name={`${p}.clock`} defaultValue={v.clock}>
+                    <option value="business">{labels.clockBusiness}</option>
+                    <option value="24x7">{labels.clock24x7}</option>
+                  </Select>
+                </div>
+              </div>
           );
-        })}
+          })}
+        </Card>
         <div className="flex flex-wrap items-center gap-3">
           <SubmitButton disabled={pending}>
             {labels.save}
@@ -258,10 +273,10 @@ export function SlaPoliciesForm({
       </form>
 
       <section aria-labelledby="sla-preview" className="flex flex-col gap-2 rounded-card border border-border bg-card p-4">
-        <SectionTitle as="h3" size="sub" id="sla-preview">
+        <SectionTitle as="h3" size="sub" id="sla-preview" className="scroll-mt-20">
           {labels.previewTitle}
         </SectionTitle>
-        <p className="text-sm text-secondary-foreground">{labels.previewIntro}</p>
+        <p className="text-sm text-secondary-foreground">{ui.previewHint} <strong className="font-medium text-foreground">{timeZone}</strong></p>
         <div className="flex max-w-xs flex-col gap-1">
           <Label htmlFor="sla-preview-created">{labels.createdAt}</Label>
           <Input
@@ -274,32 +289,32 @@ export function SlaPoliciesForm({
             }}
           />
         </div>
+        <span role="status" className="text-sm text-secondary-foreground empty:hidden">{calculating && ui.checking}</span>
         {preview === null && <p className="text-sm text-secondary-foreground">{labels.previewUnavailable}</p>}
         {preview && (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-start text-secondary-foreground">
-                <th scope="col" className="py-1 text-start font-medium">{labels.previewPriority}</th>
-                <th scope="col" className="py-1 text-start font-medium">{labels.previewFirst}</th>
-                <th scope="col" className="py-1 text-start font-medium">{labels.previewResolution}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {PRIORITIES.map((p) => {
-                const row = preview.priorities[p];
-                return (
-                  <tr key={p} data-preview={p} className="border-t border-border">
-                    <th scope="row" className="py-1 text-start font-semibold">{labels.priorities[p]}</th>
-                    <td className="py-1" data-due="first">
-                      {format(row.firstResponse)}
-                      {row.firstAfterResolution && <span className="ms-2 text-destructive-on-bg">{labels.previewOrder}</span>}
-                    </td>
-                    <td className="py-1" data-due="resolution">{format(row.resolution)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <ul className="divide-y divide-border text-sm tabular-nums" aria-busy={calculating}>
+            {PRIORITIES.map((p) => {
+              const row = preview.priorities[p];
+              return (
+                <li key={p} data-preview={p} className="flex items-start gap-3 py-2">
+                  <PriorityBadge priority={p} />
+                  <dl className="grid min-w-0 flex-1 gap-2 @md:grid-cols-2">
+                    <div>
+                      <dt className="text-caption text-secondary-foreground">{labels.previewFirst}</dt>
+                      <dd data-due="first">
+                        {format(row.firstResponse)}
+                        {row.firstAfterResolution && <span className="ms-2 text-destructive-on-bg">{labels.previewOrder}</span>}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-caption text-secondary-foreground">{labels.previewResolution}</dt>
+                      <dd data-due="resolution">{format(row.resolution)}</dd>
+                    </div>
+                  </dl>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </section>
     </div>

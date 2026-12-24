@@ -40,11 +40,11 @@ export type KeyInput = { key: string; code: string; ctrlKey: boolean; metaKey: b
 
 /**
  * Действие для нажатия или null. Буквы берутся по физической клавише (code), чтобы работали в любой раскладке;
- * Cmd на Mac считается Ctrl. В поле ввода срабатывают только сочетания с Ctrl: набор текста не мешает.
+ * Cmd на Mac считается Ctrl. В поле ввода срабатывают сочетания с Ctrl и F2, F3, F4: набор текста не мешает.
  */
 export function matchHotkey(event: KeyInput, inField: boolean): string | null {
   const ctrl = event.ctrlKey || event.metaKey;
-  if (inField && !ctrl) return null;
+  if (inField && !ctrl && !/^F[234]$/.test(event.key)) return null;
   const letter = /^Key[A-Z]$/.test(event.code) ? event.code.slice(3) : null;
   const symbol = !letter && event.key.length === 1 ? event.key : null;
   const main = letter ?? symbol ?? event.key;

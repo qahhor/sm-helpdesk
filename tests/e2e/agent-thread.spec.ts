@@ -38,6 +38,13 @@ test('лента сотрудника различает адресатов, р�
   await expect(options).toHaveCount(0);
   const note = 'Проверить права на проведение документов по основному складу.';
   await field.fill(note);
+  await composer.getByRole('radio', { name: 'Ответ клиенту' }).click();
+  const review = page.locator('[data-note-review]');
+  await expect(review).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(composer).toHaveAttribute('data-mode', 'note');
+  await expect(field).toHaveValue(note);
+  await expect(field).toBeFocused();
   await composer.locator('[data-composer-size]').click();
   await field.press('Escape');
   await expect(field).not.toHaveAttribute('data-tall');
@@ -48,9 +55,17 @@ test('лента сотрудника различает адресатов, р�
   const response = 'Подскажите, пожалуйста, номер накладной и какой склад выбран в документе.';
   await field.fill(response);
   await send.click();
+  await expect(page.locator('[data-reply-preview]')).toHaveText(response);
   await confirmReply(page);
   await expect(thread.locator('[data-side="staff"]').last()).toContainText(response, { timeout: NOTICE_TIMEOUT });
   await expect(field).toHaveValue('');
+  await page.locator('[data-history-filter="note"]').click();
+  await expect(thread.locator('article')).toHaveCount(1);
+  await expect(thread).toContainText(note);
+  await page.locator('[data-history-filter="dialog"]').click();
+  await expect(thread).not.toContainText(note);
+  await expect(thread).toContainText(response);
+  await page.locator('[data-history-filter="all"]').click();
   const portal = await browser.newContext({ storageState: CLIENT_STATE });
   const client = await portal.newPage();
   await client.goto('/ru/tickets/SUP-' + first);
@@ -71,6 +86,14 @@ test('лента сотрудника различает адресатов, р�
     await expect.poll(() => noSideScroll(page)).toBe(true);
     await expect(send).toBeInViewport({ ratio: 1 });
     if (width < 1024) {
+      for (const menu of await main(page).locator('[data-ticket-actions] > details[data-menu]').all()) {
+        await menu.locator('summary').click();
+        const box = await menu.locator(':scope > div').boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+        await page.keyboard.press('Escape');
+      }
       await page.getByRole('link', { name: 'К последнему сообщению' }).click();
       await expect(thread.locator('[data-side="staff"]').last()).toBeInViewport({ ratio: 1 });
       await expect.poll(async () => {

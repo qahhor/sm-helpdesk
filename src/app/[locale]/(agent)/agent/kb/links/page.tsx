@@ -1,4 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { SearchField } from '@/ui/components/SearchField';
+import { listQuery } from '@/lib/list-search';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -31,6 +33,7 @@ export const generateMetadata = localizedTitle('agent.kb.links.title');
 const TONE = { redirect: 'orange', broken: 'danger', blocked: 'danger', ok: 'green', unreachable: 'orange', skipped: 'gray' } as const;
 
 export default async function KbLinksPage({ searchParams }: { searchParams: Promise<{ space?: string }> }) {
+  const find = listQuery(await searchParams);
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const lk = await getTranslations('agent.kb.links');
@@ -40,12 +43,13 @@ export default async function KbLinksPage({ searchParams }: { searchParams: Prom
   const { space } = await searchParams;
   const spaces = (await visibleSections(staff)).filter((row) => row.level >= KB_LEVELS.reader);
   const spaceCode = space && SPACE_CODE_PATTERN.test(space) && spaces.some((row) => row.code === space) ? space : undefined;
-  const rows = spaces.length > 0 ? await listBrokenLinks(staff, spaceCode ? { spaceCode } : {}) : [];
+  const rows = spaces.length > 0 ? await listBrokenLinks(staff, {q:find, ...(spaceCode ? {spaceCode} : {})}) : [];
 
   return (
     <>
       <PageHeader title={lk('title')} breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: lk('kb'), href: '/agent/kb' }, { label: lk('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
       <SectionNav {...await kbSectionNav(staff, 'links')}>
+        <SearchField q={find} name="find" total={rows.length} />
         <div className="flex flex-col gap-4" data-testid="kb-links">
           <p className="max-w-prose text-secondary-foreground">{lk('intro')}</p>
           <form method="get" className="flex flex-wrap items-end gap-3" aria-label={lk('space')}>

@@ -5,7 +5,7 @@ import { createStubSearch, setSearchForTests, setSearchKeysForTests } from '@/mo
 import { listNotifications } from '@/modules/hdn/api/notifications';
 import { listTickets } from '@/modules/hdt/api';
 import { listQueue } from '@/modules/hdt/api/agent';
-import { contactBoard, contactCommand } from '@/modules/hdt/api/contacts';
+import { canChooseParticipant, contactBoard, contactCommand } from '@/modules/hdt/api/contacts';
 import { contactReport, exportContacts } from '@/modules/hdt/api/contact-report';
 import { registerSearch } from '@/worker/search';
 import { clientCtx, staffCtx } from './helpers/auth';
@@ -41,6 +41,11 @@ test('П28. Снятие организации с пилота закрывае
   }
   const a = await record(first, f.tickets.aOrg.ticketId);
   const b = await record(second, f.tickets.bOrg.ticketId);
+  expect(await canChooseParticipant(care, second)).toBe(true);
+  const number = 'SUP-' + f.tickets.bOrg.number;
+  const byNumber = await contactBoard(care, { search: number });
+  expect(byNumber.contacts.map(c => c.contactId)).toEqual([b.contact]);
+  expect(byNumber.tasks.map(t => t.taskId)).toEqual([b.task]);
   const notices = (await listNotifications(care.actor, {})).filter((n) => n.kind === 'care_reminder');
   expect(notices.map((n) => n.payload)).toEqual(expect.arrayContaining([
     { taskId: a.task, reason: 'assigned' }, { taskId: b.task, reason: 'assigned' },
@@ -65,6 +70,9 @@ test('П28. Снятие организации с пилота закрывае
   await setSetting('cc1.org_ids', [first]);
   await expect(contactBoard(care, { id: b.contact })).rejects.toMatchObject({ code: 'not_found' });
   expect((await contactBoard(care, { taskId: b.task })).tasks).toEqual([]);
+  expect(await canChooseParticipant(care, second)).toBe(false);
+  const hidden = await contactBoard(care, { search: number });
+  expect([hidden.contacts, hidden.tasks, hidden.callbacks]).toEqual([[], [], []]);
   const period = { from: new Date(Date.now() - 86400000).toISOString().slice(0, 10), to: new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10) };
   const report = await contactReport(admin, period);
   expect(report.operations).toMatchObject({ promises: 1, pairs: 1 });

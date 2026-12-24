@@ -17,6 +17,7 @@ export type ProblemRow = {
   lastSeenOn: Date | null;
   /** Ошибка или сбой сервиса (план SQ1, решение 0423). */
   kind: ProblemKind;
+  restoredOn: Date | null;
 };
 
 /** Что видит клиент (решение 2): без внутреннего названия, владельца, счётчиков, сигнатур и организаций. */

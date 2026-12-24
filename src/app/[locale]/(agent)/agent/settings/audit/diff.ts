@@ -13,13 +13,20 @@ function plain(value: unknown, label: Label, none: string): string {
   return label(String(value));
 }
 
-export function diffLines(diff: AuditRow['diff'], label: Label, none: string): string[] {
-  if (!diff) return [];
-  return Object.entries(diff).map(([key, value]) => {
+type Change = { key: string; name: string; before?: string; value: string };
+
+export function diffFields(diff: AuditRow['diff'], label: Label, none: string): Change[] {
+  return Object.entries(diff ?? {}).map(([key, value]) => {
+    const date = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}(T|$)/.test(value);
+    const name = label(date && key === 'from' ? 'periodFrom' : date && key === 'to' ? 'periodTo' : key);
     if (value && typeof value === 'object' && !Array.isArray(value) && 'from' in value && 'to' in value) {
-      const change = value as { from: unknown; to: unknown };
-      return `${label(key)}: ${plain(change.from, label, none)} → ${plain(change.to, label, none)}`;
+      return { key, name, before: plain(value.from, label, none), value: plain(value.to, label, none) };
     }
-    return `${label(key)}: ${plain(value, label, none)}`;
+    return { key, name, value: plain(value, label, none) };
   });
+}
+
+export function diffLines(diff: AuditRow['diff'], label: Label, none: string): string[] {
+  return diffFields(diff, label, none).map(({ name, before, value }) =>
+    name + ': ' + (before === undefined ? '' : before + ' → ') + value);
 }

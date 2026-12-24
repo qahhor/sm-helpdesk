@@ -22,13 +22,17 @@ Smartup Hub is the Smartup support portal. Here you report a problem, follow the
 2. If your company has its own Smartup server, press «We have our own Smartup server», enter «Your Smartup address» and press «Continue». The portal remembers the server in this browser. To choose another one: «Change server».
 3. On the first sign-in the portal offers to enter an email. Press «Send link» and confirm the address with the link from the email: after that you can sign in with a link sent to your inbox. If you do not need it, press «Skip»; you can add the address later in your profile.
 
-**Signing in with an email link.** If Smartup is unavailable and your email is confirmed: on the sign-in page press «Sign in by link», enter the address and press «Get link». The link works for 15 minutes and only once.
+**Signing in with an email link.** Select «Sign in with an email link», enter the email address you confirmed in the portal and select «Get link». The link works once and expires in 15 minutes. If you mistyped your address, select «Use another email address».
 
-**Signing in through Telegram.** If Telegram is linked, the sign-in page has the link «Open the Smartup Hub bot». The bot sends a sign-in link that works for 10 minutes.
+**Signing in through Telegram.** If you linked Telegram to your account, select «Sign in with Telegram» and then «Sign in» in the bot. The bot sends a sign-in link that works for 10 minutes.
 
 A session ends after 30 days without visiting the portal and after 90 days in any case: then sign in again.
 
 ## 2. New request
+
+Type a question on the home page. Open a suggestion or select «Search» to see results in Help. Enter runs the search. Shift + Enter adds a line. Use up to 200 characters for search or up to 500 for a request from the home page.
+
+For support, select «Report a problem» or «Chat with support» if available. If an existing chat has a draft, select «Add question from home» to keep both texts. Check the message before sending it. In «My requests», select «Your turn» to see requests waiting for your reply or review.
 
 1. On the home page press «Report a problem», or in «Requests» press «New request».
 2. Fill in «What happened?»: what you did, what you expected, what happened. A document number and a warehouse name help us answer faster.
@@ -109,3 +113,7 @@ If support already knows about an error, a "We know about this problem" block ap
 A request linked to a known problem has a block with its status. Updates about the problem arrive in the request, by email and in Telegram, like ordinary replies. When the problem is fixed, the request moves to "Resolved": confirm that everything works or reopen the request. The list of known problems and those fixed in the last 30 days is on the "Known problems" page linked from the home page.
 
 Support publishes planned work, outages and news as announcements: a banner above the cabinet pages, on the home page and in the support window. You can close a banner with the cross: it will not appear for you again either in the cabinet or in Smartup Web, while your colleagues still see it. Active announcements and those that ended within 90 days are on the "Announcements" page linked from the home page. During an outage Tez reports it in the request and hands the request to a specialist right away.
+
+## 11. Finding a request
+
+Open your request list. Enter a request number such as SUP-1042 or a few words from the subject. You can use Cyrillic or Latin letters. If you typed with the wrong keyboard layout, keep your query. For example, штмщшсу can find “invoice”. Clear the search box and check the filters to see the full list.

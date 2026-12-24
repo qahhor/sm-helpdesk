@@ -65,6 +65,9 @@ test('F8 и F9 ничего не делают', () => {
   expect(matchHotkey(key('F8', 'F8'), false)).toBeNull();
   expect(matchHotkey(key('F9', 'F9'), false)).toBeNull();
   expect(matchHotkey(key('F2', 'F2'), false)).toBe('palette.open');
+  expect(matchHotkey(key('F2', 'F2'), true)).toBe('palette.open');
+  expect(matchHotkey(key('F3', 'F3'), true)).toBe('table.search');
+  expect(matchHotkey(key('F4', 'F4'), true)).toBe('table.filter');
 });
 
 // --- UX8-б, Р-13: стрелки очереди только по месту фокуса (план UX8, решение 5) ---

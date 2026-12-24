@@ -71,6 +71,7 @@ export async function TopBar({
             light: t('common.theme.light'),
             dark: t('common.theme.dark'),
             system: t('common.theme.system'),
+            appearance: t.raw('common.theme.appearance'),
           }}
         />
         {settings && <SettingsLink href={settings} match={AGENT_SETTINGS.match} label={t('agent.nav.settings')} />}

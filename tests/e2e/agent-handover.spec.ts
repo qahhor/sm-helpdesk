@@ -33,9 +33,19 @@ test('передача на вторую линию: пустое поле об�
   await carePage.goto('/ru/agent/playbooks');
   await expect(carePage.getByRole('main')).toContainText('Проверено на другом пользователе');
   await expect(carePage.getByLabel('Пункты памятки')).toHaveCount(0);
+  const search = carePage.getByRole('searchbox', { name: 'Поиск по памяткам' });
+  await search.fill('несуществующаяпроверка');
+  await expect(carePage.getByText('Ничего не найдено', { exact: true })).toBeVisible();
+  await search.fill('период отчета');
+  await expect(carePage.locator('[data-guide-reader]')).toContainText('Уточнён период отчёта');
 
   const number = await clientTicket(browser, `Передача ${Date.now()}`);
   await openSettledTicket(page, number);
+  await main(page).getByRole('button', { name: /^Памятка/ }).click();
+  const review = page.getByRole('dialog', { name: 'Памятка', exact: true });
+  await review.getByLabel('Уточнён период отчёта').check();
+  await page.keyboard.press('Escape');
+  await expect(review).toBeHidden();
   await page.getByRole('button', { name: 'Передать на вторую линию' }).click();
   const dialog = page.getByRole('dialog', { name: 'Передать на вторую линию' });
   const submit = dialog.getByRole('button', { name: 'Передать на вторую', exact: true });
@@ -50,7 +60,7 @@ test('передача на вторую линию: пустое поле об�
   await expect(dialog.getByLabel('Что требуется от второй линии')).toBeFocused();
   await dialog.getByLabel('Что требуется от второй линии').fill('Проверить права на склады');
   await expect(dialog).toContainText('Срок перед клиентом не меняется');
-  await dialog.getByLabel('Уточнён период отчёта').check();
+  await expect(dialog.getByLabel('Уточнён период отчёта')).toBeChecked();
   await ticketAction(page, number, () => submit.click());
   await expect(main(page).getByRole('status').filter({ hasText: 'Обращение передано на вторую линию' })).toBeVisible({ timeout: NOTICE_TIMEOUT });
   await expect(main(page).locator('[data-event="queue"]')).toContainText('Проверено: Период месяц');

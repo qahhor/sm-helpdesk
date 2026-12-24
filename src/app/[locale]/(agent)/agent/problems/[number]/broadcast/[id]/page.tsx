@@ -1,3 +1,5 @@
+import { SectionTitle } from '@/ui/components/typography';
+import { StatusLabel } from '@/ui/components/StatusLabel';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -55,14 +57,15 @@ export default async function BroadcastConfirmPage({ params, searchParams }: { p
     <>
       <PageHeader
         title={`${problemRef(number)}  ${title}`}
-        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title'), href: '/agent/problems' }, { label: problemRef(number), href: `/agent/problems/${number}` }, { label: title }]}
+        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title'), href: '/agent/problems' }, { label: problemRef(number), href: `/agent/problems/${number}?tab=updates` }, { label: title }]}
         breadcrumbsLabel={t('breadcrumbs')}
       />
       <div className="flex flex-col gap-4" data-testid="broadcast-confirm">
         {code && <Alert tone="danger">{s(`errors.${(HDP_ERROR_CODES as readonly string[]).includes(code) ? code : 'forbidden'}`, { kinds })}</Alert>}
         {draft.status !== 'draft' && <Alert>{s('broadcast.alreadySent')}</Alert>}
         <Alert>
-          <p data-testid="broadcast-recipients">{s('broadcast.recipients', { tickets: draft.recipients, orgs: draft.orgs })}</p>
+          <StatusLabel tone={draft.kind === 'closing' ? 'orange' : 'blue'}>{title}</StatusLabel>
+          <p className="mt-2 font-medium" data-testid="broadcast-recipients">{s('broadcast.recipients', { tickets: draft.recipients, orgs: draft.orgs })}</p>
           {draft.kind === 'closing' && <p>{s('broadcast.closeHint')}</p>}
         </Alert>
         {draft.status === 'draft' && (
@@ -88,7 +91,7 @@ export default async function BroadcastConfirmPage({ params, searchParams }: { p
           <input type="hidden" name="broadcastId" value={draft.broadcastId} />
           <Card>
             <CardHeader>
-              <h2 className="text-lg font-semibold">{s('broadcast.original', { locale: draft.sourceLocale.toUpperCase() })}</h2>
+              <SectionTitle>{s('broadcast.original', { locale: draft.sourceLocale.toUpperCase() })}</SectionTitle>
             </CardHeader>
             <CardContent lang={draft.sourceLocale}>
               <p className="whitespace-pre-wrap break-words" data-testid="broadcast-original">{draft.body}</p>
@@ -116,7 +119,7 @@ export default async function BroadcastConfirmPage({ params, searchParams }: { p
               <span>{s('broadcast.fallback')}</span>
             </label>
           )}
-          <SubmitButton className="self-start" disabled={draft.status !== 'draft'}>
+          <SubmitButton className="self-start" variant={draft.kind === 'closing' ? 'danger' : 'primary'} disabled={draft.status !== 'draft'}>
             {draft.kind === 'closing' ? s('broadcast.confirmClose') : s('broadcast.confirm')}
           </SubmitButton>
         </KeptForm>

@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import {
   changeStaffRole,
+  HUMAN_STAFF_ROLES,
   inviteStaffByMail,
   isHduError,
   requireStaffActor,
@@ -14,6 +15,7 @@ import {
   setStaffState,
   type StaffContext,
 } from '@/modules/hdu/api';
+import { directoryFields, directoryParams } from './directory';
 import { STAFF_PAGE_ERRORS } from './errors';
 import { isHdtError } from '@/modules/hdt/api';
 import { setMaxLiveChats } from '@/modules/hdt/api/availability';
@@ -22,8 +24,14 @@ import { setStaffAway } from '@/modules/hdu/api/staff-away';
 // Действия раздела "Сотрудники" (FR-ADM-03). Права, свежесть входа и запреты (себя, последнего
 // администратора) проверяет модуль. Итог показывается кодом в адресе страницы.
 
+// В адрес после действия возвращаем только параметры реестра. Путь, подтверждение и итог задаёт сервер.
+function returnFilters(context = '') {
+  const fields = directoryParams(Object.fromEntries(new URLSearchParams(context)), HUMAN_STAFF_ROLES);
+  const params = new URLSearchParams(directoryFields(fields));
+  return params.size ? '&' + params.toString() : '';
+}
 
-async function run(action: (staff: StaffContext, locale: string) => Promise<string>, opts: { notFound?: string } = {}): Promise<never> {
+async function run(action: (staff: StaffContext, locale: string) => Promise<string>, opts: { notFound?: string; context?: string; invite?: boolean } = {}): Promise<never> {
   const staff = await requireStaffActor({ roles: ['admin'] });
   const locale = await getLocale();
   const page = `/${locale}/agent/settings/staff`;
@@ -33,9 +41,9 @@ async function run(action: (staff: StaffContext, locale: string) => Promise<stri
   } catch (error) {
     if (!isHduError(error)) throw error;
     const code = error.code === 'not_found' && opts.notFound ? opts.notFound : error.code;
-    redirect(`${page}?error=${STAFF_PAGE_ERRORS.has(code) ? code : 'invalid_input'}`);
+    redirect(`${page}?error=${STAFF_PAGE_ERRORS.has(code) ? code : 'invalid_input'}${returnFilters(opts.context)}${opts.invite ? '&invite=1' : ''}`);
   }
-  redirect(`${page}?done=${done}`);
+  redirect(`${page}?done=${done}${returnFilters(opts.context)}`);
 }
 
 /** Приглашение письмом: ссылка администратору не показывается. */
@@ -43,11 +51,11 @@ export async function inviteStaffAction(formData: FormData): Promise<void> {
   await run(async (staff, locale) => {
     const input = { email: formData.get('email'), name: formData.get('name'), role: formData.get('role'), isLead: formData.get('isLead') === 'on', locale };
     return (await inviteStaffByMail(staff, input)).mailSent ? 'invited' : 'invitedNoMail';
-  });
+  }, { invite: true });
 }
 
 /** Роль и признак руководителя линии. */
-export async function changeStaffRoleAction(formData: FormData): Promise<void> {
+export async function changeStaffRoleAction(context: string, formData: FormData): Promise<void> {
   // Смена роли идёт через подтверждение с последствием (аудит 06.12.2026, Н1): форма карточки передаёт прежнюю роль,
   // и при другой роли без отметки confirmed страница сначала показывает подтверждение. Признак руководителя линии
   // меняется сразу. Права и запреты по-прежнему проверяет модуль при сохранении.
@@ -56,49 +64,49 @@ export async function changeStaffRoleAction(formData: FormData): Promise<void> {
     await requireStaffActor({ roles: ['admin'] });
     const params = new URLSearchParams({ user: String(formData.get('userId') ?? ''), confirm: 'role', role });
     if (formData.get('isLead') === 'on') params.set('lead', '1');
-    redirect(`/${await getLocale()}/agent/settings/staff?${params.toString()}`);
+    redirect(`/${await getLocale()}/agent/settings/staff?${params.toString()}${returnFilters(context)}`);
   }
   await run(async (staff) => {
     await changeStaffRole(staff, { userId: formData.get('userId'), role: formData.get('role'), isLead: formData.get('isLead') === 'on' });
     return 'roleChanged';
-  });
+  }, { context });
 }
 
 /** Блокировка после подтверждения и разблокировка. */
-export async function setStaffStateAction(formData: FormData): Promise<void> {
+export async function setStaffStateAction(context: string, formData: FormData): Promise<void> {
   await run(async (staff) => {
     const state = formData.get('state');
     await setStaffState(staff, { userId: formData.get('userId'), state });
     return state === 'passive' ? 'blocked' : 'unblocked';
-  });
+  }, { context });
 }
 
 /** Сброс пароля и второго фактора после подтверждения: ссылка уходит сотруднику письмом. */
-export async function resetStaffAction(formData: FormData): Promise<void> {
-  await run(async (staff, locale) => ((await resetStaffByMail(staff, { userId: formData.get('userId'), locale })).mailSent ? 'reset' : 'resetNoMail'));
+export async function resetStaffAction(context: string, formData: FormData): Promise<void> {
+  await run(async (staff, locale) => ((await resetStaffByMail(staff, { userId: formData.get('userId'), locale })).mailSent ? 'reset' : 'resetNoMail'), { context });
 }
 
 /** Повторная отправка приглашения (аудит 06.12.2026, Н5, решение 0318): новая ссылка письмом, прежняя не работает. */
-export async function resendInvitationAction(formData: FormData): Promise<void> {
+export async function resendInvitationAction(context: string, formData: FormData): Promise<void> {
   await run(
     async (staff, locale) => ((await resendStaffInvitation(staff, { invitationId: formData.get('invitationId'), locale })).mailSent ? 'invitationResent' : 'invitationResentNoMail'),
-    { notFound: 'invitation_gone' },
+    { context, notFound: 'invitation_gone' },
   );
 }
 
 /** Отзыв приглашения после подтверждения: ссылка из письма перестаёт работать. */
-export async function revokeInvitationAction(formData: FormData): Promise<void> {
+export async function revokeInvitationAction(context: string, formData: FormData): Promise<void> {
   await run(
     async (staff) => {
       await revokeStaffInvitation(staff, { invitationId: formData.get('invitationId') });
       return 'invitationRevoked';
     },
-    { notFound: 'invitation_gone' },
+    { context, notFound: 'invitation_gone' },
   );
 }
 
 /** Предел одновременных живых чатов сотрудника (веха C3, CH-38; план C3, решение 4): только администратор. */
-export async function setMaxLiveChatsAction(formData: FormData): Promise<void> {
+export async function setMaxLiveChatsAction(context: string, formData: FormData): Promise<void> {
   const staff = await requireStaffActor({ roles: ['admin'] });
   const locale = await getLocale();
   const page = `/${locale}/agent/settings/staff`;
@@ -106,28 +114,28 @@ export async function setMaxLiveChatsAction(formData: FormData): Promise<void> {
     await setMaxLiveChats(staff, { userId: formData.get('userId'), max: Number(formData.get('max')) });
   } catch (error) {
     if (!isHdtError(error)) throw error;
-    redirect(`${page}?error=invalid_input`);
+    redirect(`${page}?error=invalid_input${returnFilters(context)}`);
   }
-  redirect(`${page}?done=maxChats`);
+  redirect(`${page}?done=maxChats${returnFilters(context)}`);
 }
 
 /**
  * Второй фактор для всех сотрудников (решение 0512): включить или выключить после подтверждения. Права и свежесть входа
  * проверяет модуль. После включения сессия самого администратора завершена: страница ведёт на вход с кодом.
  */
-export async function setStaffSecondFactorAction(formData: FormData): Promise<void> {
+export async function setStaffSecondFactorAction(context: string, formData: FormData): Promise<void> {
   await run(async (staff) => {
     const required = formData.get('required') === 'on';
     await setStaffSecondFactor(staff, { required });
     return required ? 'secondFactorOn' : 'secondFactorOff';
-  });
+  }, { context });
 }
 
 /** "Не назначать до" сотруднику (HDW1, Ж; решение 0580): ставит и снимает администратор. Журнал пишет модуль. */
-export async function setStaffAwayAction(formData: FormData): Promise<void> {
+export async function setStaffAwayAction(context: string, formData: FormData): Promise<void> {
   const until = String(formData.get('until') ?? '');
   await run(async (staff) => {
     await setStaffAway(staff, { userId: formData.get('userId'), until: until === '' ? null : until });
     return until === '' ? 'awayCleared' : 'awaySaved';
-  });
+  }, { context });
 }

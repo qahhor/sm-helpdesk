@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, desc, eq, gte, inArray, isNull, notInArray } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { wakeAutomation, writeAudit } from '@/modules/hdc/api';
@@ -173,6 +173,25 @@ export async function openTicketsOfUser(actor: StaffActor, userId: string): Prom
       .orderBy(desc(tickets.modifiedOn))
       .limit(5),
   );
+}
+
+/** Проекция для журнала АТС под актором сотрудника. Срок и первый ответ принадлежат обращению. */
+export function callJournalTicketsTx(tx: Tx) {
+  return tx.select({
+    ticketId: tickets.ticketId, number: tickets.number, dueOn: tickets.firstResponseDueOn,
+    waiting: sql<boolean>`${tickets.callbackSlaOn} is not null and ${tickets.firstRespondedOn} is null
+      and ${tickets.mergedIntoId} is null and ${tickets.closedOn} is null and ${tickets.resolvedOn} is null`.as('waiting_callback'),
+    responded: sql<boolean>`${tickets.callbackSlaOn} is not null and ${tickets.firstRespondedOn} is not null`.as('callback_responded'),
+  }).from(tickets).as('call_ticket');
+}
+
+/** Доступная сотруднику тема перед подтверждением привязки. Запись проверит обращение повторно. */
+export async function callTarget(actor: StaffActor, number: number) {
+  const [row] = await withActor(actor, (tx) =>
+    tx.select({ number: tickets.number, title: tickets.title }).from(tickets)
+      .where(and(eq(tickets.number, number), isNull(tickets.mergedIntoId))).limit(1),
+  );
+  return row ?? null;
 }
 
 /** Номера обращений по идентификаторам для раздела "Звонки", под актором сотрудника. */

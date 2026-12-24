@@ -1,4 +1,5 @@
 import 'server-only';
+import { searchText } from '@/db/search';
 import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
@@ -63,6 +64,7 @@ export type GapRow = {
 };
 
 const listInput = z.strictObject({
+  q: z.string().trim().max(100).optional(),
   source: z.enum(GAP_SOURCES).optional(),
   moduleId: z.uuid().nullable().optional(),
   locale: z.enum(['ru','uz','en']).optional(),
@@ -225,6 +227,7 @@ export async function listGaps(ctx: StaffContext, input: unknown): Promise<GapRo
       .where(
         and(
           eq(kbGaps.status, data.status),
+          data.q ? searchText(sql`concat_ws(' ',${kbGaps.topic},${kbGaps.source},${kbArticles.number})`,data.q) : undefined,
           gte(kbGaps.lastSeenOn, since),
           inArray(kbGaps.source, rights.sources),
           data.source ? eq(kbGaps.source, data.source) : undefined,

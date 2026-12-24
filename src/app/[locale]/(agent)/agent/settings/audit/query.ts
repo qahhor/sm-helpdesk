@@ -1,3 +1,4 @@
+import { dayNumber } from '@/i18n/format';
 import type { StaffActor } from '@/db/with-actor';
 import { TIME_ZONE } from '@/i18n/locales';
 import { firstParam } from '@/lib/search-params';
@@ -9,7 +10,7 @@ import { liveTicketId } from '@/modules/hdt/api/live';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TICKET_NUMBER = /^(?:SUP-)?\d{1,12}$/i;
 
-export type AuditFilters = { from: string; to: string; group: string; action: string; type: string; actor: string; org: string; object: string; reads: boolean };
+export type AuditFilters = { from: string; to: string; group: string; action: string; type: string; actor: string; source: string; org: string; object: string; reads: boolean };
 
 /** Дата из поля формы как начало или конец дня в часовом поясе портала. */
 function dayBoundary(date: string | undefined, end: boolean): string | undefined {
@@ -38,6 +39,8 @@ export function objectHistoryFrom(now: Date = new Date()): string {
 }
 
 export function readAuditFilters(query: Record<string, string | string[] | undefined>): AuditFilters {
+  const author = firstParam(query.author);
+  const selected = author?.startsWith('id:');
   return {
     // Пустое или очищенное поле "С" показывает подставленную дату, а не пустоту (план HDC1, шаг 6; И3).
     from: firstParam(query.from)?.trim() || weekAgo(),
@@ -46,7 +49,8 @@ export function readAuditFilters(query: Record<string, string | string[] | undef
     group: firstParam(query.group) ?? '',
     action: firstParam(query.action) ?? '',
     type: firstParam(query.type) ?? '',
-    actor: firstParam(query.actor) ?? '',
+    actor: author === undefined ? firstParam(query.actor) ?? '' : selected ? author.slice(3) : '',
+    source: author === undefined ? firstParam(query.source) ?? '' : selected ? '' : author,
     org: firstParam(query.org) ?? '',
     object: (firstParam(query.object) ?? '').trim().slice(0, 200),
     reads: firstParam(query.reads) === 'show',
@@ -54,8 +58,12 @@ export function readAuditFilters(query: Record<string, string | string[] | undef
 }
 
 /** Ошибка периода для сообщения у полей (план HDC1, шаг 6; И3): "С" позже "По". Даты в виде ГГГГ-ММ-ДД сравниваются строкой. */
-export function auditPeriodError(filters: AuditFilters): 'from_after_to' | null {
-  return DATE.test(filters.from) && DATE.test(filters.to) && filters.from > filters.to ? 'from_after_to' : null;
+export function auditPeriodError(filters: AuditFilters): 'from_after_to' | 'invalid' | null {
+  for (const value of [filters.from, filters.to]) {
+    if (!value) continue;
+    if (!DATE.test(value) || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value) return 'invalid';
+  }
+  return filters.to && filters.from > filters.to ? 'from_after_to' : null;
 }
 
 /**
@@ -72,8 +80,32 @@ export async function auditInput(actor: StaffActor, filters: AuditFilters): Prom
     action: filters.action || undefined,
     objectType: filters.type || undefined,
     actorId: filters.actor || undefined,
+    actorType: filters.source || undefined,
     orgId: filters.org || undefined,
     objectId,
     reads: filters.reads ? 'show' : undefined,
   };
+}
+
+export const AUDIT_PATH = '/agent/settings/audit';
+
+export function periodDays(days: number, now: Date) {
+  const end = dayNumber(now, TIME_ZONE);
+  const iso = (day: number) => new Date(day * 86400000).toISOString().slice(0, 10);
+  return { from: iso(end - days + 1), to: iso(end) };
+}
+
+export type HrefWith = (changes: Record<string, string | undefined>, path?: string) => string;
+export function linksFor(filters: AuditFilters): HrefWith {
+  return (changes, path = AUDIT_PATH) => {
+    const params = new URLSearchParams();
+    const current = { ...filters, reads: filters.reads ? 'show' : '' };
+    for (const [key, value] of Object.entries({ ...current, ...changes })) if (value) params.set(key, value);
+    return path + '?' + params.toString();
+  };
+}
+
+/** Переход из узкой выборки к истории объекта за весь срок хранения со всеми авторами. */
+export function historyHref(object: string): string {
+  return AUDIT_PATH + '?' + new URLSearchParams({ from: objectHistoryFrom(), object, reads: 'show' });
 }

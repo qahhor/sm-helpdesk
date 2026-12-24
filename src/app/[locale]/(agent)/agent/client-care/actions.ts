@@ -1,5 +1,6 @@
 'use server';
 
+import { savedList } from './desk';
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { changeCare, configureCare, isHdtError, openCare } from '@/modules/hdt/api/client-care';
@@ -46,5 +47,6 @@ export async function saveCare(form: FormData) {
         return 'denied';
     }
   }
-  redirect(target + '?saved=1');
+  const list = savedList(form.get('list'));
+  redirect(target + '?' + new URLSearchParams({ saved: '1', ...(list && kind !== 'settings' ? { list } : {}) }));
 }

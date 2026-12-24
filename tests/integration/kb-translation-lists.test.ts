@@ -97,6 +97,9 @@ test('группа "Переводы" у владельца статьи и ни
   const owner = await myTasks(staffCtx(f.l1));
   expect(owner.translations.filter((row) => row.number === a.number).map((row) => `${row.kind}:${row.locale}`).sort()).toEqual(['missing:en', 'missing:uz']);
   expect(owner.translations.find((row) => row.number === a.number)).toMatchObject({ title: 'Остаток не списывается' });
+  const filtered = await myTasks(staffCtx(f.l1), { locale: 'uz', q: 'СПИСЫВ остат' });
+  expect(filtered.translations.map((row) => row.locale)).toEqual(['uz']);
+  expect((await myTasks(staffCtx(f.l1), { q: '#' + a.number, locale: 'ru' })).translations).toEqual([]);
   const other = await myTasks(await l2());
   expect(other.translations.filter((row) => row.number === a.number)).toEqual([]);
   const colleague = await myTasks(staffCtx(await staffWithRole('agent_l1')));

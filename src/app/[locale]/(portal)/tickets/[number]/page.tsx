@@ -1,3 +1,5 @@
+import { FindInView } from '@/ui/components/FindInView';
+import { ArrowDown, ArrowLeft, Download, FileText, Info, LockKeyhole, MessagesSquare, Paperclip, Reply, Users } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cache, type ReactNode, Suspense } from 'react';
@@ -38,6 +40,8 @@ import { KnownProblemBlock } from './KnownProblemBlock';
 import { ReplyForm } from './ReplyForm';
 import { ChatGameLayout, ChatGameSlot } from '@/ui/chat/ChatBar';
 import { gameMessages } from '@/ui/chat/wait-game/offer';
+import { ChatHistory } from '../../chat/ChatHistory';
+import { messageFileLabels } from '../../chat/file-labels';
 import { PortalChatBar } from '@/ui/chat/PortalChatBar';
 import { waitGameLabels } from '@/ui/chat/wait-game/labels';
 import { unsentLabels } from '@/ui/chat/unsent-labels';
@@ -45,6 +49,7 @@ import { MessageBubble, TimelineEvent } from '@/ui/components/MessageBubble';
 import { AttachmentPreview } from './AttachmentPreview';
 import { cn } from '@/ui/cn';
 import { type GroupPosition, groupPositions } from '@/ui/message-groups';
+import { openingMessageMatches } from './history';
 import { StatusLine } from './StatusLine';
 import { TicketActions } from './TicketActions';
 import { TezMark } from '@/ui/brand/TezMark';
@@ -52,6 +57,7 @@ import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 import { PageTitle, SectionTitle } from '@/ui/components/typography';
 import { offHoursText } from '../../expect-view';
+import { chatFirstBody } from '../../describe-href';
 import { CONTINUE_CHANNELS, continueChannels } from '@/modules/hdh/api/continue';
 import { NoticesRead } from './NoticesRead';
 
@@ -68,11 +74,11 @@ function safeDecode(value: string): string | null {
   }
 }
 
-type Attachment = Pick<AttachmentView, 'attachmentId' | 'fileName' | 'scanStatus' | 'rejectReason' | 'isImage' | 'isPdf'>;
+type Attachment = Pick<AttachmentView, 'attachmentId' | 'fileName' | 'size' | 'scanStatus' | 'rejectReason' | 'isImage' | 'isPdf'>;
 
 type TicketProps = {
   params: Promise<{ number: string }>;
-  searchParams: Promise<{ done?: string; error?: string; created?: string; shown?: string; continue?: string }>;
+  searchParams: Promise<{ done?: string; error?: string; created?: string; shown?: string; continue?: string; fromChat?: string | string[] }>;
 };
 
 // Метаданные читают тот же результат в пределах запроса и не раскрывают недоступные обращения.
@@ -128,34 +134,47 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
   const deadline = (at: Date) => d.calendar(at);
   const status = (value: string) => t(`statuses.${value}`);
   const label = formatTicketRef(ticket.number);
-  const fileErrors = Object.fromEntries(['too_many_files', 'file_not_allowed', 'file_too_large', 'rate_limited', 'upload'].map((code) => [code, t(`errors.${code}`)]));
 
-  const previewLabels = { download: t('page.preview.download'), close: t('page.preview.close') };
+  const previewLabels = { preview: t('page.previewImage'), download: t('page.preview.download'), close: t('page.preview.close') };
+  const sizeOf = (bytes: number) => {
+    const mb = bytes >= 1024 * 1024;
+    const kb = bytes >= 1024;
+    return new Intl.NumberFormat(locale, {
+      style: 'unit', unit: mb ? 'megabyte' : kb ? 'kilobyte' : 'byte', maximumFractionDigits: 1,
+    }).format(bytes / (mb ? 1024 * 1024 : kb ? 1024 : 1));
+  };
+  // Только видимая клиенту часть переписки. Переход к файлу не обходит проверку при скачивании.
+  const attachments = [...ticket.attachments, ...ticket.messages.flatMap((m) => m.authorType === 'ai' && m.aiPayload ? [] : m.attachments)]
+    .filter((file) => file.scanStatus === 'clean');
   const files = (list: Attachment[]) =>
     list.length > 0 && (
-      <ul className="flex flex-wrap gap-3" aria-label={t('page.files')}>
+      <ul className="flex min-w-0 flex-wrap gap-2" aria-label={t('page.files')}>
         {list.map((file) => (
-          <li key={file.attachmentId} className="flex max-w-full flex-col gap-1 text-sm">
+          <li key={file.attachmentId} id={`file-${file.attachmentId}`} tabIndex={-1}
+            className="flex min-w-0 max-w-full scroll-mt-24 flex-col gap-1 rounded-control bg-card p-2 text-sm shadow-hairline target:ring-2 target:ring-ring">
             {file.scanStatus === 'clean' && file.isImage ? (
-              // Картинка открывается в окне поверх страницы (CR-8, решение 0525).
               <AttachmentPreview attachmentId={file.attachmentId} fileName={file.fileName} labels={previewLabels} />
             ) : file.scanStatus === 'clean' ? (
-              <span className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
-                <a href={`/api/attachments/${file.attachmentId}`} className="break-all text-link underline-offset-2 hover:underline">
-                  {file.fileName}
+              <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
+                <a href={`/api/attachments/${file.attachmentId}`} className="inline-flex min-h-control min-w-0 items-center gap-2 rounded-control px-1 font-semibold text-link underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                  <Download aria-hidden className="size-meta-icon shrink-0" />
+                  <span className="wrap-anywhere">{file.fileName}</span>
                 </a>
-                {/* PDF во встроенном просмотрщике браузера на новой вкладке, без скачивания (CR-8, решение 0525). */}
                 {file.isPdf && (
-                  <a href={`/api/attachments/${file.attachmentId}?inline=1`} target="_blank" rel="noopener noreferrer" data-pdf-open="" className="text-link underline underline-offset-2">
+                  <a href={`/api/attachments/${file.attachmentId}?inline=1`} target="_blank" rel="noopener noreferrer" data-pdf-open="" className="inline-flex min-h-control items-center rounded-control px-1 text-link underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring">
                     {t('page.preview.openPdf')}
                   </a>
                 )}
-              </span>
+              </div>
             ) : (
-              <span className="break-all" data-scan={file.scanStatus}>
-                {file.fileName} <span className="text-muted-foreground">({t(`page.scan.${clientScanLabel(file)}`)})</span>
+              <span className="flex flex-col gap-1 wrap-anywhere" data-scan={file.scanStatus}>
+                <span className="font-semibold">{file.fileName}</span>
+                <span className={file.scanStatus === 'pending' || file.scanStatus === 'expired' ? 'text-secondary-foreground' : 'text-destructive-on-bg'}>
+                  {t(`page.scan.${clientScanLabel(file)}`)}
+                </span>
               </span>
             )}
+            <span className="text-caption text-muted-foreground tabular-nums">{sizeOf(file.size)}</span>
           </li>
         ))}
       </ul>
@@ -167,26 +186,27 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
   const lastAiId = lastAi?.messageId ?? null;
   const authorOf = (m: { isMine: boolean; authorType: string; authorName: string | null }) =>
     m.isMine ? t('page.you') : m.authorType === 'client' ? (m.authorName ?? t('page.colleague')) : t('page.support');
+  const opening: Entry = {
+    at: ticket.createdOn,
+    key: 'description',
+    author: ticket.isMine ? 'me' : `client:${ticket.author.name ?? ''}`,
+    node: (position: GroupPosition) => (
+      <MessageBubble
+        own={ticket.isMine}
+        position={position}
+        meta={
+          <>
+            <span className="font-semibold text-foreground">{ticket.isMine ? t('page.you') : (ticket.author.name ?? t('page.colleague'))}</span>, {when(ticket.createdOn)}
+          </>
+        }
+      >
+        <Markdown text={ticket.description} />
+        {files(ticket.attachments)}
+      </MessageBubble>
+    ),
+  };
   const entries: Entry[] = [
-    {
-      at: ticket.createdOn,
-      key: 'description',
-      author: ticket.isMine ? 'me' : `client:${ticket.author.name ?? ''}`,
-      node: (position: GroupPosition) => (
-        <MessageBubble
-          own={ticket.isMine}
-          position={position}
-          meta={
-            <>
-              <span className="font-semibold text-foreground">{ticket.isMine ? t('page.you') : (ticket.author.name ?? t('page.colleague'))}</span>, {when(ticket.createdOn)}
-            </>
-          }
-        >
-          <Markdown text={ticket.description} />
-          {files(ticket.attachments)}
-        </MessageBubble>
-      ),
-    },
+    ...(openingMessageMatches(ticket) ? [] : [opening]),
     ...ticket.messages.map((m) => ({
       at: m.createdOn,
       key: m.messageId,
@@ -233,7 +253,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
     })),
     ...ticket.events
       .filter((e) => e.kind !== 'created')
-      .map((e, index) => {
+      .flatMap<Entry>((e, index) => {
         const text =
           e.kind === 'status'
             ? t('page.events.status', { from: status(String(e.payload.from)), to: status(String(e.payload.to)) })
@@ -245,11 +265,12 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
                   ? t('page.events.mergedInto', { number: formatTicketRef(ticket.mergedInto.number) })
                   : t('page.events.merged')
                 : null;
+        if (!text) return [];
         return {
           at: e.createdOn,
           key: `event-${index}`,
           author: null,
-          node: () => text && (
+          node: () => (
             <TimelineEvent>
               {text}, {when(e.createdOn)}
             </TimelineEvent>
@@ -268,6 +289,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
     closeRequested: ticket.closeRequested,
     can: ticket.can,
     labels: {
+      solvedQuestion: t('page.solvedQuestion'),
       confirm: t('page.confirm'),
       reopen: t('page.reopen'),
       reopenHint: t('page.reopenHint'),
@@ -313,30 +335,92 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
       },
     },
   };
+  const conversation = ticket.chat && ticket.can.reply && ticket.status !== 'resolved';
+  const statusLine = (
+    <StatusLine
+      status={ticket.status}
+      deadline={ticket.nextReply && (
+        <p className="text-sm text-secondary-foreground" data-next-reply={ticket.nextReply.kind} data-next-reply-late={ticket.nextReply.late ? '' : undefined}>
+          {ticket.nextReply.late
+            ? t(`page.nextReply.late_${ticket.nextReply.kind}`)
+            : t(`page.nextReply.${ticket.nextReply.kind}`, { when: deadline(ticket.nextReply.at) })}
+        </p>
+      )}
+      jump={conversation ? undefined : ticket.status === 'resolved' && (ticket.can.confirm || ticket.can.reopen)
+        ? { href: '#ticket-actions', label: t('list.review') }
+        : ticket.can.reply ? { href: '#field-body', label: t('list.reply') } : undefined}
+      labels={{
+        label: t('page.steps.label'),
+        created: t('page.steps.created'),
+        work: t('page.steps.work'),
+        resolved: t('page.steps.resolved'),
+        current: t('page.steps.current'),
+        turn: t(`page.turn.${ticket.turn}`),
+      }}
+    />
+  );
+  const history = (
+    <CardContent className={cn('flex min-w-0 flex-col gap-5 pt-4', conversation && 'gap-4 pt-3')}>
+      <FindInView />
+      {earlierLink(ticket.shown, ticket.hasEarlier) === 'link' && (
+        <Link href={`${ticketPath(ticket.number, 'client')}?shown=${ticket.shown + TIMELINE_PAGE}`} className="inline-flex min-h-control items-center self-start text-sm text-link underline-offset-2 hover:underline">
+          {t('page.showEarlier')}
+        </Link>
+      )}
+      {earlierLink(ticket.shown, ticket.hasEarlier) === 'limit' && <p className="text-sm text-muted-foreground">{t('page.earlierLimit', { count: ticket.shown })}</p>}
+      {entries.map((entry, index) => (
+        <div data-search-entry="" key={entry.key} id={index === entries.length - 1 ? 'ticket-latest' : undefined} tabIndex={index === entries.length - 1 ? -1 : undefined}
+          className={cn('flex min-w-0 scroll-mt-20 flex-col rounded-control focus-visible:ring-2 focus-visible:ring-ring', (groups[index] === 'middle' || groups[index] === 'last') && '-mt-4')}>
+          {entry.node(groups[index]!)}
+        </div>
+      ))}
+      {ticket.aiThinking && <AiThinking labels={{ title: tt('thinking'), hint: tt('thinkingHint') }} />}
+      {/* Ответ Теза приходит без перехода: о нём сообщает постоянная невидимая область (HDA2, У3). */}
+      <TezAnnouncer
+        last={lastAi ? { id: lastAi.messageId, kind: lastAi.aiPayload?.kind ?? null } : null}
+        labels={{ answered: tt('live.answered'), handedOff: tt('live.handedOff'), ack: tt('ack.title') }}
+      />
+      {/* Ответ сотрудника или помощника появляется без обновления страницы (веха C0, ТЗ 19.9). */}
+      <Suspense>
+        <LiveRefresh url={ticketStreamUrl(ticket.number)} since={ticket.liveSince} labels={{ fresh: t('page.live.fresh'), refresh: t('page.live.refresh') }} />
+      </Suspense>
+    </CardContent>
+  );
   return (
     <>
       <NoticesRead number={ticket.number} />
-      <Link href="/tickets" prefetch={false} className="inline-flex min-h-control items-center self-start text-sm text-link underline-offset-2 hover:underline">
-        {t('new.back')}
-      </Link>
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-semibold text-secondary-foreground">{label}</span>
-          <CopyButton text={label} label={t('page.copy', { number: label })} copiedLabel={t('page.copied')} />
+      <div data-wide className="flex min-w-0 flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-x-3 text-sm">
+          <Link href="/tickets" prefetch={false} className="inline-flex min-h-control items-center gap-1.5 rounded-control text-link underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+            <ArrowLeft className="size-meta-icon" aria-hidden />
+            {t('new.back')}
+          </Link>
+          <span aria-hidden className="h-4 w-px bg-border" />
+          <div className="flex items-center">
+            <span className="font-semibold text-secondary-foreground tabular-nums">{label}</span>
+            <CopyButton text={label} label={t('page.copy', { number: label })} copiedLabel={t('page.copied')} />
+          </div>
         </div>
-        <PageTitle className="break-words">{ticket.title}</PageTitle>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
+        <PageTitle className="wrap-anywhere">{ticket.title}</PageTitle>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-secondary-foreground">
           <TicketStatusLabel status={ticket.status} label={status(ticket.status)} />
           <span>{t(`types.${ticket.type}`)}</span>
-          <span className="text-muted-foreground">{ticket.visibility === 'org' ? t('page.visibleOrg') : t('page.visiblePrivate')}</span>
+          <span className="inline-flex items-center gap-1.5">
+            {ticket.visibility === 'org' ? <Users aria-hidden className="size-meta-icon shrink-0" /> : <LockKeyhole aria-hidden className="size-meta-icon shrink-0" />}
+            {ticket.visibility === 'org' ? t('page.visibleOrg') : t('page.visiblePrivate')}
+          </span>
+          {attachments.length > 0 && (
+            <a href="#ticket-files" className="inline-flex min-h-control items-center gap-1 rounded-control px-1 text-link hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+              <Paperclip className="size-meta-icon" aria-hidden />
+              {t('page.files')} ({attachments.length})
+            </a>
+          )}
+          {conversation && (
+            <a href="#field-body" className="ms-auto inline-flex min-h-control items-center gap-1.5 rounded-control px-2 font-semibold text-link outline-none hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring">
+              <Reply aria-hidden className="size-meta-icon" />{t('list.reply')}
+            </a>
+          )}
         </div>
-        {ticket.nextReply && (
-          <p className="text-sm" data-next-reply={ticket.nextReply.kind} data-next-reply-late={ticket.nextReply.late ? '' : undefined}>
-            {ticket.nextReply.late
-              ? t(`page.nextReply.late_${ticket.nextReply.kind}`)
-              : t(`page.nextReply.${ticket.nextReply.kind}`, { when: deadline(ticket.nextReply.at) })}
-          </p>
-        )}
         {ticket.createdByStaff && <p className="text-sm text-muted-foreground">{t('page.createdByStaff')}</p>}
         {ticket.merged && (
           <p className="text-sm" data-merged>
@@ -390,77 +474,59 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
 
       {/* От 1024 px переписка слева, "Сведения" справа колонкой 320 px, как на холсте (метка Т5; сверка 14.12, решение
           0389 п. 25). Ниже 1024 px колонка уходит под форму ответа. */}
-      <div data-wide className="grid grid-cols-1 items-start gap-6 laptop:grid-cols-[minmax(0,1fr)_var(--spacing-ticket-side)] laptop:gap-x-8">
-        <div className="flex min-w-0 flex-col gap-6">
-          <StatusLine
-            status={ticket.status}
-            labels={{
-              label: t('page.steps.label'),
-              created: t('page.steps.created'),
-              work: t('page.steps.work'),
-              resolved: t('page.steps.resolved'),
-              current: t('page.steps.current'),
-              turn: t(`page.turn.${ticket.turn}`),
-            }}
-          />
+      <div data-wide className="grid grid-cols-1 items-start gap-4 laptop:grid-cols-[minmax(0,1fr)_var(--spacing-ticket-side)] laptop:gap-x-6">
+        <div className="flex min-w-0 flex-col gap-4">
+          {!conversation && statusLine}
 
           <ChatGameLayout gameMessages={ticket.chat ? gameMessages(ticket.messages) : []} replyFieldId="field-body">
           {/* Границы Suspense вокруг чата и живого обновления (решение 0470, п. 8): у них нет серверных действий и своих
               запросов, сервер рисует их сразу в первом ответе, а браузер оживляет каждую отдельной задачей. Действия и форма
               ответа вне границ: их серверные действия с параметрами сервер шифрует асинхронно, и в границе они пришли бы
               отдельной частью ответа после подвала (CLS 0,106 в замере треда RD1). */}
-          {/* Онлайн-чат (веха C3, CH-39, CH-41): кто отвечает или срок ответа, "Поддержка Smartup печатает". */}
-          {ticket.chat && ticket.status !== 'closed' && (
-            <Suspense>
-              <PortalChatBar
-                number={ticket.number}
-                locale={locale}
-                timeZone={d.timeZone}
-                labels={{
-                  aiWithStaff: tc('aiWithStaff'),
-                  aiDue: tc.raw('aiDue') as string,
-                  waitingStaff: tc('waitingStaff'),
-                  staffInChat: tc('staffInChat'),
-                  staffDue: tc.raw('staffDue') as string,
-                  async: tc('async'),
-                  typing: tc('typing'),
-                  // Мини-игра при ожидании ответа (план GAME1): строки без форматирования, подстановки заполняет браузер.
-                  game: waitGameLabels((key) => tc.raw(`game.${key}`)),
-                }}
-              />
-            </Suspense>
-          )}
-
-          <Card>
-            <CardContent className="flex flex-col gap-5 pt-4">
-              <h2 className="sr-only">{t('page.history')}</h2>
-              {earlierLink(ticket.shown, ticket.hasEarlier) === 'link' && (
-                <Link href={`${ticketPath(ticket.number, 'client')}?shown=${ticket.shown + TIMELINE_PAGE}`} className="inline-flex min-h-control items-center self-start text-sm text-link underline-offset-2 hover:underline">
-                  {t('page.showEarlier')}
-                </Link>
+          <Card className="min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 border-b border-border px-4 py-2">
+              <SectionTitle className="flex items-center gap-2 py-1" size="sub">
+                <MessagesSquare aria-hidden className="size-meta-icon shrink-0 text-link" />
+                {conversation && ticket.mode === 'live' ? tc('compose.history') : t('page.history')}
+              </SectionTitle>
+              {entries.length > 1 && (
+                <a href="#ticket-latest" title={t('page.latest')} className="inline-flex min-h-control min-w-control items-center justify-center gap-1 rounded-control text-sm font-medium text-link hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                  <span className="max-tablet:sr-only">{t('page.latest')}</span><ArrowDown aria-hidden className="size-meta-icon" />
+                </a>
               )}
-              {earlierLink(ticket.shown, ticket.hasEarlier) === 'limit' && <p className="text-sm text-muted-foreground">{t('page.earlierLimit', { count: ticket.shown })}</p>}
-              {entries.map((entry, index) => (
-                <div key={entry.key} className={cn('flex flex-col', (groups[index] === 'middle' || groups[index] === 'last') && '-mt-4')}>
-                  {entry.node(groups[index]!)}
-                </div>
-              ))}
-              {ticket.aiThinking && <AiThinking labels={{ title: tt('thinking'), hint: tt('thinkingHint') }} />}
-              {/* Ответ Теза приходит без перехода: о нём сообщает постоянная невидимая область (HDA2, У3). */}
-              <TezAnnouncer
-                last={lastAi ? { id: lastAi.messageId, kind: lastAi.aiPayload?.kind ?? null } : null}
-                labels={{ answered: tt('live.answered'), handedOff: tt('live.handedOff'), ack: tt('ack.title') }}
-              />
-              {/* Ответ сотрудника или помощника появляется без обновления страницы (веха C0, ТЗ 19.9). */}
+            </div>
+            {/* Онлайн-чат (веха C3, CH-39, CH-41): кто отвечает или срок ответа, "Поддержка Smartup печатает". */}
+            {ticket.chat && ticket.status !== 'closed' && (
               <Suspense>
-                <LiveRefresh url={ticketStreamUrl(ticket.number)} since={ticket.liveSince} labels={{ fresh: t('page.live.fresh'), refresh: t('page.live.refresh') }} />
+                <PortalChatBar
+                  number={ticket.number}
+                  locale={locale}
+                  timeZone={d.timeZone}
+                  labels={{
+                    aiWithStaff: tc('aiWithStaff'),
+                    aiDue: tc.raw('aiDue') as string,
+                    waitingStaff: tc('waitingStaff'),
+                    staffInChat: tc('staffInChat'),
+                    staffDue: tc.raw('staffDue') as string,
+                    async: tc('async'),
+                    typing: tc('typing'),
+                    live: tc('compose.live'),
+                    // Мини-игра при ожидании ответа (план GAME1): строки без форматирования, подстановки заполняет браузер.
+                    game: waitGameLabels((key) => tc.raw(`game.${key}`)),
+                  }}
+                />
               </Suspense>
-            </CardContent>
+            )}
+            {conversation && !query.shown ? (
+              <ChatHistory key={ticket.number} label={tc('compose.history')} latest={entries.at(-1)?.key ?? ''} fresh={tc('compose.fresh')}>
+                {history}
+              </ChatHistory>
+            ) : history}
           </Card>
 
-          {ticket.csat && <p className="text-sm">{t('page.rate.done', { score: ticket.csat.score })}</p>}
+          {ticket.csat && <p className="text-sm font-medium text-secondary-foreground">{t('page.rate.done', { score: ticket.csat.score })}</p>}
 
-          <TicketActions part="main" {...ticketActions} />
+          <TicketActions part="main" {...ticketActions} deferClose={ticket.can.reply} />
 
           {ticket.chat && ticket.can.reply && <ChatGameSlot />}
           </ChatGameLayout>
@@ -469,12 +535,17 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
               userId={client.actor.userId}
               number={ticket.number}
               chat={ticket.chat && ticket.mode === 'live'}
+              initialBody={ticket.chat && ticket.isMine && !done ? chatFirstBody(query.fromChat) : ''}
               sent={done === 'replied'}
               accept={acceptOf(ALLOWED_FILE_EXTENSIONS)}
               maxFiles={MAX_FILES_PER_MESSAGE}
               labels={{
                 reply: t('page.reply'),
                 placeholder: t('page.replyPlaceholder'),
+                restored: t('page.restored'),
+                addQuestion: t('page.addQuestion'),
+                shortcut: t('page.shortcut'),
+                emptyReply: t('page.emptyReply'),
                 send: t('page.send'),
                 sending: t('page.sending'),
                 busy: t('files.busy'),
@@ -483,37 +554,52 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
                 ),
                 // Пометка "не отправлено" живого чата (веха C7, поток Д).
                 unsent: unsentLabels(tc),
-                files: {
-                  add: t('files.add'),
-                  hint: t('files.hint'),
-                  remove: t.raw('files.remove') as string,
-                  uploading: t.raw('files.uploading') as string,
-                  ready: t('files.ready'),
-                  failed: t('files.failed'),
-                  errors: fileErrors,
-                },
+                files: await messageFileLabels(),
+                ...(ticket.chat ? { chatTools: { removeFailed: tc('compose.removeFailed'), keepOpen: tc('compose.keepOpen') } } : {}),
               }}
             />
           )}
 
-          {ticket.can.continueIn && <ContinueIn number={ticket.number} locale={locale} error={query.continue} />}
+          {ticket.can.reply && ticket.can.requestClose && <TicketActions part="close" {...ticketActions} />}
         </div>
-        <aside aria-labelledby="ticket-facts" data-testid="ticket-facts">
+        <aside aria-labelledby="ticket-facts" data-testid="ticket-facts" className="flex min-w-0 flex-col gap-4">
+          {conversation && statusLine}
           <Card>
             <CardContent className="flex flex-col gap-3 pt-4">
-              <SectionTitle id="ticket-facts">{t('page.facts.title')}</SectionTitle>
+              <SectionTitle id="ticket-facts" className="flex items-center gap-2 border-b border-border pb-3">
+                <Info className="size-meta-icon text-link" aria-hidden />{t('page.facts.title')}
+              </SectionTitle>
               <InfoList
                 items={[
                   { label: t('page.facts.created'), value: when(ticket.createdOn) },
                   { label: t('page.facts.type'), value: t(`types.${ticket.type}`) },
                   { label: t('page.facts.impact'), value: t(`impacts.${ticket.impact}`) },
-                  { label: t('page.facts.visibility'), value: t(`visibilities.${ticket.visibility}`) },
-                  { label: t('page.facts.due'), value: ticket.nextReply && !ticket.nextReply.late ? deadline(ticket.nextReply.at) : null },
+                  { label: t('page.facts.visibility'), value: ticket.visibility === 'org' ? t('visibilities.org') : t('page.visiblePrivate') },
                 ]}
               />
               <TicketActions part="side" {...ticketActions} />
             </CardContent>
           </Card>
+          {attachments.length > 0 && (
+            <Card id="ticket-files" tabIndex={-1} className="scroll-mt-20 p-4 focus-visible:ring-2 focus-visible:ring-ring">
+              <SectionTitle size="sub" className="flex items-center gap-2">
+                <Paperclip aria-hidden className="size-meta-icon shrink-0 text-link" />{t('page.threadFiles')}
+              </SectionTitle>
+              <ul className="mt-2 max-h-64 divide-y divide-border overflow-y-auto">
+                {attachments.map((file) => (
+                  <li key={file.attachmentId}>
+                    <a href={`#file-${file.attachmentId}`}
+                      className="flex min-h-control items-center gap-2 rounded-control px-1 py-2 text-sm text-link hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                      <FileText aria-hidden className="size-meta-icon shrink-0" />
+                      <span className="min-w-0 flex-1 wrap-anywhere">{t('page.jumpFile', { name: file.fileName })}</span>
+                      <span className="shrink-0 text-caption text-muted-foreground">{sizeOf(file.size)}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          {ticket.can.continueIn && <ContinueIn number={ticket.number} locale={locale} error={query.continue} />}
         </aside>
       </div>
     </>
@@ -532,19 +618,21 @@ async function ContinueIn({ number, locale, error }: { number: number; locale: L
   const t = await getTranslations('client.tickets.page.continue');
   const base = `/${locale}${ticketPath(number, 'client')}/continue`;
   return (
-    <section id="continue" aria-labelledby="continue-title" data-continue className="flex flex-col gap-2 text-sm">
-      <h2 id="continue-title" className="font-medium">
-        {t('title')}
-      </h2>
-      <p className="text-muted-foreground">{t('text')}</p>
-      {error && CONTINUE_ERRORS.has(error) && <Alert tone="danger">{t(`errors.${error as 'closed'}`)}</Alert>}
-      <div className="flex flex-wrap gap-2">
-        {CONTINUE_CHANNELS.filter((via) => channels.includes(via)).map((via) => (
-          <a key={via} href={`${base}?via=${via}`} target="_blank" rel="noopener" data-continue-via={via} className={buttonVariants({ variant: 'secondary' })}>
-            {t(via)}
-          </a>
-        ))}
-      </div>
-    </section>
+    <Card asChild>
+      <section id="continue" aria-labelledby="continue-title" data-continue className="flex flex-col gap-3 p-4 text-sm">
+        <h2 id="continue-title" className="font-semibold">
+          {t('title')}
+        </h2>
+        <p className="text-muted-foreground">{t('text')}</p>
+        {error && CONTINUE_ERRORS.has(error) && <Alert tone="danger">{t(`errors.${error as 'closed'}`)}</Alert>}
+        <div className="flex flex-wrap gap-2">
+          {CONTINUE_CHANNELS.filter((via) => channels.includes(via)).map((via) => (
+            <a key={via} href={`${base}?via=${via}`} target="_blank" rel="noopener" data-continue-via={via} className={buttonVariants({ variant: 'secondary' })}>
+              {t(via)}
+            </a>
+          ))}
+        </div>
+      </section>
+    </Card>
   );
 }

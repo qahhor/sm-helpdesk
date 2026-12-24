@@ -1,8 +1,8 @@
 import 'server-only';
 import { parse } from './guards';
-import { DEFAULT_LOCALE, isLocale } from '@/i18n/locales';
-import { and, desc, eq, or, type SQL, sql } from 'drizzle-orm';
-import { containsText } from '@/db/contains';
+import { DEFAULT_LOCALE, isLocale, LOCALES } from '@/i18n/locales';
+import { and, count, desc, eq, inArray, or, type SQL, sql } from 'drizzle-orm';
+import { searchText } from '@/db/search';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { type StaffContext, writeAudit } from '@/modules/hdc/api';
@@ -14,12 +14,14 @@ import { articleNumbersForStaff } from '@/modules/hdk/api/article-numbers';
 import { readPublishedSolution } from '@/modules/hdk/api/articles';
 import { canBindSolutions } from '@/modules/hdk/api/levels';
 import type { TemplateLabels } from '@/modules/hdk/api/doc';
-import { ticketNumbersTx } from '@/modules/hdt/api/dev-tasks';
+import { TICKET_PREFIX } from '@/lib/ticket-ref';
+import { sourceByNumberTx, sourceTitlesTx } from '@/modules/hdt/api/candidate-sources';
+import { candidatePosition, CANDIDATE_FOCUS, CANDIDATE_SORTS, type CandidateSort } from './candidate-queue';
 import { HdaError } from '../error';
 import { candidateWithSourcesTx, decideCandidateTx, openCandidateTx } from '../core/candidates';
 import { candidateConfig } from '../candidates/run';
 import { CANDIDATE_REJECT_REASONS, CANDIDATE_STATUSES, type CandidateRejectReason, type CandidateStatus } from '../pref';
-import { type CandidateFinding, solutionCandidates } from '../schema';
+import { type CandidateFinding, candidateSources, solutionCandidates } from '../schema';
 
 // Модуль hda, слой api: очередь кандидатов и решение из кандидата (ТЗ FR-CAND-04, 06, 09; план M5c, задача 10,
 // решение 29). Читают и решают сотрудники с правом app.kb_can_bind во "Внутреннем", куда ложится черновик из кандидата
@@ -33,65 +35,91 @@ async function requireWriter(ctx: StaffContext): Promise<void> {
   if (!(await canWorkCandidates(ctx))) throw new HdaError('forbidden');
 }
 
-export type CandidateRow = { candidateId: string; title: string; moduleId: string | null; status: CandidateStatus; sourceCount: number; orgCount: number; createdOn: Date };
+export type CandidateRow = {
+  candidateId: string; title: string; moduleId: string | null; status: CandidateStatus; sourceCount: number;
+  orgCount: number; createdOn: Date; locale: string; findingCount: number;
+};
 
-/** Курсор очереди: число источников, организаций, время создания и идентификатор последней строки страницы. */
-const CURSOR = /^(\d{1,9}),(\d{1,9}),(\d{4}-\d{2}-\d{2}T[\d:.]+Z),([0-9a-f-]{36})$/;
 const listInput = z.strictObject({
   moduleId: z.uuid().optional(),
   q: z.string().trim().max(200).optional(),
-  status: z.enum(CANDIDATE_STATUSES).optional(),
-  after: z.string().max(120).regex(CURSOR).optional(),
+  status: z.enum([...CANDIDATE_STATUSES, 'all']).default('new'),
+  locale: z.enum(LOCALES).optional(),
+  focus: z.enum(CANDIDATE_FOCUS).optional(),
+  sort: z.enum(CANDIDATE_SORTS).default('sources'),
+  after: z.string().max(120).optional(),
   limit: z.number().int().min(1).max(200).optional(),
 });
 
-export type CandidatePage = { rows: CandidateRow[]; next: string | null };
+export { isCandidateCursor } from './candidate-queue';
 
-/** Похоже ли значение из адреса на курсор очереди: страница не передаёт чужое значение и не падает на нём. */
-export const isCandidateCursor = (value: string | undefined): value is string => !!value && value.length <= 120 && CURSOR.test(value);
+export type CandidatePage = { rows: CandidateRow[]; next: string | null; counts: Record<CandidateStatus, number> };
 
-/**
- * Очередь (8.12): по умолчанию новые; больше источников и организаций сверху (FR-CAND-04). Страницами по курсору
- * (HDA1, часть И, находка У7): раньше список обрезался на 200 без признака, что есть ещё.
- */
+const c = solutionCandidates;
+const findingCount = sql<number>`jsonb_array_length(${c.findings})`;
+const created = sql`date_trunc('milliseconds', ${c.createdOn})`;
+const orderKeys = {
+  sources: ['sources', 'orgs', 'on', 'id'],
+  orgs: ['orgs', 'sources', 'on', 'id'],
+  recent: ['on', 'id'],
+} as const;
+const columns = { sources: sql`${c.sourceCount}`, orgs: sql`${c.orgCount}`, on: created, id: sql`${c.candidateId}` };
+
+export function candidateCursor(row: CandidateRow, sort: CandidateSort): string {
+  const prefix = sort === 'sources' ? '' : sort + ':';
+  return prefix + [row.sourceCount, row.orgCount, row.createdOn.toISOString(), row.candidateId].join(',');
+}
+
+/** Счётчики по всему отбору. Только список ограничен статусом и курсором (FR-CAND-04). */
 export async function listCandidates(ctx: StaffContext, input: unknown): Promise<CandidatePage> {
   await requireWriter(ctx);
   const data = parse(listInput, input ?? {});
   const limit = data.limit ?? 100;
-  const where: SQL[] = [eq(solutionCandidates.status, data.status ?? 'new')];
-  if (data.moduleId) where.push(eq(solutionCandidates.moduleId, data.moduleId));
-  if (data.q) where.push(or(containsText(solutionCandidates.title, data.q), containsText(solutionCandidates.problem, data.q))!);
-  const cursor = data.after ? CURSOR.exec(data.after) : null;
-  if (cursor) {
-    const on = new Date(cursor[3]!);
-    if (Number.isNaN(on.getTime())) throw new HdaError('invalid_input');
-    // Все столбцы порядка по убыванию: сравнение строк целиком даёт следующую страницу. Время в курсоре с точностью до
-    // миллисекунд, в базе до микросекунд: сравнение с обрезанным временем, порядок с тем же обрезанием.
-    where.push(sql`(${solutionCandidates.sourceCount}, ${solutionCandidates.orgCount}, date_trunc('milliseconds', ${solutionCandidates.createdOn}), ${solutionCandidates.candidateId}) < (${Number(cursor[1])}, ${Number(cursor[2])}, ${on.toISOString()}::timestamptz, ${cursor[4]}::uuid)`);
-  }
-  const rows = await withActor(ctx.actor, (tx) =>
-    tx
-      .select({
-        candidateId: solutionCandidates.candidateId,
-        title: solutionCandidates.title,
-        moduleId: solutionCandidates.moduleId,
-        status: solutionCandidates.status,
-        sourceCount: solutionCandidates.sourceCount,
-        orgCount: solutionCandidates.orgCount,
-        createdOn: solutionCandidates.createdOn,
-      })
-      .from(solutionCandidates)
-      .where(and(...where))
-      .orderBy(desc(solutionCandidates.sourceCount), desc(solutionCandidates.orgCount), desc(sql`date_trunc('milliseconds', ${solutionCandidates.createdOn})`), desc(solutionCandidates.candidateId))
-      .limit(limit + 1),
-  );
-  const page = rows.slice(0, limit);
-  const last = page.at(-1);
-  return { rows: page, next: rows.length > limit && last ? `${last.sourceCount},${last.orgCount},${last.createdOn.toISOString()},${last.candidateId}` : null };
+  const position = candidatePosition(data.after);
+  if (data.after !== undefined && position?.sort !== data.sort) throw new HdaError('invalid_input');
+  const keys = orderKeys[data.sort];
+  return withActor(ctx.actor, async (tx) => {
+    const where: SQL[] = [];
+    if (data.moduleId) where.push(eq(c.moduleId, data.moduleId));
+    if (data.locale) where.push(eq(c.locale, data.locale));
+    if (data.focus === 'findings') where.push(sql`${findingCount} > 0`);
+    if (data.focus === 'many') where.push(sql`${c.orgCount} > 1`);
+    if (data.focus === 'single') where.push(eq(c.sourceCount, 1));
+    if (data.q) {
+      const ref = data.q.toUpperCase().startsWith(TICKET_PREFIX) ? data.q.slice(TICKET_PREFIX.length) : '';
+      if (/^\d{1,12}$/.test(ref)) {
+        const id = await sourceByNumberTx(tx, Number(ref));
+        where.push(id ? inArray(c.candidateId, tx.select({ id: candidateSources.candidateId }).from(candidateSources).where(eq(candidateSources.ticketId, id))) : sql`false`);
+      } else {
+        for (const word of new Set(data.q.split(/\s+/))) where.push(or(searchText(c.title, word), searchText(c.problem, word))!);
+      }
+    }
+    const totals = await tx.select({ status: c.status, total: count() }).from(c).where(and(...where)).groupBy(c.status);
+    const counts = { new: 0, accepted: 0, merged: 0, rejected: 0 };
+    for (const item of totals) counts[item.status] = item.total;
+    if (data.status !== 'all') where.push(eq(c.status, data.status));
+    if (position) {
+      const values = { sources: sql`${position.sources}`, orgs: sql`${position.orgs}`, on: sql`${position.on}::timestamptz`, id: sql`${position.id}::uuid` };
+      // Те же ключи, что в ORDER BY. Время в базе хранится точнее курсора.
+      const tuple = (fields: typeof columns) => sql.join(keys.map((key) => fields[key]), sql`, `);
+      where.push(sql`(${tuple(columns)}) < (${tuple(values)})`);
+    }
+    const rows = await tx.select({
+      candidateId: c.candidateId, title: c.title, moduleId: c.moduleId, status: c.status, locale: c.locale,
+      sourceCount: c.sourceCount, orgCount: c.orgCount, createdOn: c.createdOn, findingCount,
+    }).from(c).where(and(...where)).orderBy(...keys.map((key) => desc(columns[key]))).limit(limit + 1);
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+    return { rows: page, counts, next: rows.length > limit && last ? candidateCursor(last, data.sort) : null };
+  });
 }
 
 export type CandidateCard = CandidateRow & {
-  locale: string;
+  articleNumber: number | null;
+  rejectComment: string | null;
+  decidedOn: Date | null;
+  newSources: number;
+  sources: { number: number; title: string }[];
   problem: string;
   steps: string[];
   findings: CandidateFinding[];
@@ -120,13 +148,13 @@ export async function candidateCard(ctx: StaffContext, input: unknown): Promise<
   const loaded = await withActor(ctx.actor, async (tx) => {
     const found = await candidateWithSourcesTx(tx, id);
     if (!found) return null;
-    const numbers = await ticketNumbersTx(tx, found.ticketIds);
-    return { row: found.row, tickets: [...numbers.values()].sort((a, b) => a - b) };
+    return { row: found.row, sources: await sourceTitlesTx(tx, found.ticketIds) };
   });
   if (!loaded) return null;
   const { row } = loaded;
   const nearest = row.embedding ? await nearestPublished(ctx.actor, { vector: row.embedding }) : null;
-  const number = nearest ? ((await articleNumbersForStaff(ctx, [nearest.articleId])).get(nearest.articleId) ?? null) : null;
+  const numbers = await articleNumbersForStaff(ctx, [...(nearest ? [nearest.articleId] : []), ...(row.articleId ? [row.articleId] : [])]);
+  const number = nearest ? numbers.get(nearest.articleId) ?? null : null;
   const title = number ? ((await readPublishedSolution(ctx, { number, locale: row.locale }).catch(() => null))?.title ?? null) : null;
   const similar = nearest ? { ...nearest, number, title } : null;
   const similarAbove = nearest !== null && nearest.similarity >= (await candidateConfig()).publishedSimilarity;
@@ -144,7 +172,13 @@ export async function candidateCard(ctx: StaffContext, input: unknown): Promise<
     findings: row.findings,
     rejectReason: row.rejectReason,
     articleId: row.articleId,
-    sourceTickets: loaded.tickets,
+    articleNumber: row.articleId ? numbers.get(row.articleId) ?? null : null,
+    rejectComment: row.rejectComment,
+    decidedOn: row.decidedOn,
+    newSources: Math.max(0, row.sourceCount - (row.rejectedAtSourceCount ?? row.sourceCount)),
+    findingCount: row.findings.length,
+    sources: loaded.sources,
+    sourceTickets: loaded.sources.map((item) => item.number),
     similar,
     similarAbove,
   };

@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { signInAsCustom, uniqueSub, withOwnAddress } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
+import { createClientTicket } from './helpers/tickets';
 import { openStaffSection } from './helpers/staff-nav';
 
 // Организации в рабочем месте и роль участника (FR-ID-13, FR-ADM-02, ТЗ 14.3).
@@ -71,7 +72,8 @@ test('смена роли со старым входом просит войти
   await page.getByRole('link', { name: company }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(company);
   await page.locator('[data-tab="people"]').click();
-  await expect(page).toHaveURL(/\?tab=people$/);
+  await expect(page).toHaveURL(/\?tab=people&list=/);
+  expect(new URLSearchParams(new URL(page.url()).searchParams.get('list')!).get('q')).toBe(company);
   const card = page.url();
   await page.getByRole('row', { name: new RegExp(name) }).getByRole('button', { name: 'Сделать администратором' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Сделать администратором' }).click();
@@ -88,13 +90,28 @@ test('смена роли со старым входом просит войти
 test.describe('первая линия', () => {
   test.use({ storageState: storageStateOf('l1') });
 
-  test('видит организации и участников, но не кнопки управления', async ({ page }) => {
+  test('видит организации и участников, но не кнопки управления', async ({ page, browser }) => {
+    // Пустая база не содержит обращений ACME Trade. Сценарий не зависит от порядка запуска файлов.
+    await createClientTicket(browser, 'Не вижу накладную в списке организации');
     // Точное название: тест portal-access каждый прогон заводит организацию "ACME <число>".
     await page.goto('/ru/agent/organizations?q=ACME%20Trade');
+    const people = main(page).locator('select[name=people]');
+    if (!(await people.isVisible())) await main(page).locator('label[for=org-toggle]').click();
+    await people.selectOption('with');
+    await main(page).getByRole('button', { name: 'Найти' }).click();
+    await expect(page).toHaveURL(/people=with/);
+    await expect(main(page).locator('[data-orgs-table]')).toContainText('501');
     await page.getByRole('link', { name: 'ACME Trade' }).click();
+    await expect(main(page).getByRole('link', { name: 'Организации', exact: true })).toHaveAttribute('href', /q=ACME\+Trade&people=with/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('ACME Trade');
     // Вкладка "Обращения" по умолчанию: обращения организации таблицей, "Обращение за клиента" в шапке.
     await expect(page.getByTestId('org-tickets')).toBeVisible();
+    const history = page.getByTestId('org-tickets');
+    const find = history.getByRole('searchbox');
+    await find.fill('SUP-999999999999');
+    await expect(history.getByRole('row')).toHaveCount(0);
+    await history.getByRole('button', { name: 'Сбросить фильтры' }).click();
+    await expect(history.getByRole('row').last()).toBeVisible();
     // Все обращения организации отбором org очереди "Все" (HDT2, И17), а не поиском по названию.
     await expect(page.getByTestId('org-all-tickets')).toHaveAttribute('href', /\/agent\/queues\?queue=all&org=[0-9a-f-]{36}$/);
     await expect(page.getByRole('link', { name: 'Обращение за клиента' })).toHaveAttribute('href', /\/ru\/agent\/tickets\/new\?org=/);
@@ -102,6 +119,14 @@ test.describe('первая линия', () => {
     await expect(page.getByRole('row', { name: /Алишер/ })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Сделать администратором' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Пригласить' })).toHaveCount(0);
+    await page.getByRole('row', { name: /Алишер/ }).getByRole('link', { name: 'История' }).click();
+    const feed = page.getByTestId('org-channel-feed');
+    const person = feed.locator('select[name=person]');
+    await expect(person).not.toHaveValue('');
+    await feed.getByRole('link', { name: 'Сбросить', exact: true }).click();
+    await expect(person).toHaveValue('');
+    await main(page).getByRole('link', { name: 'Организации', exact: true }).click();
+    await expect(main(page).locator('select[name=people]')).toHaveValue('with');
   });
 
   test('пустой поиск, слишком длинный запрос и неизвестная организация', async ({ page }) => {

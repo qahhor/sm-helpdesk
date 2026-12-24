@@ -10,14 +10,13 @@
 #   BACKUP_REMOTE     место выгрузки в записи rclone. Обязателен. Копии кладутся в подкаталог base.
 #   HUB_DIR           каталог с compose.prod.yaml (по умолчанию /opt/smartup-hub)
 #   BACKUP_DIR        каталог копий на сервере (по умолчанию /var/backups/smartup-hub)
-#   BASE_KEEP_DAYS    сколько суток хранить базовые копии на сервере (по умолчанию 15: две недельные копии)
+#   Старые базы удаляет только оператор после проверки цепочки и календаря (решение 0653).
 set -euo pipefail
 
 : "${BACKUP_RECIPIENT:?задайте BACKUP_RECIPIENT: открытый ключ age получателя копий}"
 : "${BACKUP_REMOTE:?задайте BACKUP_REMOTE: место выгрузки в записи rclone}"
 HUB_DIR="${HUB_DIR:-/opt/smartup-hub}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/smartup-hub}"
-BASE_KEEP_DAYS="${BASE_KEEP_DAYS:-15}"
 # Копия меньше этого размера считается пустой: pg_basebackup не отдал данные.
 MIN_BYTES=1024
 
@@ -47,7 +46,11 @@ fi
 mv "$part" "$file"
 
 rclone copy "$file" "$BACKUP_REMOTE/base"
-find "$BACKUP_DIR/base" -name 'base-*.tar.age' -mtime +"$BASE_KEEP_DAYS" -delete
+rclone cat "$BACKUP_REMOTE/base/${file##*/}" | cmp -s "$file" - || {
+  echo "Содержимое удалённой копии не подтверждено" >&2
+  exit 1
+}
+# При пропуске недели возраст файла не свидетельствует о наличии подходящей замены.
 date -u +%Y-%m-%dT%H:%M:%SZ > "$BACKUP_DIR/base/last-success"
 # Отметка в портале (план подготовки M9, задача 3, решение 6): по её возрасту задача ops.watch шлёт дежурным сигнал
 # backup_stale. Копия уже выгружена; если отметка не записалась, сценарий завершается ошибкой, чтобы это было видно.

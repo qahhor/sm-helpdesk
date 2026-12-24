@@ -1,36 +1,61 @@
+import { ChevronDown, CloudUpload, KeyRound, Search, UsersRound } from 'lucide-react';
+import Form from 'next/form';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { localizedTitle } from '@/i18n/page-metadata';
-import { getTranslations } from 'next-intl/server';
+import type { Locale } from '@/i18n/locales';
+import { Link } from '@/i18n/navigation';
+import { localizedHref } from '@/i18n/paths';
 import { firstParam } from '@/lib/search-params';
-import { hrmSettingsView, requireStaffActor } from '@/modules/hdu/api';
+import { listAudit } from '@/modules/hdc/api';
+import { previewHrmKpi } from '@/modules/hdt/api';
+import { hrmSettingsView, hrmWeek, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
+import { Button } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
+import { FilterChips } from '@/ui/components/FilterChips';
 import { Input } from '@/ui/components/input';
 import { PageHeader } from '@/ui/components/PageHeader';
-import { SectionCard } from '@/ui/components/SectionCard';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Tabs } from '@/ui/components/Tabs';
 import { settingsNav } from '../sections';
-import { checkHrmAction, linkHrmAction, setHrmKpiExportAction, unlinkHrmAction } from './actions';
+import { setHrmKpiExportAction } from './actions';
+import { ConnectionCheck } from './ConnectionCheck';
+import { criteria, directory, fields, filters, HRM_PATH, hrmHref, tabs, weekOf } from './directory';
+import { People } from './People';
+import { KpiReview, Schedule } from './Review';
 
 export const generateMetadata = localizedTitle('agent.settings.hrm.title');
 
-// "Настройки > Verifix" (план INT1, шаг INT1-6, решение 0436): HRM компании. Подключение ключами окружения, здесь его
-// состояние и проверка; выгрузка KPI за прошлый месяц включается выключателем (по умолчанию выключена); привязка
-// сотрудников портала к сотрудникам Verifix по идентификатору. Причины отсутствия портал не берёт.
-
 const DONE = new Set(['linked', 'unlinked', 'exportOn', 'exportOff']);
 const ERRORS = new Set(['forbidden', 'not_found', 'invalid_input', 'hrm_taken']);
-const CHECKS = new Set(['ok', 'not_connected', 'not_supported', 'unavailable', 'refused', 'bad_response']);
 
 export default async function HrmSettingsPage({ searchParams }: PageProps<'/[locale]/agent/settings/hrm'>) {
   const staff = await requireStaffActor({ roles: ['admin'] });
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.settings.hrm');
+  const ui = await getTranslations('agent.settings.hrm.ui');
+  const locale = (await getLocale()) as Locale;
   const query = await searchParams;
-  const view = await hrmSettingsView(staff);
+  const c = criteria(query);
+  const now = new Date();
+  const days = weekOf(now, c.week);
+  const [data, workdays, audit, nav] = await Promise.all([
+    c.tab === 'kpi' ? previewHrmKpi(staff, now) : hrmSettingsView(staff).then((view) => ({ view, batch: null })),
+    c.tab === 'week' ? hrmWeek(staff, days[0]!.day) : [],
+    c.tab === 'kpi' ? listAudit(staff, { action: 'hrm.kpi_exported', from: new Date(0), limit: 1 }) : null,
+    settingsNav('hrm'),
+  ]);
+  const { view, batch } = data;
   const done = firstParam(query.done);
   const error = firstParam(query.error);
-  const check = firstParam(query.check);
+  const role = (key: string) => t(`settings.staff.roles.${key}`);
+  const { visible, counts } = directory(view.staff, c, role);
+  const linked = view.staff.filter((r) => r.employeeId !== null).length;
+  const state = new URLSearchParams(fields(c)).toString();
+  const reset = hrmHref({ ...c, find: '', filter: 'all' });
+  const noLinks = !linked && c.tab !== 'people';
 
   return (
     <>
@@ -39,61 +64,79 @@ export default async function HrmSettingsPage({ searchParams }: PageProps<'/[loc
         breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('settings.title'), href: '/agent/settings' }, { label: s('title') }]}
         breadcrumbsLabel={t('breadcrumbs')}
       />
-      <SettingsLayout {...await settingsNav('hrm')}>
+      <SettingsLayout {...nav}>
         {done && DONE.has(done) && <Alert tone="success">{s(`done.${done}`)}</Alert>}
         {error && ERRORS.has(error) && <Alert tone="danger">{s(`errors.${error}`)}</Alert>}
-        {check && CHECKS.has(check) && <Alert tone={check === 'ok' ? 'success' : 'danger'}>{s(`check.${check}`)}</Alert>}
-        <p className="text-secondary-foreground">{s('intro')}</p>
-
-        <SectionCard title={s('connection.title')}>
-          <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="hrm-connection">
-            <StatusLabel tone={view.enabled ? 'green' : 'gray'}>{s(view.enabled ? 'connection.on' : 'connection.off')}</StatusLabel>
-            <span className="text-secondary-foreground">{s(view.enabled ? 'connection.onHint' : 'connection.offHint')}</span>
-          </p>
-          {view.enabled && (
-            <form action={checkHrmAction}>
-              <SubmitButton variant="secondary">{s('connection.check')}</SubmitButton>
-            </form>
-          )}
-        </SectionCard>
-
-        <SectionCard title={s('export.title')} description={s('export.hint')}>
-          <form action={setHrmKpiExportAction} className="flex flex-col gap-3" data-testid="hrm-export">
-            <input type="hidden" name="enabled" value={view.kpiExportEnabled ? 'false' : 'true'} />
-            <p className="text-sm">{s(view.kpiExportEnabled ? 'export.on' : 'export.off')}</p>
-            <SubmitButton variant={view.kpiExportEnabled ? 'secondary' : 'primary'} className="self-start">
-              {s(view.kpiExportEnabled ? 'export.disable' : 'export.enable')}
-            </SubmitButton>
-          </form>
-        </SectionCard>
-
-        <SectionCard title={s('staff.title')} description={s('staff.hint')}>
-          <ul className="flex flex-col divide-y divide-border" aria-label={s('staff.title')} data-testid="hrm-staff">
-            {view.staff.map((row) => (
-              <li key={row.userId} className="flex flex-wrap items-center gap-3 py-2 text-sm" data-hrm-user={row.userId}>
-                <span className="min-w-48 flex-1">
-                  <span className="block font-medium">{row.name}</span>
-                  <span className="block text-muted-foreground">{row.email}</span>
-                </span>
-                {row.employeeId !== null ? (
-                  <>
-                    <span>{s('staff.employee', { id: row.employeeId })}</span>
-                    <form action={unlinkHrmAction}>
-                      <input type="hidden" name="userId" value={row.userId} />
-                      <SubmitButton variant="ghost" size="small">{s('staff.unlink')}</SubmitButton>
-                    </form>
-                  </>
-                ) : (
-                  <form action={linkHrmAction} className="flex items-end gap-2">
-                    <input type="hidden" name="userId" value={row.userId} />
-                    <Input name="employeeId" inputMode="numeric" pattern="[0-9]{1,15}" required aria-label={s('staff.employeeLabel', { name: row.name })} className="w-40" />
-                    <SubmitButton variant="secondary" size="small">{s('staff.link')}</SubmitButton>
-                  </form>
-                )}
-              </li>
-            ))}
-          </ul>
-        </SectionCard>
+        <div className="@container min-w-0 space-y-4">
+          <div className="grid gap-3 @2xl:grid-cols-2">
+            <Card className="flex min-w-0 flex-col gap-3 p-4 text-sm" data-testid="hrm-connection">
+              <div className="flex flex-wrap items-center gap-2">
+                <KeyRound aria-hidden className="size-5 text-label-blue-fg" />
+                <h2 className="me-auto text-base font-semibold">{s('connection.title')}</h2>
+                <StatusLabel tone={view.enabled ? 'blue' : 'orange'}>{view.enabled ? ui('keys') : s('connection.off')}</StatusLabel>
+              </div>
+              <p className="flex-1 text-secondary-foreground">{ui(view.enabled ? 'access' : 'noKeys')}</p>
+              {view.enabled && <ConnectionCheck label={s('connection.check')} messages={{
+                ok: s('check.ok'), not_connected: s('check.not_connected'), not_supported: s('check.not_supported'),
+                refused: s('check.refused'), unavailable: s('check.unavailable'), bad_response: s('check.bad_response'),
+              }} />}
+              <details className="group">
+                <summary className="flex min-h-control-small w-fit cursor-pointer list-none items-center gap-1 rounded-control font-semibold text-link focus-visible:ring-2 focus-visible:ring-ring">
+                  {ui('setup')}<ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
+                </summary>
+                <div className="mt-2 space-y-2 rounded-control bg-card-soft p-3 wrap-anywhere">
+                  <p>{ui('step1')}</p>
+                  <code className="block text-caption" translate="no">VERIFIX_CLIENT_ID<br />VERIFIX_CLIENT_SECRET</code>
+                  <p>{ui('step2')}</p>
+                  <p className="text-label-orange-fg">{ui('limits')}</p>
+                </div>
+              </details>
+            </Card>
+            <Card className="flex min-w-0 flex-col gap-3 p-4 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <CloudUpload aria-hidden className="size-5 text-label-teal-fg" />
+                <h2 className="me-auto text-base font-semibold">{s('export.title')}</h2>
+                <StatusLabel tone={view.kpiExportEnabled ? 'blue' : 'gray'}>{ui(view.kpiExportEnabled ? 'on' : 'off')}</StatusLabel>
+              </div>
+              <p className="flex-1 text-secondary-foreground">{ui('schedule')}</p>
+              {view.kpiExportEnabled && <p className="text-label-orange-fg">{ui('pending')}</p>}
+              <form action={setHrmKpiExportAction} className="flex flex-wrap items-center gap-3" data-testid="hrm-export">
+                <input type="hidden" name="filters" value={state} />
+                <input type="hidden" name="enabled" value={view.kpiExportEnabled ? 'false' : 'true'} />
+                <SubmitButton variant="secondary" size="small">{s(view.kpiExportEnabled ? 'export.disable' : 'export.enable')}</SubmitButton>
+                {c.tab !== 'kpi' && <Link prefetch={false} className="font-medium text-link hover:underline" href={hrmHref({ ...c, tab: 'kpi' })}>{ui('preview')}</Link>}
+              </form>
+            </Card>
+          </div>
+          <Card className="min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 pt-2">
+              <Tabs label={s('title')} current={c.tab} items={tabs.map((tab) => ({ key: tab, label: ui(`tabs.${tab}`), href: hrmHref({ ...c, tab }) }))} />
+              <div className="flex items-center gap-2 pb-2 text-sm font-medium text-secondary-foreground">
+                <UsersRound aria-hidden className="size-4" />{ui('total', { count: linked, total: view.staff.length })}
+              </div>
+            </div>
+            {!noLinks && <div className="flex flex-wrap items-center gap-3 border-b border-border p-3 @md:p-4">
+              <Form action={localizedHref(locale, HRM_PATH)} role="search" prefetch={false} scroll={false} className="flex min-w-0 flex-1 basis-72 items-center gap-2">
+                {Object.entries(fields({ ...c, find: '' })).map(([key, value]) => <input key={key} type="hidden" name={key} value={value} />)}
+                <Input id="list-q" name="find" key={c.find} placeholder={ui('placeholder')} aria-label={ui('search')} data-live-search=""
+                  type="search" maxLength={100} autoComplete="off" defaultValue={c.find} className="min-w-0 flex-1" />
+                <SubmitButton variant="primary" size="icon" aria-label={ui('find')}><Search aria-hidden className="size-4" /></SubmitButton>
+              </Form>
+              {c.tab === 'people' && <FilterChips label={ui('filter')} current={c.filter} items={filters.map((filter) => ({
+                key: filter, href: hrmHref({ ...c, filter }), label: ui(`filters.${filter}`), count: counts[filter],
+              }))} />}
+              {(c.find || c.filter !== 'all') && <Link href={reset} className="text-sm text-link hover:underline">{ui('reset')}</Link>}
+            </div>}
+            {c.tab === 'people' && <People rows={visible} state={state} />}
+            {c.tab === 'week' && <Schedule criteria={c} days={days} workdays={workdays} rows={visible} locale={locale} />}
+            {batch && <KpiReview batch={batch} rows={visible} locale={locale} last={audit?.items[0]} />}
+            {!visible.length && <div className="space-y-2 p-5 text-center text-sm">
+              <p className="font-semibold">{ui(noLinks ? 'noLinks' : 'empty')}</p>
+              {noLinks && <p className="text-secondary-foreground">{ui('noLinksHint')}</p>}
+              {noLinks && <Button asChild variant="secondary"><Link href={HRM_PATH}>{ui('add')}</Link></Button>}
+            </div>}
+          </Card>
+        </div>
       </SettingsLayout>
     </>
   );

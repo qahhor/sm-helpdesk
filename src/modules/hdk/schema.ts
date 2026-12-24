@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, customType, date, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core';
+import { bigint, bit, boolean, customType, date, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
 
 import type { Locale } from '@/i18n/locales';
@@ -320,6 +320,8 @@ export const kbSearchDocuments = pgTable('hdk_search_documents', {
   /** План HDK2, М29: время изменения копии, с которой построена строка, и номер правила деления на части. */
   copyModifiedOn: timestamp('copy_modified_on', { withTimezone: true }),
   partsRule: smallint('parts_rule'),
+  titleMask: bit('title_mask', { dimensions: 512 }).generatedAlwaysAs(sql`case when part = 0 then app.hdk_trgm_mask(lower(app.hdk_search_text(locale, title))) end`),
+  titleTrigrams: integer('title_trigrams').generatedAlwaysAs(sql`case when part = 0 then cardinality(public.show_trgm(lower(app.hdk_search_text(locale, title)))) end`),
 });
 
 /** Показы подсказки и их исходы, строка на сессию формы (решение 12). */

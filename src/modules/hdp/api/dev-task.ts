@@ -3,6 +3,8 @@ import type { Tx } from '@/db/client';
 import { notifyTx } from '@/modules/hdn/api/notifications';
 import { enqueueTx } from '@/modules/hdn/api/outbox';
 import { problemTx, requireProblemTx } from '../core/problems';
+import { HdpError } from '../error';
+export { devProblemRowsTx } from '../core/problems';
 import { problemRef } from '../util';
 
 // Модуль hdp, слой api: известная проблема и её задача разработки (ТЗ FR-KP-11, FR-DEV-06; план M5c, задача 8, решение
@@ -11,8 +13,9 @@ import { problemRef } from '../util';
 
 
 /** Проблема для привязки задачи по номеру; lock: строка заблокирована (привязка, отвязка). Нет проблемы: not_found. */
-export async function problemForDevTaskTx(tx: Tx, number: number, opts: { lock?: boolean } = {}): Promise<{ problemId: string; number: number; internalTitle: string }> {
+export async function problemForDevTaskTx(tx: Tx, number: number, opts: { lock?: boolean; forLink?: boolean } = {}): Promise<{ problemId: string; number: number; internalTitle: string }> {
   const p = await requireProblemTx(tx, { number }, { lock: opts.lock ?? false });
+  if (opts.forLink && p.status === 'closed') throw new HdpError('problem_closed');
   return { problemId: p.problemId, number: p.number, internalTitle: p.internalTitle };
 }
 

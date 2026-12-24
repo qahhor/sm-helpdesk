@@ -1,3 +1,4 @@
+import { cn } from '@/ui/cn';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
@@ -13,6 +14,7 @@ import { RateForm } from './RateForm';
 // 0389 п. 25): side - "Следить" и "Сделать личным" в колонке "Сведения", main - остальное под перепиской; без part всё.
 
 export type TicketActionLabels = {
+  solvedQuestion?: string;
   confirm: string;
   reopen: string;
   reopenHint: string;
@@ -53,6 +55,7 @@ export function TicketActions({
   can,
   labels,
   part,
+  deferClose = false,
 }: {
   number: number;
   status: string;
@@ -61,8 +64,10 @@ export function TicketActions({
   closeRequested: boolean;
   can: { confirm: boolean; reopen: boolean; rate: boolean; changeVisibility: boolean; watch: boolean; requestClose: boolean };
   labels: TicketActionLabels;
-  part?: 'main' | 'side';
+  part?: 'main' | 'side' | 'close';
+  deferClose?: boolean;
 }) {
+  if (part === 'close') return can.requestClose ? <CloseRequestDialog number={number} labels={labels.closeRequest} /> : null;
   const hidden = <input type="hidden" name="number" value={number} />;
   const closed = status === 'closed';
   // "Сделать личным" снимает видимость и подписки коллег: сначала вопрос с последствием (HDT2, И14). Обратное
@@ -97,15 +102,18 @@ export function TicketActions({
   );
   if (part === 'side') {
     return can.changeVisibility || can.watch ? (
-      <div className="flex flex-wrap gap-2" data-ticket-side-actions="">
+      <div className="flex flex-wrap gap-2 border-t border-border pt-3" data-ticket-side-actions="">
         {watchForm}
         {visibilityForm}
       </div>
     ) : null;
   }
   const own = part === 'main' ? { visibility: false, watch: false } : { visibility: can.changeVisibility, watch: can.watch };
+  const requestClose = can.requestClose && !deferClose;
+  if (!closed && !closeRequested && !requestClose && !can.confirm && !can.reopen && !can.rate && !own.visibility && !own.watch) return null;
   return (
-    <div className="flex flex-col gap-4">
+    <div id="ticket-actions" tabIndex={-1} className={cn('flex scroll-mt-20 flex-col gap-3 rounded-card focus-visible:ring-2 focus-visible:ring-ring', (can.confirm || can.reopen || can.rate) && 'bg-card p-4 shadow-hairline')}>
+      {can.confirm && labels.solvedQuestion && <h2 className="font-semibold">{labels.solvedQuestion}</h2>}
       {/* Просьба закрыть стоит: статус прежний, закроет сотрудник (решение 0317). */}
       {closeRequested && !closed && <Alert tone="info">{labels.closeRequested}</Alert>}
       {(can.confirm || can.reopen || own.visibility || own.watch) && (
@@ -113,7 +121,7 @@ export function TicketActions({
           {can.confirm && (
             <form action={confirmAction}>
               {hidden}
-              <Button type="submit" variant="secondary">
+              <Button type="submit">
                 {labels.confirm}
               </Button>
             </form>
@@ -137,7 +145,7 @@ export function TicketActions({
           {own.watch && watchForm}
         </div>
       )}
-      {can.requestClose && <CloseRequestDialog number={number} labels={labels.closeRequest} />}
+      {requestClose && <CloseRequestDialog number={number} labels={labels.closeRequest} />}
       {can.reopen && <p className="text-sm text-muted-foreground">{closed ? labels.reopenHintClosed : labels.reopenHint}</p>}
       {closed && !can.reopen && (
         <Link href={`/tickets/new?related=${number}`} className="self-start text-link underline underline-offset-2">

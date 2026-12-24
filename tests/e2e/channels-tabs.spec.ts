@@ -57,3 +57,35 @@ test.describe('сотрудник поддержки', () => {
     await expect(main(page).locator('[data-telephony-section]')).toHaveCount(0);
   });
 });
+
+test('UX9: тестовый канал находится по имени, отбор сохраняется после переименования и отмены отключения', async ({ browser }) => {
+  const context = await browser.newContext({ storageState: storageStateOf('admin'), viewport: { width: 390, height: 844 } });
+  try {
+    const page = await context.newPage();
+    const name = 'UX9-' + Date.now();
+    const area = main(page);
+    await page.goto('/ru/agent/settings/channels');
+    await area.locator('#test-channel-name').fill(name);
+    await area.locator('[data-create-test-channel] button[type=submit]').click();
+    await expect(area.locator('[data-test-channel-created]')).toBeVisible();
+    await area.locator('#list-q').fill(name);
+    await expect(page).toHaveURL(new RegExp('find=' + name));
+    await area.locator('#channel-kind').selectOption('test');
+    await area.locator('[data-channel-search] button[type=submit]').click();
+    await expect(page).toHaveURL(/kind=test/);
+    const rows = area.locator('[data-channel-account]');
+    await expect(rows).toHaveCount(1);
+    await rows.getByRole('button', { name: 'Переименовать канал ' + name }).click();
+    await area.locator('#channel-rename').fill(name + ' A');
+    await area.locator('[data-channel-rename] button[type=submit]').click();
+    await expect(rows).toContainText(name + ' A');
+    await expect(area.locator('#list-q')).toHaveValue(name);
+    await rows.getByRole('button', { name: 'Выключить канал ' + name + ' A' }).click();
+    await area.locator('[data-channel-confirm]').getByRole('link', { name: 'Отмена' }).click();
+    await expect(area.locator('#channel-kind')).toHaveValue('test');
+    await expect(rows).toContainText('работает');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  } finally {
+    await context.close();
+  }
+});

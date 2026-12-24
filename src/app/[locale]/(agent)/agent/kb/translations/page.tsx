@@ -1,4 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { SearchField } from '@/ui/components/SearchField';
+import { listQuery } from '@/lib/list-search';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { isLocale, LOCALES, type Locale } from '@/i18n/locales';
@@ -32,6 +34,7 @@ const ANY = 'any';
 type Query = { kind?: string; space?: string; lang?: string };
 
 export default async function KbTranslationsPage({ searchParams }: { searchParams: Promise<Query> }) {
+  const find = listQuery(await searchParams);
   const query = await searchParams;
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
@@ -45,13 +48,14 @@ export default async function KbTranslationsPage({ searchParams }: { searchParam
   const requested = query.space ?? DEFAULT_SPACE;
   const spaceCode = requested === ANY ? null : (spaces.find((space) => space.code === requested)?.code ?? null);
   const lang = query.lang && isLocale(query.lang) ? query.lang : null;
-  const rows = await listTranslationWork(staff, { kind, ...(spaceCode ? { spaceCode } : {}), ...(lang ? { locale: lang } : {}) });
+  const rows = await listTranslationWork(staff, { q:find, kind, ...(spaceCode ? { spaceCode } : {}), ...(lang ? { locale: lang } : {}) });
   const hrefFor = (next: TranslationListKind) => `/agent/kb/translations?kind=${next}&space=${spaceCode ?? ANY}${lang ? `&lang=${lang}` : ''}`;
 
   return (
     <>
       <PageHeader title={k('title')} breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: k('kb'), href: '/agent/kb' }, { label: k('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
       <SectionNav {...await kbSectionNav(staff, 'translations')}>
+        <SearchField q={find} name="find" total={rows.length} />
         <div className="flex flex-col gap-4" data-testid="kb-translations" data-kind={kind}>
           <p className="max-w-prose text-secondary-foreground">{k('intro')}</p>
           <nav aria-label={k('kindsLabel')}>

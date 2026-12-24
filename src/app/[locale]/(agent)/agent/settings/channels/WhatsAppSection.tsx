@@ -1,3 +1,5 @@
+import { ChannelHeading } from './ChannelHeading';
+import { StatusLabel } from '@/ui/components/StatusLabel';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { getEnv } from '@/env';
 import { getDates } from '@/i18n/dates';
@@ -45,7 +47,9 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
     continueHref: `/${locale}/agent/settings/channels?tab=whatsapp`,
     errors: { invalid_input: c('connect.invalid'), forbidden: ce('errors.forbidden'), stale_session: ce('errors.stale_session') },
     secretsTitle: c('connect.secretsTitle'),
-    secretsHint: c('connect.secretsHint'),
+    secretsHint: ce('ui.secretsHint'),
+    invalidSecrets: ce('ui.secretError'),
+    idHint: ce('ui.ids'),
     accessToken: c('connect.accessToken'),
     appSecret: c('connect.appSecret'),
     verifyToken: c('connect.verifyToken'),
@@ -54,10 +58,13 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
   return (
     <div className="flex flex-col gap-4" data-whatsapp-section="">
       <Card>
-        <CardContent className="flex flex-col gap-4 pt-6">
-          <h2 className="text-base font-semibold">{c('title')}</h2>
-          <p className="text-secondary-foreground">{c('text')}</p>
-          {!overview.enabled && <p className="text-sm text-muted-foreground">{c('off')}</p>}
+        <CardContent className="flex flex-col gap-4 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <ChannelHeading tab="whatsapp" title={c('title')} />
+            <StatusLabel tone={overview.enabled ? 'teal' : 'gray'}>{ce(overview.enabled ? 'ui.keysReady' : 'ui.keysOff')}</StatusLabel>
+          </div>
+          <p className="max-w-3xl text-sm text-secondary-foreground">{c('text')}</p>
+          {!overview.enabled && <p className="rounded-control bg-label-orange-bg p-3 text-sm text-label-orange-fg">{ce(overview.connected ? 'ui.waMissing' : 'ui.waSetup')}</p>}
           {!overview.connected ? (
             <ConnectWhatsApp hubUrl={getEnv().HUB_URL} labels={connectLabels} />
           ) : (
@@ -79,7 +86,7 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
                 ) : (
                   <ul className="flex flex-col divide-y divide-border text-sm" data-wa-templates="">
                     {templates.map((t) => (
-                      <li key={`${t.name}-${t.locale}`} className="flex flex-wrap justify-between gap-2 py-2">
+                      <li key={`${t.name}-${t.locale}`} className="flex flex-wrap justify-between gap-2 py-2 wrap-anywhere">
                         <span>
                           <code>{t.name}</code> · {t.locale} · {category(t.category)}
                         </span>
@@ -91,7 +98,7 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
                   </ul>
                 )}
               </section>
-              <section className="flex flex-col gap-2" aria-labelledby="wa-usage">
+              <section className="flex flex-col gap-2 border-t border-border pt-4" aria-labelledby="wa-usage">
                 <h3 id="wa-usage" className="font-semibold">
                   {c('usage.title', { month: d.month(new Date(`${overview.month}T00:00:00Z`), 'UTC') })}
                 </h3>
@@ -104,7 +111,7 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
                     ))}
                   </ul>
                 )}
-                <p className="text-sm" data-wa-spent="">
+                <p className="rounded-control bg-selected p-3 text-sm font-semibold text-selected-foreground tabular-nums" data-wa-spent="">
                   {overview.limit === null ? c('usage.noLimit', { spent: money(overview.spent) }) : c('usage.ofLimit', { spent: money(overview.spent), limit: money(overview.limit) })}
                 </p>
               </section>
@@ -114,7 +121,7 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
       </Card>
       {overview.connected && (
         <Card>
-          <CardContent className="pt-6">
+          <CardContent className="pt-4">
             {/* Номеров может быть несколько (решение 0340): расходы и предел выше по основному номеру. */}
             <details data-whatsapp-add="">
               <summary className="min-h-control cursor-pointer font-semibold">{c('addAnother')}</summary>
@@ -128,7 +135,7 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
       {overview.connected && (
         <form action={saveWhatsAppBillingAction} className="flex flex-col gap-4" data-wa-billing="">
           <Card>
-            <CardContent className="flex flex-col gap-3 pt-6">
+            <CardContent className="flex flex-col gap-3 pt-4">
               <h3 className="font-semibold">{c('billing.title')}</h3>
               <p className="text-sm text-muted-foreground">{c('billing.hint')}</p>
               <div className="grid gap-3 tablet:grid-cols-2">

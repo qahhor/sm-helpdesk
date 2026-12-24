@@ -1,4 +1,5 @@
 import 'server-only';
+import { searchText } from '@/db/search';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
@@ -434,6 +435,7 @@ export async function updateMetaTx(tx: Tx, article: ArticleRow, input: MetaInput
 // --- Список /agent/solutions (UX-W-10) ---
 
 export type ListFilters = {
+  q?: string;
   status?: SolutionListStatus;
   moduleId?: string;
   locale?: Locale;
@@ -486,6 +488,7 @@ export async function listArticlesTx(tx: Tx, filters: ListFilters): Promise<List
   // То же правило, что needsReview в review.ts (тест tests/unit/hdk-review.test.ts).
   const review = sql`(a.helped_count + a.not_helped_count >= ${REVIEW_MIN_OUTCOMES} and a.not_helped_count * 100 > ${REVIEW_NOT_HELPED_PERCENT} * (a.helped_count + a.not_helped_count))`;
   const where = [sql`true`];
+  if (filters.q) where.push(searchText(sql`concat_ws(' ',a.number,coalesce(nullif(d.title,''),p.title,''))`,filters.q));
   if (filters.status === 'archived') where.push(sql`a.status = 'archived'`);
   if (filters.status === 'published') where.push(sql`a.status = 'active' and p.version_id is not null`);
   if (filters.status === 'draft') where.push(sql`a.status = 'active' and p.version_id is null`);

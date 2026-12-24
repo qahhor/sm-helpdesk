@@ -25,6 +25,7 @@ export function createTeiEmbedder(cfg: { url: string; fetch?: typeof fetch }): E
       try {
         res = await send(endpoint, {
           method: 'POST',
+          redirect: 'error',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ inputs: texts, normalize: true, truncate: true }),
           signal,

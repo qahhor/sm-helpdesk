@@ -1,5 +1,6 @@
 'use server';
 
+import { orgListReturn, withOrgList } from '../desk';
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { z } from 'zod';
@@ -45,13 +46,19 @@ async function run(formData: FormData, action: (staff: StaffContext, orgId: stri
   const orgId = z.uuid().safeParse(formData.get('orgId'));
   if (!orgId.success) redirect(`/${locale}/agent/organizations`);
   const page = `/${locale}/agent/organizations/${orgId.data}`;
+  const memberQuery = formData.get('mq');
+  if (extra === PEOPLE && typeof memberQuery === 'string' && memberQuery.trim()) {
+    extra += '&' + new URLSearchParams({ mq: memberQuery.trim().slice(0, 100) });
+  }
+  const list = formData.get('list');
+  const listHref = orgListReturn(typeof list === 'string' ? list : undefined);
   try {
     await action(staff, orgId.data);
   } catch (error) {
     if (!isHduError(error) && !isHdtError(error) && !isHdhError(error)) throw error;
-    redirect(`${page}?error=${error.code}${extra}`);
+    redirect(withOrgList(`${page}?error=${error.code}${extra}`, listHref));
   }
-  redirect(`${page}?done=${done}${extra}`);
+  redirect(withOrgList(`${page}?done=${done}${extra}`, listHref));
 }
 
 export async function confirmCallPersonAction(form: FormData): Promise<void> {

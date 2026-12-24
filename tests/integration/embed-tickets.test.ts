@@ -3,9 +3,11 @@ import { MemoryJobQueue, MemoryStorage, setJobQueueForTests, setStorageForTests 
 import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { solutionEditorState } from '@/modules/hdk/api/editor';
 import { publishSolution } from '@/modules/hdk/api/publish';
-import { getTicket, handleAttachmentRequest } from '@/modules/hdt/api';
+import { handleEmbedHelp } from '@/modules/hdk/api/widget-help';
+import { getTicket, handleAttachmentRequest, handleUploadRequest } from '@/modules/hdt/api';
 import { postAiMessage } from '@/modules/hdt/api/ai';
 import { handleEmbedTicket, handleEmbedTickets } from '@/modules/hdt/api/embed';
+import { withEmbedRequest } from '@/modules/hdu/api/embed';
 import { signEmbedToken } from '@/modules/hdu/core/embed-token';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { pools } from './helpers/db';
@@ -58,6 +60,70 @@ test('токен виджета пользователя А с номером о
   const reply = await handleEmbedTicket(call(`/api/embed/tickets/${f.tickets.bOrg.number}`, a, { action: 'reply', body: 'чужое' }), String(f.tickets.bOrg.number));
   expect(reply.status).toBe(404);
   expect((await pools.root.query(`select count(*)::int as n from hdt_ticket_messages where body = 'чужое'`)).rows[0].n).toBe(0);
+});
+
+test('поиск виджета учитывает номер и область токена', async () => {
+  const token = await tokenFor(f.aUser, f.orgA.orgId);
+  const get = async (number: number) => (await handleEmbedTickets(call('/api/embed/tickets?q=SUP-' + number, token))).json();
+  expect((await get(f.tickets.bOrg.number)).items).toEqual([]);
+  expect((await get(f.tickets.aOrg.number)).items).toHaveLength(1);
+});
+
+test('SRCH1: два членства одного клиента, отзыв перед открытием и истёкший токен не раскрывают выдачу', async () => {
+  const userId = f.aUser.userId;
+  const orgId = f.orgB.orgId;
+  await pools.root.query("insert into hdu_memberships (org_id, user_id, role, source) values ($1, $2, 'client_admin', 'smartup')", [orgId, userId]);
+  const other = Number((await pools.root.query(
+    `insert into hdt_tickets (org_id, author_id, type, impact, priority, visibility, title, description, locale, source)
+     values ($1, $2, 'bug', 'major', 'p2', 'private', 'Отчёт второй компании', 'Копия', 'ru', 'portal') returning number`,
+    [orgId, userId],
+  )).rows[0].number);
+  const a = await tokenFor(f.aUser, f.orgA.orgId);
+  const b = await tokenFor(f.aUser, orgId);
+  const find = (token: string) => handleEmbedTickets(call('/api/embed/tickets?q=Отчёт', token));
+  const numbers = async (token: string) => (await (await find(token)).json()).items.map((item: { number: number }) => item.number);
+  expect(await numbers(a)).toEqual([f.tickets.aOrg.number]);
+  expect(await numbers(b)).toEqual([other]);
+  await pools.root.query("update hdu_memberships set state = 'passive' where org_id = $1 and user_id = $2", [orgId, userId]);
+  expect((await view(b, other)).status).toBe(403);
+  const expired = await signEmbedToken(
+    { userId, orgId: f.orgA.orgId, serverId: f.server.serverId, platform: 'web' },
+    { secret: SECRET, issuer: HUB }, new Date(Date.now() - 3_600_000),
+  );
+  for (const [token, status] of [[b, 403], [expired, 401]] as const) {
+    const response = await find(token);
+    expect(response.status).toBe(status);
+    expect(await response.text()).not.toMatch(/Отчёт|items|nextCursor|searchBasic/);
+  }
+  expect(await numbers(a)).toEqual([f.tickets.aOrg.number]);
+});
+
+test('SRCH1-final: отказ сессии помечен на всех путях виджета, отказ операции и истечение токена нет', async () => {
+  const token = await tokenFor(f.aUser, f.orgA.orgId);
+  const header = 'X-Hub-Embed-Session';
+  const number = f.tickets.aOrg.number;
+  const path = `/api/embed/tickets/${number}`;
+  const local = await withEmbedRequest(call(path, token), async () => Response.json({ code: 'forbidden' }, { status: 403 }));
+  expect(local.status).toBe(403);
+  expect(local.headers.has(header)).toBe(false);
+  const invalid = await view(undefined, number);
+  expect(invalid.status).toBe(401);
+  expect(invalid.headers.has(header)).toBe(false);
+  await pools.root.query("update hdu_memberships set state = 'passive' where org_id = $1 and user_id = $2", [f.orgA.orgId, f.aUser.userId]);
+  const presign = call('/api/uploads/presign', token, { fileName: 'screen.png', size: 1200, mime: 'image/png' });
+  presign.headers.set('origin', HUB);
+  for (const response of [
+    await handleEmbedHelp(call('/api/embed/help?locale=ru&q=чек', token)),
+    await view(token, number),
+    await handleEmbedTicket(call(path, token, { action: 'reply', body: 'Ответ' }), String(number)),
+    await handleAttachmentRequest(call('/api/attachments/' + f.tickets.aOrg.ticketId, token), f.tickets.aOrg.ticketId),
+    await handleUploadRequest(presign, 'presign'),
+  ]) {
+    expect(response.status).toBe(403);
+    expect(response.headers.get(header)).toBe('denied');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toMatchObject({ code: 'forbidden' });
+  }
 });
 
 test('список: только мои обращения в организации из токена', async () => {

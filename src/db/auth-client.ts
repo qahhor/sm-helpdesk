@@ -3,6 +3,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolClient } from 'pg';
 import { stripNulFromParams } from './no-nul';
 import { env } from '@/env';
+import { logEvent } from '@/lib/log';
 import type { AppDb } from './client';
 import { authPoolMaxOf } from './pool-size';
 
@@ -26,7 +27,7 @@ function createAuthPool(): Pool {
     query_timeout: 35_000,
     idle_in_transaction_session_timeout: 60_000,
   });
-  pool.on('error', (error) => console.error(`Соединение аутентификации с базой закрыто с ошибкой: ${error.message}`));
+  pool.on('error', (error) => logEvent('error', 'db.pool_error', { pool: 'auth', error }));
   return stripNulFromParams(pool);
 }
 

@@ -29,8 +29,8 @@ export function ActionBar({ labels, canWrite, conflict, statusText, children }: 
         </Alert>
       ) : (
         canWrite && (
-          <p role="status" aria-live="polite" className="text-sm text-secondary-foreground" data-testid="save-status">
-            {statusText}
+          <p role="status" aria-live="polite" className="flex min-h-control items-center gap-2 rounded-control bg-card px-3 py-2 text-sm font-medium text-secondary-foreground shadow-hairline group-data-[save-status=saved]:text-label-green-fg group-data-[save-status=error]:text-destructive-on-bg group-data-[save-status=offline]:text-label-orange-fg" data-testid="save-status">
+            <span aria-hidden className="size-2 shrink-0 rounded-chip bg-current" />{statusText}
           </p>
         )
       )}

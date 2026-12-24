@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { getEnv } from '@/env';
 import { setLogSinkForTests } from '@/lib/log';
 import { scopeFor } from '@/modules/hdc/search/scoped-key';
-import { runSearchSync, searchCounters, type SearchIndexWriter, type SearchReader } from '@/modules/hdc/api';
+import { runSearchSync, searchCounters, type SearchIndexWriter, type SearchReader, STOPWORD_SETS } from '@/modules/hdc/api';
 import { MemoryJobQueue, setJobQueueForTests, createStubSearch, setSearchForTests, setSearchKeysForTests, type StubSearch } from '@/modules/hdc/testing';
 import { listTickets } from '@/modules/hdt/api';
 import { createDraftArticle } from '@/modules/hdk/api/articles';
@@ -16,7 +17,7 @@ import { listIdeas } from '@/modules/hdi/api/board';
 import { registerSearch } from '@/worker/search';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { pools, system } from './helpers/db';
-import { liveSearch, typesenseSkip } from './helpers/search';
+import { liveSearch, master, typesenseSkip } from './helpers/search';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 import { addIdea } from './isolation/ideas-fixture';
 
@@ -35,6 +36,18 @@ async function useSearch(reader: SearchReader, writer: SearchIndexWriter, k = ke
   await runSearchSync(system, writer);
 }
 const clientNumbers = async (q: string) => (await listTickets(await clientCtx(f.aUser), { q })).items.map((t) => t.number).sort();
+
+test('Ваш ход: ждём ответа или проверки решения, только видимые клиенту обращения', async () => {
+  const { aOrg, aMine, aPrivate, bOrg } = f.tickets;
+  await pools.root.query("update hdt_tickets set status = 'waiting_customer' where ticket_id in ($1,$2,$3)", [aOrg.ticketId, aPrivate.ticketId, bOrg.ticketId]);
+  await pools.root.query("update hdt_tickets set status = 'resolved' where ticket_id = $1", [aMine.ticketId]);
+  const ctx = await clientCtx(f.aUser);
+  const rows = await listTickets(ctx, { status: 'client_turn' });
+  expect(rows.items.map((item) => item.number).sort()).toEqual([aMine.number, aOrg.number].sort());
+  await pools.root.query("update hdt_tickets set status = 'closed' where ticket_id = $1", [aMine.ticketId]);
+  expect((await listTickets(ctx, { status: 'client_turn', scope: 'mine' })).items.map((item) => item.number)).toEqual([aOrg.number]);
+  expect((await listTickets(ctx, { status: 'resolved' })).items).toHaveLength(0);
+});
 
 beforeEach(async () => {
   f = await seedTwoOrgs();
@@ -61,6 +74,32 @@ describe('поиск клиента по своим обращениям', () =>
 
   test('опечатка находит своё; чужое не приходит', async () => {
     expect(await clientNumbers('оплата не праходит')).toEqual([f.tickets.aOrg.number]);
+  });
+
+  test('SRCH1: ключ заглушки меняет фильтр только при включённом расширенном индексе', async () => {
+    const config = getEnv();
+    const old = config.SEARCH_EXTENDED_INDEX;
+    const { aPrivate } = f.tickets;
+    const filters: (string | undefined)[] = [];
+    setSearchForTests({
+      name: 'stub',
+      searchIds(scope, specs, opts) {
+        filters.push(scope.embedded.filter_by);
+        return stub.searchIds(scope, specs, opts);
+      },
+    }, stub);
+    try {
+      await pools.root.query("update hdt_tickets set title = 'Термопринтер', visibility = 'org' where ticket_id = $1", [aPrivate.ticketId]);
+      await runSearchSync(system, stub);
+      for (const flag of ['off', 'on', 'off'] as const) {
+        config.SEARCH_EXTENDED_INDEX = flag;
+        expect(await clientNumbers('Термопринтер')).toEqual([aPrivate.number]);
+        expect(filters.at(-1)).toContain(flag === 'on' ? '(org_visibility:=' : '(visibility:=org');
+      }
+      expect((await searchCounters(system)).fallbacks).toBe(0);
+    } finally {
+      config.SEARCH_EXTENDED_INDEX = old;
+    }
   });
 
   test('сломанный фильтр заглушки: RLS отбрасывает чужое, событие и сигнал изоляции без текста', async () => {
@@ -108,10 +147,12 @@ describe('поиск клиента по своим обращениям', () =>
     expect((await searchCounters(system)).isolationDrops).toBe(0);
   });
 
-  test('Typesense не отвечает: прежний поиск по части текста', async () => {
+  test('Typesense не отвечает: поиск по части текста и опечатке в теме', async () => {
     stub.failWith('unreachable');
     expect(await clientNumbers('оплата не проходит')).toEqual([f.tickets.aOrg.number]);
-    expect(await clientNumbers('оплата не праходит')).toEqual([]);
+    const result = await listTickets(await clientCtx(f.aUser), { q: 'оплата не праходит' });
+    expect(result.items.map(row => row.number)).toEqual([f.tickets.aOrg.number]);
+    expect(result.searchBasic).toBe(true);
   });
 });
 
@@ -181,6 +222,148 @@ describe('подсказка решений и идеи', () => {
 });
 
 describe.skipIf(typesenseSkip !== null)(`на Typesense 30.2${typesenseSkip ? ` (пропущено: ${typesenseSkip})` : ''}`, () => {
+  test('SRCH1: клиентский список требует все слова даже при загруженном наборе стоп-слов', async () => {
+    const { aOrg, aMine } = f.tickets;
+    await pools.root.query("update hdt_tickets set title = 'Касса 42' where ticket_id = $1", [aOrg.ticketId]);
+    await pools.root.query("update hdt_tickets set title = 'Рабочий день 42' where ticket_id = $1", [aMine.ticketId]);
+    const live = await liveSearch();
+    const stopwords = await master('GET', `/stopwords/${STOPWORD_SETS}`);
+    expect(stopwords.status).toBe(200);
+    // Typesense 30.2 возвращает нормализованные слова набора ru, «день» хранится как den.
+    expect(stopwords.body).toMatchObject({ stopwords: { locale: 'ru', stopwords: expect.arrayContaining(['den']) } });
+    await useSearch(live.reader, live.writer, { client: live.keys.clientSearch, staff: live.keys.staffSearch });
+    const result = await listTickets(await clientCtx(f.aUser), { q: 'день 42' });
+    expect(result.items.map(row => row.number)).toEqual([aMine.number]);
+    expect(result.searchBasic).toBeUndefined();
+    expect(await searchCounters(system)).toMatchObject({ fallbacks: 0, isolationDrops: 0 });
+  });
+
+  test('SRCH1: клиентский список находит опечатку с началом числа в описании обращения', async () => {
+    const { aOrg, aMine, aPrivate, bOrg } = f.tickets;
+    await pools.root.query(`update hdt_tickets set title = 'Печать',
+      description = case when ticket_id = $1 then repeat('Письмо ', 80) else '' end || 'Касса 420'
+      where ticket_id in ($1, $2, $3, $4)`, [aMine.ticketId, aOrg.ticketId, aPrivate.ticketId, bOrg.ticketId]);
+    const live = await liveSearch();
+    await useSearch(live.reader, live.writer, { client: live.keys.clientSearch, staff: live.keys.staffSearch });
+    const result = await listTickets(await clientCtx(f.aUser), { q: 'косса 42' });
+    expect(result.items.map(row => row.number).sort()).toEqual([aOrg.number, aMine.number].sort());
+    expect(result.searchBasic).toBeUndefined();
+    expect(await searchCounters(system)).toMatchObject({ fallbacks: 0, isolationDrops: 0 });
+  });
+
+  test('SRCH1: точное число из индекса и все начала чисел из SQL по словам в разных полях до листания', async () => {
+    const { aOrg, aMine, aPrivate, bOrg } = f.tickets;
+    await pools.root.query("update hdt_tickets set title = 'Касса отчёт 42' where ticket_id in ($1, $2, $3)",
+      [aOrg.ticketId, aPrivate.ticketId, bOrg.ticketId]);
+    await pools.root.query("update hdt_tickets set title = 'Касса', description = 'Отчёт 420' where ticket_id = $1", [aMine.ticketId]);
+    const added = await pools.root.query(
+      `insert into hdt_tickets (org_id, author_id, type, impact, priority, visibility, title, description, locale, source)
+       select $1, $2, 'bug', 'minor', 'p3', 'org',
+         case when i = 30 then 'Склад отчёт' when i = 31 then 'Касса' else 'Касса отчёт' end,
+         'Документ 42' || i, 'ru', 'portal' from generate_series(1, 31) i returning number, title`,
+      [f.orgA.orgId, f.aAdmin.userId],
+    );
+    const expected = [aOrg.number, aMine.number, ...added.rows.filter(r => r.title === 'Касса отчёт').map(r => Number(r.number))];
+    const live = await liveSearch();
+    const prefixes: (boolean | undefined)[] = [];
+    const indexed = new Set<string>();
+    await useSearch({
+      name: 'typesense',
+      async searchIds(scope, specs, opts) {
+        prefixes.push(...specs.map(s => s.prefix));
+        const result = await live.reader.searchIds(scope, specs, opts);
+        if (result.kind === 'ids') for (const row of result.results) for (const hit of row.hits) indexed.add(hit.id);
+        return result;
+      },
+    }, live.writer, { client: live.keys.clientSearch, staff: live.keys.staffSearch });
+    const ctx = await clientCtx(f.aUser);
+    const q = 'касса отчёт 42';
+    const first = await listTickets(ctx, { q });
+    expect(first.nextCursor).not.toBeNull();
+    const second = await listTickets(ctx, { q, cursor: first.nextCursor });
+    expect([...first.items, ...second.items].map(row => Number(row.number)).sort()).toEqual(expected.sort());
+    expect(second.nextCursor).toBeNull();
+    for (const page of [first, second]) {
+      expect(page.searchLimited).toBe(false);
+      expect(page.searchBasic).toBeUndefined();
+    }
+    expect(prefixes.length).toBeGreaterThan(0);
+    expect(prefixes.every(value => value === false)).toBe(true);
+    expect([...indexed]).toEqual([aOrg.ticketId]);
+    expect(await searchCounters(system)).toMatchObject({ fallbacks: 0, isolationDrops: 0 });
+  });
+
+  test('SRCH1: при отказе между страницами SQL учитывает смену видимости и цифры в середине номера', async () => {
+    // stamp_row ставит всей вставке одно modified_on. Второй ключ сортировки по убыванию задаём явно.
+    const added = await pools.root.query<{ number: string; description: string }>(
+      `with added as (
+       insert into hdt_tickets (ticket_id, org_id, author_id, type, impact, priority, visibility, title, description, locale, source)
+       select ('00000000-0000-7000-8000-' || lpad((23 - i)::text, 12, '0'))::uuid,
+         $1, $2, 'bug', 'minor', 'p3', case when i = 21 then 'private' else 'org' end, 'Касса',
+         case when i <= 20 then '42' when i = 21 then '1427' else '8429' end,
+         'ru', 'portal'
+       from generate_series(1, 22) i returning ticket_id, number, description)
+       select number, description from added order by ticket_id desc`,
+      [f.orgA.orgId, f.aAdmin.userId],
+    );
+    const numberOf = (text: string) => Number(added.rows.find(row => row.description === text)!.number);
+    const setRole = (role: 'client_admin' | 'client_user') => pools.root.query(
+      'update hdu_memberships set role = $1 where user_id = $2 and org_id = $3', [role, f.aUser.userId, f.orgA.orgId],
+    );
+    await setRole('client_admin');
+    const live = await liveSearch();
+    await useSearch(live.reader, live.writer, { client: live.keys.clientSearch, staff: live.keys.staffSearch });
+    const ctx = await clientCtx(f.aUser);
+    expect(ctx.actor.orgRole).toBe('client_admin');
+    const q = 'касса 42';
+    const first = await listTickets(ctx, { q });
+    expect(first.searchBasic).toBeUndefined();
+    expect(first.nextCursor).not.toBeNull();
+    expect(first.items.map(row => row.number)).toEqual(added.rows
+      .filter(row => row.description === '42').map(row => Number(row.number)));
+    const next = { q, cursor: first.nextCursor };
+    const before = await listTickets(ctx, next);
+    expect(before.items.map(row => row.number)).toEqual([numberOf('1427'), numberOf('8429')]);
+    expect(before.searchBasic).toBeUndefined();
+    // Меняем права, а не само обращение: при UPDATE stamp_row переместил бы его перед курсором.
+    await setRole('client_user');
+    const restricted = await clientCtx(f.aUser);
+    expect(restricted.actor.orgRole).toBe('client_user');
+    setSearchKeysForTests({ client: 'wrong-client-key-00001', staff: live.keys.staffSearch });
+    const second = await listTickets(restricted, next);
+    expect(second.items.map(row => row.number)).toEqual([numberOf('8429')]);
+    expect(second.searchBasic).toBe(true);
+    expect(second.nextCursor).toBeNull();
+    expect(await searchCounters(system)).toEqual({ fallbacks: 1, isolationDrops: 0 });
+  });
+
+  test('SRCH1: клиентский поиск сохраняет цифры смешанного запроса, ведущий ноль и начало слова', async () => {
+    const { aOrg, aMine, aPrivate, bOrg } = f.tickets;
+    for (const [ticket, code] of [[aOrg, '41'], [aMine, '420'], [aPrivate, '42'], [bOrg, '42']] as const) {
+      await pools.root.query('update hdt_tickets set title = $1 where ticket_id = $2', [`Касса ${code}`, ticket.ticketId]);
+    }
+    const live = await liveSearch();
+    await useSearch(live.reader, live.writer, { client: live.keys.clientSearch, staff: live.keys.staffSearch });
+    const ctx = await clientCtx(f.aUser);
+    const found = async (q: string) => {
+      const result = await listTickets(ctx, { q });
+      expect(result.searchBasic).toBeUndefined();
+      expect(result.searchLimited).toBe(false);
+      return result.items.map((row) => row.number);
+    };
+    // Точная 42 есть у коллеги в личном обращении и в другой организации.
+    for (const q of ['касса 42', 'касса 420', 'косса 42', 'rfccf 42']) {
+      expect.soft(await found(q), q).toEqual([aMine.number]);
+    }
+    expect.soft(await found('касса 43')).toEqual([]);
+    expect.soft(await found('касса 042')).toEqual([]);
+    expect.soft(await found('касса инвентаризация')).toEqual([]);
+    await pools.root.query("update hdt_tickets set title = 'Касса 042' where ticket_id = $1", [aOrg.ticketId]);
+    await runSearchSync(system, live.writer);
+    expect(await found('касса 042')).toEqual([aOrg.number]);
+    expect(await searchCounters(system)).toEqual({ fallbacks: 0, isolationDrops: 0 });
+  });
+
   test('ключ клиента без фильтра организации: RLS отбрасывает чужое, клиент получает только своё', async () => {
     const live = await liveSearch();
     await useSearch(live.reader, live.writer, { client: live.keys.clientSearch, staff: live.keys.staffSearch });

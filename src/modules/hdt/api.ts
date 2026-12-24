@@ -29,6 +29,7 @@ import {
   type RejectReason,
   type ScanStatus,
   TICKET_PAGE_SIZE,
+  TICKET_STATUSES,
   type TicketStatus,
   type TicketType,
   type Impact,
@@ -44,7 +45,7 @@ import { wakeOutbox } from '@/modules/hdn/api/outbox';
 // Загрузка файлов (задача 5): ссылки в карантин и завершение загрузки.
 export { completeStaffUpload, completeUpload, handleUploadRequest, presignStaffUpload, presignUpload } from './api/uploads';
 // Обращение от имени клиента (план M3, задача 12).
-export { createTicketForClient } from './api/staff-create';
+export { createTicketForClient, listNewTicketAssignees } from './api/staff-create';
 // Объединение дублей и массовые действия (план M3, задача 11).
 export { bulkAction, type BulkResult, mergeTicket } from './api/bulk';
 // Передача между линиями (план M3, задача 9).
@@ -170,6 +171,7 @@ export {
   type QueueLocation,
   type QueueTarget,
   type QueueKey,
+  queueCount,
   queueCounts,
   queueSidebar,
   type QueueRow,
@@ -209,6 +211,7 @@ export {
   MAX_FILES_PER_MESSAGE,
   PILOT_METRICS,
   PRIORITIES,
+  PRIORITY_BY_IMPACT,
   QUEUE_HIDEABLE_COLUMNS,
   type QueueHideableColumn,
   RESOLUTION_TYPES,
@@ -348,7 +351,7 @@ function decodeCursor(cursor: string): { modifiedOn: string; ticketId: string } 
  * Обращения клиента: организации (видимые ему) или только свои, с фильтром по статусу и типу и поиском по
  * номеру или тексту темы и описания. По 20 строк, новые изменения первыми, курсор на следующую страницу.
  */
-export async function listTickets(ctx: ClientActorContext, input: unknown): Promise<{ items: TicketRow[]; nextCursor: string | null; searchTooShort: boolean; searchLimited: boolean }> {
+export async function listTickets(ctx: ClientActorContext, input: unknown): Promise<{ items: TicketRow[]; nextCursor: string | null; searchTooShort: boolean; searchLimited: boolean; searchBasic?: boolean }> {
   const data = parseInput(listTicketsInput, input);
   const search = data.q !== undefined ? parseSearch(data.q) : { tooShort: false };
   // Текст короче трёх знаков не ищется: список пуст, страница просит уточнить запрос (аудит 23.11.2026, находка P9).
@@ -356,9 +359,10 @@ export async function listTickets(ctx: ClientActorContext, input: unknown): Prom
   // Поиск по тексту идёт по общему индексу: время ответа зависит от совпадений во всей базе. Предел частоты не даёт
   // перебирать шаблоны ради замера времени (решение 0041, пункт 9). Список без поиска и поиск по номеру не считаются.
   if (search.text && !(await searchAllowed(ctx.actor))) return { items: [], nextCursor: null, searchTooShort: false, searchLimited: true };
-  const rows = await listTicketRows(ctx.actor, {
+  const { rows, basic } = await listTicketRows(ctx.actor, {
     mineOnly: data.scope === 'mine',
-    status: data.status,
+    // «Ваш ход» объединяет статусы до листания по курсору. Правило то же, что в карточке.
+    statuses: data.status === 'client_turn' ? TICKET_STATUSES.filter((s) => turnOf(s) === 'client') : data.status ? [data.status] : undefined,
     type: data.type,
     // Цифры без приставки ищутся и в тексте: "500" это и номер обращения, и код ошибки в описании.
     number: search.number,
@@ -380,6 +384,7 @@ export async function listTickets(ctx: ClientActorContext, input: unknown): Prom
     nextCursor: rows.length > TICKET_PAGE_SIZE && last ? encodeCursor(last) : null,
     searchTooShort: false,
     searchLimited: false,
+    ...(basic ? { searchBasic: true } : {}),
   };
 }
 
@@ -737,7 +742,7 @@ export async function unwatchTicket(ctx: ClientActorContext, number: unknown): P
 export { type SimilarTicket, similarTickets, similarTicketsFor } from './api/similar';
 export type { TicketFacts } from './api/ticket-facts';
 export { getMetricsTrend, type MetricsTrend, TREND_DAILY_MAX_DAYS, type TrendPoint } from './api/trend';
-export { exportStaffKpiToHrm, previousMonth } from './api/staff-kpi';
+export { exportStaffKpiToHrm, previewHrmKpi, previousMonth } from './api/staff-kpi';
 
 /** Полезная нагрузка сообщения помощника без идентификатора вызова модели (HDA2, К4): клиент его не видит. */
 function withoutRunId(payload: AiPayload | null): AiPayload | null {

@@ -1,8 +1,34 @@
-import { expect, test } from '@playwright/test';
-import { dbRows } from './helpers/db';
+import { expect, test as base } from '@playwright/test';
+import { dbRows, dbTransaction } from './helpers/db';
+import { checkContactPickers } from './helpers/srch1-contacts';
 import { acceptAndEnroll, createStaffInvitation, signInStaff } from './helpers/staff';
 
-test('CC1 П05, П08, П09, П13, П29. Сохранение сценария, чек-листа и обещания с карточкой организации', async ({ page, browser }, info) => {
+// Восстановление в teardown имеет отдельный бюджет времени, в том числе при тайм-ауте самого теста.
+const test = base.extend<{ contactScope: (orgId: string) => Promise<void> }>({
+  contactScope: async ({}, runTest) => {
+    const codes = ['pilot.org_ids', 'cc1.org_ids', 'cc1.enabled'];
+    const original = await dbRows<{ code: string; value: string }>(
+      'select code, value::text from hdc_settings where code = any($1)', [codes],
+    );
+    let configured = false;
+    try {
+      await runTest(async orgId => {
+        configured = true;
+        await dbRows(`insert into hdc_settings(code,value)
+          values ('pilot.org_ids',$1::jsonb),('cc1.org_ids',$1::jsonb),('cc1.enabled','true'::jsonb)
+          on conflict (code) do update set value=excluded.value`, [JSON.stringify([orgId])]);
+      });
+    } finally {
+      if (configured) await dbTransaction(async query => {
+        await query('delete from hdc_settings where code = any($1)', [codes]);
+        for (const row of original)
+          await query('insert into hdc_settings(code,value) values($1,$2::jsonb)', [row.code, row.value]);
+      });
+    }
+  },
+});
+
+test('CC1 П05, П08, П09, П13, П29. Сохранение сценария, чек-листа и обещания с карточкой организации', async ({ page, browser, contactScope }, info) => {
   test.slow();
   test.skip(!['desktop', 'narrow'].includes(info.project.name));
   const email = 'cc1-' + Date.now() + '@smartup.example';
@@ -13,9 +39,6 @@ test('CC1 П05, П08, П09, П13, П29. Сохранение сценария, �
   const token = createStaffInvitation({ email, name, role });
   const totpSecret = await acceptAndEnroll(page, { token, email, password });
   const campaignName = 'CC1-' + Date.now();
-  const previous = await dbRows<{ code: string; value: unknown }>(
-    "select code,value from hdc_settings where code in ('pilot.org_ids','cc1.enabled')",
-  );
   const [org] = await dbRows<{ org_id: string }>(
     `insert into hdu_organizations(name,server_id,external_company_id)
     values($1,(select server_id from hdu_servers where code='mock'),$2) returning org_id`,
@@ -26,12 +49,10 @@ test('CC1 П05, П08, П09, П13, П29. Сохранение сценария, �
   page.on('pageerror', (e) => errors.push(e.message));
   const main = page.getByRole('main');
   try {
-    await dbRows(
-      `insert into hdc_settings(code,value) values ('pilot.org_ids',$1::jsonb),('cc1.enabled','true'::jsonb)
-      on conflict (code) do update set value=excluded.value`,
-      [JSON.stringify([org.org_id])],
-    );
+    await contactScope(org.org_id);
     const path = '/agent/contacts?orgId=' + org.org_id;
+    if (manager) await test.step('p163. Кампания, получатель новой задачи и участник существующей', () =>
+      checkContactPickers(page, browser, org.org_id));
     for (const locale of ['en', 'uz', 'ru']) {
       await page.goto('/' + locale + path);
       await expect(main.locator('input[name=channel][value=phone]')).toHaveCount(1);
@@ -52,6 +73,7 @@ test('CC1 П05, П08, П09, П13, П29. Сохранение сценария, �
     await expect(checks.first()).toBeChecked();
     await main.locator('textarea[name=summary]').fill('Черновик итога');
     await main.locator('select[name=choice]').selectOption('yes');
+    await expect(main.locator('[data-script-next]')).toContainText('Следующий шаг');
     await main.getByRole('button', { name: 'Сохранить шаг' }).click();
     await expect(main.locator('select[name=choice] option[value=done]')).toHaveCount(1);
     await expect(main.locator('textarea[name=summary]')).toHaveValue('Черновик итога');
@@ -142,6 +164,22 @@ test('CC1 П05, П08, П09, П13, П29. Сохранение сценария, �
     await expect(main.getByText(/Подтвердил личность и полномочия/)).toBeVisible();
     await page.goto('/ru' + path);
     await expect(main.getByText('Учебный перезвон', { exact: true })).toHaveCount(1);
+    await page.goto('/ru/agent/contacts');
+    const search = main.getByRole('searchbox');
+    await search.fill('cc1 teST');
+    await search.press('Enter');
+    await expect(main.getByText('Учебный перезвон', { exact: true })).toBeVisible();
+    await main.getByRole('link', { name: 'Только мои' }).click();
+    await expect(page).toHaveURL(/mine=1/);
+    await main.getByRole('link', { name: 'Открыть задачу' }).first().click();
+    await expect(page).toHaveURL(/taskId=/);
+    await main.getByRole('link', { name: 'Вернуться к списку' }).click();
+    await expect(search).toHaveValue('cc1 teST');
+    await main.getByRole('link', { name: 'Просрочено', exact: true }).click();
+    await expect(main.getByText('Учебный перезвон', { exact: true })).toHaveCount(0);
+    await main.getByRole('link', { name: 'Сбросить', exact: true }).first().click();
+    await expect(search).toHaveValue('');
+    await expect(main.getByText('Учебный перезвон', { exact: true })).toBeVisible();
     await page.goto('/ru/agent/organizations/' + org.org_id + '?tab=tickets');
     await expect(main.locator('a[href*="contacts?taskId="]')).toHaveCount(1);
     const history = '/ru/agent/organizations/' + org.org_id + '?tab=channels&kind=contact&channel=chat';
@@ -156,22 +194,85 @@ test('CC1 П05, П08, П09, П13, П29. Сохранение сценария, �
     await expect(feed.locator('select[name=channel]')).toHaveValue('chat');
     await expect(conversations).toHaveCount(2);
     await page.goto('/ru/agent/contacts?view=library');
-    await expect(main.locator('textarea[name="start.ru"]')).toBeVisible();
+    const lookup = main.getByRole('searchbox');
+    await lookup.fill('Риск ухода');
+    await lookup.press('Enter');
+    await expect(page).toHaveURL(/find=/);
+    const template = main.locator('a[href*="goal=risk"][href*="edition=base"]').first();
+    await expect(template).toBeVisible();
+    await template.click();
+    const prompt = main.locator('textarea[name="start.ru"]');
+    await expect(prompt).toBeVisible();
+    await prompt.fill('Тестовая реплика');
+    await main.getByRole('button',{name:'EN',exact:true}).click();
+    await expect(main.locator('textarea[name="start.en"]')).toBeVisible();
+    await main.getByRole('button',{name:'RU',exact:true}).click();
+    await expect(prompt).toHaveValue('Тестовая реплика');
+    await main.getByRole('button',{name:'Учебный разговор',exact:true}).click();
+    await expect(main.locator('p[aria-live=polite]')).toHaveText('Тестовая реплика');
+    await main.getByRole('button',{name:'Позже',exact:true}).click();
+    await expect(main.locator('p[aria-live=polite]')).toHaveText('Перезвон');
+    await main.getByRole('button',{name:'Редактор сценария',exact:true}).click();
+    await expect(prompt).toHaveValue('Тестовая реплика');
+    await main.getByRole('button',{name:'Добавить шаг',exact:true}).click();
+    await expect(main.locator('textarea[name="step_1.ru"]')).toBeVisible();
+    await main.getByRole('button',{name:'Удалить шаг',exact:true}).click();
+    await page.getByRole('dialog').getByRole('button',{name:'Удалить шаг',exact:true}).click();
+    await expect(main.locator('textarea[name="step_1.ru"]')).toHaveCount(0);
+    await main.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
+    await expect(page).toHaveURL(/panel=practice/);
+    await expect(main.getByRole('button',{name:'Передать на проверку'})).toBeDisabled();
+    await expect(main.locator('p[aria-live=polite]')).toHaveText('Тестовая реплика');
+    await expect(main.getByRole('progressbar')).toHaveAttribute('value','0');
+    await main.getByRole('button',{name:'Позже',exact:true}).click();
+    await expect(main.getByRole('progressbar')).toHaveAttribute('value','1');
     await page.goto('/ru/agent/contacts?view=review');
     await expect(main.locator('input[name=from]')).toBeVisible();
+    const qualitySearch = main.getByRole('searchbox');
+    await qualitySearch.fill('cc1 test');
+    await main.locator('select[name=channel]').selectOption('phone');
+    await main.locator('select[name=reviewStatus]').selectOption('pending');
+    await qualitySearch.press('Enter');
+    await expect(page).toHaveURL(/reviewStatus=pending/);
+    await main.locator('a[href*="back=view"]').filter({hasText:'CC1 Test'}).first().click();
+    await expect(main.locator('#quality')).toBeVisible();
+    await expect(main.locator('#review-grade')).toHaveCount(0);
+    await main.getByRole('link',{name:'К списку оценок'}).click();
+    await expect(qualitySearch).toHaveValue('cc1 test');
+    await expect(main.locator('select[name=channel]')).toHaveValue('phone');
+    await expect(main.locator('select[name=reviewStatus]')).toHaveValue('pending');
     if (manager) {
       await page.goto('/ru/agent/contacts?view=campaigns');
+      await main.getByRole('link',{name:'Создать кампанию'}).click();
       await main.locator('input[name=name]').fill(campaignName);
       await main.locator('input[name=due]').fill('2099-05-12T09:00');
       await main.locator('input[name=ids]').first().check();
       await main.getByRole('button', { name: 'Проверить список' }).click();
       await expect(main.getByRole('listitem').filter({ hasText: /Уже есть обязательство/ })).toBeVisible();
       await expect(main.getByRole('button', { name: 'Запустить' })).toHaveCount(0);
+      await main.getByRole('link',{name:'К списку кампаний'}).click();
+      const nameFilter = main.getByRole('searchbox');
+      await nameFilter.fill(campaignName.toLowerCase());
+      await nameFilter.press('Enter');
+      await expect(page).toHaveURL(/find=/);
+      await main.getByRole('link',{name:/Черновик.*1/}).first().click();
+      await expect(page).toHaveURL(/state=draft/);
+      await main.locator('a[href*="focus="]').filter({hasText:campaignName}).click();
+      await expect(main.getByRole('heading',{name:campaignName})).toBeVisible();
+      await main.getByRole('button',{name:'Отменить кампанию',exact:true}).click();
+      await page.getByRole('dialog').getByRole('button',{name:'Вернуться'}).filter({hasText:'Вернуться'}).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await main.getByRole('link',{name:'К списку кампаний'}).click();
+      await expect(nameFilter).toHaveValue(campaignName.toLowerCase());
+      await expect(page).toHaveURL(/state=draft/);
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
       await page.goto('/ru/agent/contacts?view=campaigns');
+      await main.getByRole('link',{name:'Создать кампанию'}).click();
       await main.locator('input[name=name]').fill(campaignName + '-csv');
       await main.locator('input[name=due]').fill('2099-05-12T09:00');
       await main.locator('select[name=goal]').selectOption('check');
       const line = [org.org_id, '00000000-0000-4000-8000-000000000001', 'check', '2099-05-12T09:00:00+05:00'].join(',');
+      await main.getByRole('button',{name:'Файл CSV'}).click();
       await main.locator('input[name=csv]').setInputFiles({
         name: 'cc1.csv',
         mimeType: 'text/csv',
@@ -183,6 +284,20 @@ test('CC1 П05, П08, П09, П13, П29. Сохранение сценария, �
       await expect(main.getByText('Загружено строк 501 / 501')).toHaveCount(0);
       await page.goto('/ru/agent/contacts?view=report');
       await expect(main.getByRole('heading', { name: 'Дозвон по началу попытки' })).toBeVisible();
+      await expect(main.getByRole('heading', { name:'Отчёт по контактам и обзвону' })).toBeVisible();
+      await main.getByRole('link',{name:'7 дней',exact:true}).click();
+      await expect(page).toHaveURL(/from=/);
+      await main.getByRole('link',{name:'Детализация',exact:true}).click();
+      await expect(page).toHaveURL(/panel=records/);
+      const reportFilters = main.getByRole('button',{name:'Фильтры',exact:true});
+      if (await reportFilters.isVisible()) await reportFilters.click();
+      await main.locator('select[name=campaignId]').selectOption({label:campaignName});
+      await expect(main.getByRole('button',{name:'Скачать CSV'})).toBeDisabled();
+      await main.getByRole('button',{name:'Показать',exact:true}).click();
+      await expect(page).toHaveURL(/campaignId=[a-f0-9-]+/);
+      await expect(main.getByText('За этот период записей нет')).toBeVisible();
+      await main.getByRole('link',{name:'Сбросить',exact:true}).first().click();
+      await expect(main.locator('select[name=campaignId]')).toHaveValue('');
     } else {
       await expect(main.getByRole('link', { name: 'Кампании' })).toHaveCount(0);
     }
@@ -195,11 +310,29 @@ test('CC1 П05, П08, П09, П13, П29. Сохранение сценария, �
     await page.goto('/ru' + path);
     await expect(main.getByText('Учебный перезвон', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    await main.getByRole('link', { name: 'Создать задачу' }).click();
+    const create = main.locator('#new-task');
+    await create.locator('summary').filter({ hasText: 'Выбрать участника' }).click();
+    const person = create.locator('select[name=personId]');
+    await expect(person.locator('option')).toHaveCount(2);
+    await person.selectOption(client!.id);
+    await create.locator('select[name=orgId]').selectOption('');
+    await expect(person).toHaveCount(0);
+    await create.locator('select[name=orgId]').selectOption(org.org_id);
+    await create.locator('summary').filter({ hasText: 'Выбрать участника' }).click();
+    await create.locator('input[name=personSearch]').fill('Учебный');
+    await expect(person).toHaveValue('');
+    await person.selectOption(client!.id);
+    await create.locator('textarea[name=note]').fill('Уточнить время звонка');
+    await create.locator('input[name=due]').fill('2099-05-13T09:00');
+    await create.getByRole('button', { name: 'Создать задачу' }).click();
+    await expect(page).toHaveURL(/taskId=/);
+    await expect(main.getByText('Уточнить время звонка', { exact: true })).toBeVisible();
+    await expect(main.locator('a[href*="/members/' + client!.id + '"]')).toContainText('Учебный клиент');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     expect(errors).toEqual([]);
   } finally {
-    await dbRows("delete from hdc_settings where code in ('pilot.org_ids','cc1.enabled')");
-    for (const row of previous)
-      await dbRows('insert into hdc_settings(code,value) values($1,$2::jsonb)', [row.code, JSON.stringify(row.value)]);
+    await dbRows("delete from hdr_contact_scripts where goal='risk' and status='draft' and steps->>'owner'=(select id::text from auth.\"user\" where email=$1)",[email]);
     await dbRows(
       "delete from hdn_notifications where payload->>'taskId' in (select task_id::text from hdt_contact_tasks where org_id=$1)",
       [org.org_id],

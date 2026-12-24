@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import type { Actor, AgentActor, SystemActor } from '@/db/with-actor';
+import { ticketOrgVisibility } from './collections';
 import type { EmbeddedParams, ScopedKey, SearchCollection, SearchPurpose } from './types';
 
 // Ключ с областью Typesense (план W6, решение 2; документация 30.2, api/api-keys, раздел Generate Scoped Search Key):
@@ -25,6 +26,7 @@ export type SearchActor = Exclude<Actor, SystemActor | AgentActor>;
 
 /** Что ещё знает вызывающий об акторе: пространства знаний сотрудника с уровнем не ниже 1 (решение 12 плана K0). */
 export type ScopeOptions = { spaceIds?: readonly string[] };
+type KeyOptions = ScopeOptions & { extendedIndex?: boolean };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Пространства, которого нет: фильтр по нему не находит ничего. Пустой список в условии Typesense не разбирает. */
@@ -58,12 +60,16 @@ function spaceFilter(spaceIds: readonly string[] | undefined): string {
   return `space_id:=[${ids.length > 0 ? ids.join(',') : NO_SPACE}]`;
 }
 
-function filterFor(actor: SearchActor, purpose: SearchPurpose, opts: ScopeOptions): string | undefined {
+function filterFor(actor: SearchActor, purpose: SearchPurpose, opts: KeyOptions): string | undefined {
   switch (purpose) {
-    case 'tickets':
+    case 'tickets': {
       // Как политика hdt_tickets_client_select: обращения организации, личные только свои, администратору клиента все.
       if (actor.type !== 'client') return undefined;
-      return actor.orgRole === 'client_admin' ? `org_id:=${actor.orgId}` : `org_id:=${actor.orgId} && (visibility:=org || author_id:=${actor.userId})`;
+      const org = `org_id:=${actor.orgId}`;
+      if (actor.orgRole === 'client_admin') return org;
+      const shared = opts.extendedIndex ? `org_visibility:=${ticketOrgVisibility(actor.orgId)}` : 'visibility:=org';
+      return `${org} && (${shared} || author_id:=${actor.userId})`;
+    }
     case 'solutions':
       // Клиенту публичное и для клиентов (веха K0, решение 0190), как политика hdk_published_client_select.
       if (actor.type === 'client') return 'audience:=[public,clients]';
@@ -87,7 +93,7 @@ function filterFor(actor: SearchActor, purpose: SearchPurpose, opts: ScopeOption
  * переписку (коллекция ticket_texts) и справочники; посетитель только статьи для всех в поиске по справке, от
  * родительского ключа клиента. AI-сотрудник и система ключа не получают: их поиск идёт в базе.
  */
-export function scopeFor(actor: SearchActor, purpose: SearchPurpose, keys: ParentSearchKeys, now: Date = new Date(), opts: ScopeOptions = {}): ScopedKey {
+export function scopeFor(actor: SearchActor, purpose: SearchPurpose, keys: ParentSearchKeys, now: Date = new Date(), opts: KeyOptions = {}): ScopedKey {
   if (actor.type !== 'client' && actor.type !== 'staff' && actor.type !== 'public') throw new Error('Поиск: ключ с областью выдаётся только посетителю, клиенту и сотруднику');
   if (actor.type === 'public' && purpose !== 'kb') throw new Error('Поиск: посетителю доступен только поиск по справке');
   if (actor.type === 'client' && purpose === 'directory') throw new Error('Поиск: справочники организаций и людей клиенту недоступны');
@@ -104,7 +110,14 @@ export function scopeFor(actor: SearchActor, purpose: SearchPurpose, keys: Paren
     expires_at: Math.floor(now.getTime() / 1000) + SCOPED_KEY_TTL_SEC,
   };
   const collections = purpose === 'tickets' && actor.type === 'staff' ? (['tickets', 'ticket_texts'] as const) : COLLECTIONS[purpose];
-  const key = { value: generateScopedKey(parent, embedded), purpose, collections, embedded } as unknown as ScopedKey;
+  // При открытом выключателе проверяем область, но ключ в сеть не отправляем.
+  // Параметры и срок фиксируем сейчас, подпись нужна лишь при первом чтении ключа.
+  Object.freeze(embedded);
+  let value: string | undefined;
+  const key = {
+    get value() { return value ??= generateScopedKey(parent, embedded); },
+    purpose, collections, embedded,
+  } as unknown as ScopedKey;
   issued.add(key);
   return Object.freeze(key);
 }

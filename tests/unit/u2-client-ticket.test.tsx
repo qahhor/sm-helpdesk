@@ -38,6 +38,18 @@ test('страница обращения собирает переписку и
   expect(page).toContain('<TimelineEvent');
 });
 
+test('срок и переход к ответу видны рядом с текущим ходом', () => {
+  const out = renderToStaticMarkup(
+    <StatusLine status="waiting_customer" labels={labels} deadline={<span>Сегодня</span>} jump={{ href: '#field-body', label: 'Ответить' }} />,
+  );
+  expect(out).toContain('Сегодня');
+  expect(out).toContain('href="#field-body"');
+  expect(out).toContain('Ответить');
+  expect((out.match(/aria-current="step"/g) ?? []).length).toBe(1);
+  const closed = renderToStaticMarkup(<StatusLine status="closed" labels={{ ...labels, turn: 'Обращение закрыто' }} />);
+  expect(closed).not.toContain('href="#field-body"');
+});
+
 test('ссылка на подложке выбора проверяется на контраст', () => {
   const pairs = JSON.parse(readFileSync('scripts/checks/contrast-pairs.json', 'utf8')) as { fg: string; bg: string }[];
   expect(pairs.some((p) => p.fg === 'link' && p.bg === 'selected')).toBe(true);

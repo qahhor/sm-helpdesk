@@ -54,6 +54,7 @@ const REFERENCES: Record<string, 'purge' | 'cascade' | 'set_null'> = {
   hdh_visitor_sessions: 'set_null',
   hdk_article_sources: 'purge',
   hdk_deflection_events: 'purge',
+  hdk_release_links: 'cascade',
   hdn_email_inbound: 'purge',
   hdn_email_threads: 'purge',
   hdn_notifications: 'purge',

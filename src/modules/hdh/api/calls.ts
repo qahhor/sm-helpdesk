@@ -2,7 +2,7 @@ import 'server-only';
 import * as z from 'zod';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { type StaffContext, writeAudit } from '@/modules/hdc/api';
-import { openTicketsOfUser, ticketForOutgoingCall, ticketNumbers } from '@/modules/hdt/api/calls';
+import { callTarget, openTicketsOfUser, ticketForOutgoingCall, ticketNumbers } from '@/modules/hdt/api/calls';
 import { getOrganization, listStaff, memberForStaff } from '@/modules/hdu/api';
 import { memberPhoneForCall } from '@/modules/hdu/api/phones';
 import { and, eq, sql } from 'drizzle-orm';
@@ -112,7 +112,7 @@ export async function callForNewTicket(ctx: StaffContext, callId: unknown): Prom
   const id = z.uuid().safeParse(callId);
   if (!id.success) return null;
   const call = await callById(actor, id.data);
-  return call && call.outcome === null ? { callId: call.callId, orgId: call.orgId, userId: call.userId } : null;
+  return call && call.outcome === null && call.ticketId === null ? { callId: call.callId, orgId: call.orgId, userId: call.userId } : null;
 }
 
 export type CallRowView = {
@@ -126,21 +126,36 @@ export type CallRowView = {
   extension: string | null;
   ticketNumber: number | null;
   mine: boolean;
+  linked: boolean;
+  needsSummary: boolean;
+  callback: 'pending' | 'responded' | null;
+  dueOn: Date | null;
 };
+
+/** Проверить видимое обращение до записи события звонка. */
+export function previewCallTarget(ctx: StaffContext, number: unknown) {
+  return callTarget(requireLine(ctx), parse(z.number().int().min(1).max(2_147_483_647), number));
+}
 
 /** Звонков на странице раздела "Звонки": по нему страница считает строку "Показано" (план U2, шаг U2-12а). */
 export const CALLS_PAGE_SIZE = 50;
 
 /** Раздел "Звонки" (план C6, решение 9): за 30 дней, отборы "пропущенные", "не разобраны", "мои". */
-export async function listCalls(ctx: StaffContext, input: unknown): Promise<{ rows: CallRowView[]; hasMore: boolean }> {
+export async function listCalls(ctx: StaffContext, input: unknown): Promise<{ rows: CallRowView[]; hasMore: boolean; counts: Record<CallFilter, number> }> {
   const actor = requireLine(ctx);
-  const data = parse(z.object({ filter: z.enum(['all', 'missed', 'unbound', 'mine']).default('all'), page: z.coerce.number().int().min(1).max(100).default(1) }).strict(), input);
+  const data = parse(z.object({
+    filter: z.enum(['all', 'missed', 'unbound', 'mine', 'callback']).default('all'),
+    page: z.coerce.number().int().min(1).max(100).default(1),
+    direction: z.enum(['in', 'out', 'all']).default('all'),
+    days: z.union([z.literal(1), z.literal(7), z.literal(CALLS_LIST_DAYS)]).default(CALLS_LIST_DAYS),
+    q: z.string().trim().max(14).regex(/^(?:(?:SUP-|#)?[0-9]{1,10})?$/i).default(''),
+  }).strict(), input);
   const size = CALLS_PAGE_SIZE;
-  const rows = await listCallsOf(actor, { filter: data.filter, days: CALLS_LIST_DAYS, page: data.page, size: size + 1 });
+  const { rows, counts } = await listCallsOf(actor, { ...data, size });
   const page = rows.slice(0, size);
-  const numbers = await ticketNumbers(actor, [...new Set(page.flatMap((r) => (r.ticketId ? [r.ticketId] : [])))]);
   return {
-    hasMore: rows.length > size,
+    counts,
+    hasMore: rows.length > size && data.page < 100,
     rows: page.map((r) => ({
       callId: r.callId,
       direction: r.direction,
@@ -151,7 +166,11 @@ export async function listCalls(ctx: StaffContext, input: unknown): Promise<{ ro
       startedOn: r.startedOn,
       durationS: r.durationS,
       extension: r.extension,
-      ticketNumber: r.ticketId ? (numbers.get(r.ticketId) ?? null) : null,
+      ticketNumber: r.ticketNumber,
+      linked: r.linked,
+      needsSummary: Boolean(r.needsSummary && r.ticketNumber),
+      callback: r.direction === 'in' && r.status === 'missed' ? r.waiting ? 'pending' : r.responded ? 'responded' : null : null,
+      dueOn: r.direction === 'in' && r.status === 'missed' && r.waiting ? r.dueOn : null,
       mine: r.staffUserId === actor.userId,
     })),
   };

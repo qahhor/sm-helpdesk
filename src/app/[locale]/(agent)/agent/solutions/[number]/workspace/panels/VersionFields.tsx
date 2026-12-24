@@ -1,6 +1,6 @@
 'use client';
 
-import { CHANGE_NOTE_MAX, PRODUCT_VERSION_MAX, PRODUCT_VERSION_PATTERN, SUMMARY_MAX, summaryIssue } from '@/modules/hdk/api/constants';
+import { CHANGE_NOTE_MAX, TITLE_MAX, PRODUCT_VERSION_MAX, PRODUCT_VERSION_PATTERN, SUMMARY_MAX, summaryIssue } from '@/modules/hdk/api/constants';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
@@ -13,12 +13,21 @@ export type VersionFieldValues = { summary: string; productVersion: string; chan
 
 export const productVersionValid = (value: string): boolean => value === '' || PRODUCT_VERSION_PATTERN.test(value);
 
-export function VersionFields({ values, readOnly, labels, onChange }: { values: VersionFieldValues; readOnly: boolean; labels: VersionLabels['fields']; onChange: (next: Partial<VersionFieldValues>) => void }) {
+type FieldsProps = { values: VersionFieldValues; readOnly: boolean; labels: VersionLabels['fields']; onChange: (next: Partial<VersionFieldValues>) => void };
+
+export function ArticleIntro({ values, readOnly, labels, onChange, title, titleLabel, onTitle }: FieldsProps & {
+  title: string;
+  titleLabel: string;
+  onTitle: (value: string) => void;
+}) {
   const issue = summaryIssue(values.summary.trim());
-  const versionOk = productVersionValid(values.productVersion.trim());
   return (
-    <div className="grid gap-3 laptop:grid-cols-3" data-testid="version-fields">
-      <div className="flex flex-col gap-1 laptop:col-span-3">
+    <>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="solution-title">{titleLabel}</Label>
+        <Input id="solution-title" className="font-medium" value={title} maxLength={TITLE_MAX} readOnly={readOnly} onChange={(event) => onTitle(event.target.value)} />
+      </div>
+      <div className="flex flex-col gap-1">
         <Label htmlFor="version-summary">{labels.summary}</Label>
         <Textarea
           id="version-summary"
@@ -30,13 +39,23 @@ export function VersionFields({ values, readOnly, labels, onChange }: { values: 
           aria-invalid={issue !== null}
           onChange={(event) => onChange({ summary: event.target.value })}
         />
-        <span id="version-summary-hint" className="text-xs text-secondary-foreground">
-          {issue === 'sentences' ? <span className="text-destructive-on-bg">{labels.summarySentences}</span> : labels.summaryHint}
-        </span>
-        <span id="version-summary-count" className="text-xs text-secondary-foreground tabular-nums">
-          {labels.summaryCount.replace('{count}', String(values.summary.length)).replace('{max}', String(SUMMARY_MAX))}
-        </span>
+        <div className="flex flex-wrap justify-between gap-1">
+          <span id="version-summary-hint" className="text-xs text-secondary-foreground">
+            {issue === 'sentences' ? <span className="text-destructive-on-bg">{labels.summarySentences}</span> : labels.summaryHint}
+          </span>
+          <span id="version-summary-count" className="text-xs text-secondary-foreground tabular-nums">
+            {labels.summaryCount.replace('{count}', String(values.summary.length)).replace('{max}', String(SUMMARY_MAX))}
+          </span>
+        </div>
       </div>
+    </>
+  );
+}
+
+export function VersionFields({ values, readOnly, labels, onChange }: FieldsProps) {
+  const versionOk = productVersionValid(values.productVersion.trim());
+  return (
+    <div className="grid gap-3 laptop:grid-cols-3" data-testid="version-fields">
       <div className="flex flex-col gap-1">
         <Label htmlFor="version-product">{labels.productVersion}</Label>
         <Input

@@ -1,6 +1,7 @@
 'use server';
 
 import { resultRedirect } from '@/app/[locale]/(agent)/agent/kb/_flow/result-redirect';
+import { readFilters, taskHref } from './inbox';
 import { getLocale } from 'next-intl/server';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { confirmVerified } from '@/modules/hdk/api/freshness';
@@ -20,5 +21,6 @@ export async function confirmVerifiedAction(form: FormData): Promise<void> {
     if (!isHdkError(error)) throw error;
     result = `error=${error.code === 'forbidden' || error.code === 'not_found' ? error.code : 'invalid_input'}`;
   }
-  resultRedirect(`/${page}/agent/kb/tasks?${result}#tasks-verification`);
+  const href = taskHref(readFilters(Object.fromEntries(new URLSearchParams(String(form.get('filters') ?? '')))));
+  resultRedirect('/' + page + href + (href.includes('?') ? '&' : '?') + result);
 }

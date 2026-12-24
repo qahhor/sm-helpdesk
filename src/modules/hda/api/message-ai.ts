@@ -10,7 +10,7 @@ import { logEvent } from '@/lib/log';
 import { enqueue, type StaffContext } from '@/modules/hdc/api';
 import { stripQuote } from '@/modules/hdn/api/inbound';
 import { clientMessageForAi, type ClientMessageForAi, reopenAfterAiThanks, ticketOrgForAi } from '@/modules/hdt/api/ai-messages';
-import { orgAiProfile } from '@/modules/hdu/api/orgs';
+import { orgAiEnabled, orgAiProfile } from '@/modules/hdu/api/orgs';
 import { assembleMessageData } from '../assemble';
 import { HdaError } from '../error';
 import { thanksCallsTodayTx } from '../core/runs';
@@ -123,8 +123,8 @@ export async function messageTranslations(ctx: StaffContext, input: unknown): Pr
         ),
       ),
   );
-  const profile = await orgAiProfile(ctx.actor, { orgId, userIds: [] });
-  return { aiAllowed: profile?.isAiEnabled === true, items };
+  // Здесь показываем уже готовые переводы. Имена для обезличивания нужны только при отправке в модель.
+  return { aiAllowed: await orgAiEnabled(ctx.actor, orgId), items };
 }
 
 const TRANSLATE_SYSTEM = `Ты переводишь сообщение клиента службы поддержки Smartup для сотрудника.

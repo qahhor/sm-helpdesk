@@ -1,4 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { SearchField } from '@/ui/components/SearchField';
+import { listQuery } from '@/lib/list-search';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -28,12 +30,13 @@ const DONE = ['bound', 'boundNoInvite', 'boundVisitor', 'notClient', 'spam', 'sp
 const ERRORS = ['forbidden', 'not_found', 'transition_refused', 'invalid_input'] as const;
 
 export default async function UnidentifiedPage({ searchParams }: { searchParams: Promise<Search> }) {
+  const find = listQuery(await searchParams);
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const d = await getDates();
   const params = await searchParams;
   const page = Math.max(1, Math.min(1000, Number(params.page) || 1));
-  const { items, count, hasMore } = await listUnidentified(staff, { page });
+  const { items, count, hasMore } = await listUnidentified(staff, { page, q:find });
   const visitors = await siteVisitors(staff, items.map((item) => item.authorId));
   const selected = items.find((item) => String(item.number) === params.number) ?? null;
   const canWrite = canWriteTickets(staff.actor.staffRole);
@@ -47,7 +50,7 @@ export default async function UnidentifiedPage({ searchParams }: { searchParams:
   // итог действия не возвращают на первую страницу. Якорь #bind ведёт к панели привязки на узком экране.
   const pageOf = (n: number) => (n > 1 ? `page=${n}` : '');
   const hrefOf = (query: { number?: number; page: number }) => {
-    const parts = [query.number !== undefined ? `number=${query.number}` : '', pageOf(query.page)].filter(Boolean);
+    const parts = [query.number !== undefined ? `number=${query.number}` : '', pageOf(query.page),find ? 'find=' + encodeURIComponent(find) : ''].filter(Boolean);
     return `/agent/queues/unidentified${parts.length > 0 ? `?${parts.join('&')}` : ''}${query.number !== undefined ? '#bind' : ''}`;
   };
 
@@ -58,6 +61,7 @@ export default async function UnidentifiedPage({ searchParams }: { searchParams:
         breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('queues.title'), href: '/agent/queues' }, { label: t('queues.unidentified.title') }]}
         breadcrumbsLabel={t('breadcrumbs')}
       />
+        <SearchField q={find} name="find" />
       <div className="flex flex-col gap-3">
         <p className="max-w-3xl text-secondary-foreground">{t('queues.unidentified.intro')}</p>
         {/* Итог действия получает фокус (HDT2, И18): программа экранного доступа читает его после перехода. */}

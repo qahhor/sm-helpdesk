@@ -124,7 +124,9 @@ test('администратор добавляет адрес: секрет в�
   expect(await page.content()).not.toContain(secret);
   await row.getByRole('link', { name, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/agent/settings/webhooks/${stored?.endpoint_id}$`));
+  await main(page).locator('[data-tab=security]').click();
   await expect(main(page)).toContainText('Секрет задан. Портал его не показывает.');
+  await main(page).locator('[data-tab=log]').click();
   await expect(main(page)).toContainText('Доставок пока нет.');
   expect(await page.content()).not.toContain(secret);
   expect(await seriousAxe(page)).toEqual([]);
@@ -132,7 +134,7 @@ test('администратор добавляет адрес: секрет в�
 
   // Проверочная отправка: доставка появляется в журнале, приёмник получает подписанный запрос без данных обращений.
   await page.getByRole('button', { name: 'Отправить проверочный запрос' }).click();
-  await expect(page).toHaveURL(/done=tested/);
+  await expect(main(page).locator('[data-webhook-feedback]')).toContainText('Проверочный запрос поставлен в очередь');
   await expect(main(page).locator('tr[data-delivery="test"]')).toHaveCount(1);
   await expect.poll(() => hook.received.length, { timeout: 90_000, intervals: [500] }).toBe(1);
   const test1 = hook.received[0] as Received;
@@ -152,7 +154,7 @@ test('администратор добавляет адрес: секрет в�
   await expect(failedRow).toContainText('Не доставлено');
   expect(await seriousAxe(page)).toEqual([]);
   await failedRow.getByRole('button', { name: /^Повторить доставку от / }).click();
-  await expect(page).toHaveURL(/done=retried/);
+  await expect(main(page).locator('[data-webhook-feedback]')).toContainText('Доставка поставлена на повтор');
   await expect.poll(() => hook.received.length, { timeout: 90_000, intervals: [500] }).toBe(2);
   expect(hook.received[1]?.body).toBe(test1.body);
   await expect
@@ -162,6 +164,7 @@ test('администратор добавляет адрес: секрет в�
   await expect(main(page).locator('[data-delivery-retry]')).toHaveCount(0);
 
   // Смена секрета: окно подтверждения, новый секрет показан один раз, прежний больше не действует.
+  await main(page).locator('[data-tab=security]').click();
   await page.getByRole('button', { name: 'Сменить секрет' }).click();
   const dialog = page.getByRole('dialog', { name: `Сменить секрет адреса ${name}?` });
   await expect(dialog).toBeVisible();
@@ -216,9 +219,11 @@ test('администратор добавляет адрес: секрет в�
 
   // Удаление адреса: окно подтверждения, адрес исчезает из списка вместе с журналом доставок.
   await page.goto(endpointUrl);
+  await main(page).locator('[data-tab=security]').click();
+  await expect(main(page).locator('[data-hook-callers]')).toContainText(ruleName);
   await page.getByRole('button', { name: 'Удалить адрес' }).click();
   await page.getByRole('dialog', { name: `Удалить адрес ${name}?` }).getByRole('button', { name: 'Удалить', exact: true }).click();
-  await expect(page).toHaveURL(/\/agent\/settings\/webhooks\?done=deleted/);
+  await expect(main(page).locator('[data-webhook-feedback]')).toContainText('Адрес удалён');
   await expect(main(page).getByRole('status').first()).toContainText('Адрес удалён');
   await expect(main(page).locator(`tr[data-webhook="${name}"]`)).toHaveCount(0);
   expect(await dbRows(`select 1 from hdw_webhook_deliveries where endpoint_id = $1`, [stored?.endpoint_id])).toEqual([]);
@@ -227,7 +232,8 @@ test('администратор добавляет адрес: секрет в�
 test('HDW1 Д: адрес, который не отвечает, помечен в списке; журнал отбирается по итогу, неуспешные за сутки повторяются одной кнопкой', async ({ page }) => {
   const stamp = Date.now();
   const name = `E2E Сбой ${stamp}`;
-  const [endpoint] = await dbRows<{ endpoint_id: string }>(`insert into hdw_webhook_endpoints (name, url, events) values ($1, 'https://receiver.example.com/hook', '{}') returning endpoint_id`, [name]);
+  const hook = await receiver();
+  const [endpoint] = await dbRows<{ endpoint_id: string }>(`insert into hdw_webhook_endpoints (name, url, events) values ($1, $2, '{}') returning endpoint_id`, [name, hook.url]);
   const body = JSON.stringify({ event: 'test', occurredOn: new Date().toISOString(), ticket: { number: 0, ticketId: '00000000-0000-0000-0000-000000000000', orgId: '00000000-0000-0000-0000-000000000000', status: 'new', priority: 'p3', type: 'question', queue: 'l1', moduleCode: null, tags: [] } });
   await dbRows(`insert into hdw_webhook_deliveries (endpoint_id, kind, body, status, attempts) values ($1, 'test', $2, 'sent', 1)`, [endpoint?.endpoint_id, body]);
   await dbRows(`insert into hdw_webhook_deliveries (endpoint_id, kind, body, status, attempts, last_error) values ($1, 'test', $2, 'failed', 6, 'http_503')`, [endpoint?.endpoint_id, body]);
@@ -235,7 +241,7 @@ test('HDW1 Д: адрес, который не отвечает, помечен 
   await page.goto('/ru/agent/settings/webhooks');
   const row = main(page).locator(`tr[data-webhook="${name}"]`);
   await expect(row.locator('[data-webhook-failing]')).toHaveText('Не отвечает');
-  await expect(row).toContainText('Последняя доставка:');
+  await expect(row).toContainText('Последняя успешная доставка');
   await row.getByRole('link', { name, exact: true }).click();
   // Отбор журнала: только недоставленные.
   const filter = main(page).locator('[data-delivery-filter]');
@@ -246,7 +252,68 @@ test('HDW1 Д: адрес, который не отвечает, помечен 
   await expect(main(page).locator('tr[data-delivery]')).toContainText('ответ 503');
   expect(await seriousAxe(page)).toEqual([]);
   // Повтор неуспешных за сутки: одна запись журнала аудита на пачку.
-  await main(page).locator('[data-retry-failed]').click();
+  const retry = main(page).locator('[data-retry-failed]').getByRole('button');
+  await retry.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('24 часа');
+  await dialog.getByRole('button', { name: 'Отмена' }).click();
+  await expect(main(page).locator('tr[data-delivery]')).toContainText('Не доставлено');
+  await retry.click();
+  await dialog.getByRole('button', { name: 'Повторить', exact: true }).click();
+  await expect(main(page).locator('[data-webhook-feedback]')).toContainText('В очереди на повтор 1');
+  await expect(page).toHaveURL(/status=failed/);
   await expect(main(page).getByRole('status').first()).toContainText('Неуспешные доставки за сутки поставлены на повтор');
   expect(await dbRows(`select diff->>'count' as count from hdc_audit_log where object_id = $1 and action = 'webhook.deliveries_retried'`, [endpoint?.endpoint_id])).toEqual([{ count: '1' }]);
+});
+
+test('UX9. Выбор событий, сохранение после ошибки и возврат в отфильтрованный список на телефоне', async ({ page }) => {
+  const name = 'E2E Подписки ' + Date.now();
+  const hook = await receiver();
+  await signInStaff(page, staffAccount('admin'));
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/ru/agent/settings/webhooks?view=disabled&find=' + encodeURIComponent(name));
+  await main(page).getByRole('link', { name: 'Новый адрес' }).click();
+  const form = main(page).locator('[data-webhook-form]');
+  await form.locator('[name=name]').fill(name);
+  await form.locator('[name=url]').fill('https://10.0.0.5/hook');
+  await form.locator('[data-select-all]').click();
+  await expect(form.locator('[name=events]:checked')).toHaveCount(8);
+  await form.locator('[data-clear]').click();
+  await expect(form.locator('[data-selection]')).toContainText('Только по правилу');
+  await form.locator('[value=sla_soon]').check();
+  await form.locator('[name=isEnabled]').uncheck();
+  await form.getByRole('button', { name: 'Добавить адрес' }).click();
+  await expect(form.getByRole('alert')).toContainText('Адрес не принят');
+  await expect(form.locator('[value=sla_soon]')).toBeChecked();
+  await expect(form.locator('[name=isEnabled]')).not.toBeChecked();
+  await form.locator('[name=url]').fill(hook.url);
+  await form.getByRole('button', { name: 'Добавить адрес' }).click();
+  await main(page).getByRole('link', { name: 'Перейти к адресу' }).click();
+  await expect(main(page).getByRole('button', { name: 'Отправить проверочный запрос' })).toBeDisabled();
+  await main(page).locator('[data-tab=settings]').click();
+  await expect(form.locator('[value=sla_soon]')).toBeChecked();
+  await form.locator('[value=rated]').check();
+  await form.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(main(page).locator('[data-webhook-feedback]')).toContainText('Адрес сохранён');
+  await main(page).locator('[data-back-hooks]').click();
+  await expect(main(page).locator('#list-q')).toHaveValue(name);
+  await expect(main(page).locator('[data-view=disabled]')).toHaveAttribute('aria-current', 'page');
+  await expect(main(page).locator('[data-webhook]')).toContainText('Клиент поставил оценку');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(hook.received).toHaveLength(0);
+});
+
+test('UX9. Быстрый переход к вебхуку сохраняет ввод до завершения живого поиска', async ({ page }) => {
+  const name = 'E2E Быстрый ' + Date.now();
+  const [hook] = await dbRows<{ endpoint_id: string }>(
+    "insert into hdw_webhook_endpoints (name, url, events, is_enabled) values ($1, 'https://demo.invalid/hook', '{}', false) returning endpoint_id", [name],
+  );
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto('/ru/agent/settings/webhooks');
+  await main(page).locator('#list-q').fill('Быстрый');
+  await main(page).getByRole('link', { name, exact: true }).click();
+  await expect(main(page).locator('[data-tab=log]')).toHaveAttribute('aria-current', 'page');
+  await expect(page).toHaveURL(url => url.pathname.endsWith('/' + hook?.endpoint_id) && url.searchParams.get('find') === 'Быстрый');
+  await main(page).locator('[data-back-hooks]').click();
+  await expect(main(page).locator('#list-q')).toHaveValue('Быстрый');
 });

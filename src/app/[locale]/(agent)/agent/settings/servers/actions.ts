@@ -1,5 +1,7 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
+import { filterSuffix, filtersFrom, SERVERS } from './directory';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import {
@@ -33,6 +35,10 @@ const field = (formData: FormData, name: string) => {
   const value = formData.get(name);
   return typeof value === 'string' ? value : '';
 };
+
+function backFilters(form: FormData) {
+  return filterSuffix(filtersFrom({ find: field(form, 'find'), view: field(form, 'view') }));
+}
 
 /**
  * Строки "роль в Smartup = роль портала" в объект. Строка без знака "=" или с пустой частью даёт
@@ -69,6 +75,7 @@ export async function saveServerAction(_previous: ServerFormState, formData: For
     jwks: field(formData, 'jwks'),
   };
   const anyEndpoint = ENDPOINTS.some((name) => values[name].trim() !== '');
+  if (anyEndpoint && ENDPOINTS.some(name => !values[name].trim())) return { error: t('ui.incomplete'), values };
   const endpoints = anyEndpoint ? Object.fromEntries(ENDPOINTS.map((name) => [name, values[name]])) : null;
   const input = {
     code: values.code,
@@ -88,7 +95,9 @@ export async function saveServerAction(_previous: ServerFormState, formData: For
     const code = KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input';
     return { error: t(`errors.${code}`), reauth: code === 'stale_session', values };
   }
-  redirect(`/${locale}/agent/settings/servers/${values.code}?done=${mode === 'new' ? 'added' : 'saved'}`);
+  revalidatePath(`/${locale}${SERVERS}`);
+  revalidatePath(`/${locale}${SERVERS}/${values.code}`);
+  redirect(`/${locale}${SERVERS}/${values.code}?done=${mode === 'new' ? 'added' : 'saved'}${backFilters(formData)}`);
 }
 
 /** Кнопки карточки сервера: проверка связи, отключение и включение. Ошибка показывается кодом в адресе. */
@@ -97,14 +106,17 @@ async function run(formData: FormData, action: (staff: StaffContext, code: strin
   const locale = await getLocale();
   // Код проверяет модуль. В адрес он идёт экранированным: неверный код откроет страницу 404.
   const code = field(formData, 'code');
-  const page = `/${locale}/agent/settings/servers/${encodeURIComponent(code)}`;
+  const route = `/${locale}${SERVERS}/${encodeURIComponent(code)}`;
+  const page = `${route}?tab=${done === 'checked' ? 'login' : 'access'}${backFilters(formData)}`;
   try {
     await action(staff, code);
   } catch (error) {
     if (!isHduError(error)) throw error;
-    redirect(`${page}?error=${KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input'}`);
+    redirect(`${page}&error=${KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input'}`);
   }
-  redirect(`${page}?done=${done}`);
+  revalidatePath(`/${locale}${SERVERS}`);
+  revalidatePath(route);
+  redirect(`${page}&done=${done}`);
 }
 
 /** Проверка связи (FR-ADM-01): результат запоминается и показывается на карточке. */
@@ -150,7 +162,7 @@ export async function saveWidgetAction(_previous: WidgetFormState, formData: For
     code: field(formData, 'code'),
     mode: values.mode === '' ? null : values.mode,
     contextIssuer: values.contextIssuer.trim() === '' ? undefined : values.contextIssuer.trim(),
-    jwksUrl: values.jwksUrl.trim() === '' ? null : values.jwksUrl.trim(),
+    jwksUrl: values.mode === 'jwks' ? values.jwksUrl.trim() || null : undefined,
     embedOrigins: values.embedOrigins.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
   };
   try {

@@ -1,127 +1,111 @@
-import { localizedTitle } from '@/i18n/page-metadata';
+import { Building2, ChevronRight, MessagesSquare, ShieldAlert } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
-import { firstParam } from '@/lib/search-params';
-import { canWorkCandidates, isCandidateCursor, listCandidates } from '@/modules/hda/api/candidate-actions';
-import { CANDIDATE_STATUSES, type CandidateStatus } from '@/modules/hda/api/constants';
+import { localizedTitle } from '@/i18n/page-metadata';
+import { canWorkCandidates, listCandidates } from '@/modules/hda/api/candidate-actions';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
-
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
-import { Input } from '@/ui/components/input';
-import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
-import { Select } from '@/ui/components/select';
-import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 import { Pagination } from '@/ui/components/Pagination';
+import { StatusLabel } from '@/ui/components/StatusLabel';
+import { CandidateFilters } from './CandidateFilters';
+import { candidateHref, type QueueParams, readQueue, tones } from './queue';
 
 export const generateMetadata = localizedTitle('agent.candidates.title');
 
-// Очередь кандидатов в решения (ТЗ 8.12 "Кандидаты", FR-CAND-04; план M5c, задача 10): по умолчанию новые, больше
-// источников и организаций сверху, фильтр модуля и поиск обычной формой GET. Видят сотрудники с правом на очередь (уровень во "Внутреннем").
-// Кандидат не в поиске решений и не у клиентов. Таблица прокручивается вбок внутри карточки (360, 768, 1280).
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export default async function AgentCandidatesPage({ searchParams }: { searchParams: Promise<{ status?: string; module?: string; q?: string; after?: string }> }) {
+export default async function AgentCandidatesPage({ searchParams }: { searchParams: Promise<QueueParams> }) {
   const staff = await requireStaffActor();
-  // Право на очередь идёт от уровня во "Внутреннем", а не от роли (волна W15, решения 0221 и 0224). Нет права: как нет страницы.
   if (!(await canWorkCandidates(staff))) notFound();
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.candidates');
+  const desk = await getTranslations('agent.candidates.desk');
   const c = await getTranslations('common');
   const locale = await getLocale();
-  const d = await getDates();
-  const search = await searchParams;
-  const rawStatus = firstParam(search.status) ?? '';
-  const status = (CANDIDATE_STATUSES as readonly string[]).includes(rawStatus) ? (rawStatus as CandidateStatus) : 'new';
-  const moduleId = UUID.test(firstParam(search.module) ?? '') ? firstParam(search.module) : undefined;
-  const q = (firstParam(search.q) ?? '').trim().slice(0, 200);
-  const after = firstParam(search.after);
-  const filters = { status, ...(moduleId ? { moduleId } : {}), ...(q ? { q } : {}) };
-  const { rows, next } = await listCandidates(staff, { ...filters, ...(isCandidateCursor(after) ? { after } : {}) });
-  const pageHref = (cursor?: string) => `/agent/candidates?${new URLSearchParams({ ...(status !== 'new' ? { status } : {}), ...(moduleId ? { module: moduleId } : {}), ...(q ? { q } : {}), ...(cursor ? { after: cursor } : {}) }).toString()}`;
-  const modules = await listActiveModules(staff.actor, locale);
+  const queue = readQueue(await searchParams);
+  const [{ rows, next, counts }, modules, d] = await Promise.all([
+    listCandidates(staff, queue), listActiveModules(staff.actor, locale), getDates(),
+  ]);
   const moduleName = new Map(modules.map((m) => [m.moduleId, m.name]));
+  const hasMatches = Object.values(counts).some(Boolean);
+  const filtered = !!(queue.q || queue.moduleId || queue.locale || queue.focus || queue.after || queue.status !== 'new');
+  const first = { ...queue, after: undefined };
+  const all = candidateHref({ ...first, status: 'all' });
+  const options = queue.moduleId && !moduleName.has(queue.moduleId) ? [...modules, { moduleId: queue.moduleId, name: desk('inactive') }] : modules;
   return (
     <>
-      <PageHeader title={s('title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
-      <div className="flex flex-col gap-4">
-        <p className="text-secondary-foreground">{s('intro')}</p>
-        <form method="get" className="flex flex-wrap items-end gap-3" aria-label={s('filters.label')}>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="candidates-status">{s('filters.status')}</Label>
-            <Select id="candidates-status" name="status" defaultValue={status}>
-              {CANDIDATE_STATUSES.map((value) => (
-                <option key={value} value={value}>
-                  {s(`statuses.${value}`)}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="candidates-module">{s('filters.module')}</Label>
-            <Select id="candidates-module" name="module" defaultValue={moduleId ?? ''}>
-              <option value="">{s('filters.any')}</option>
-              {modules.map((m) => (
-                <option key={m.moduleId} value={m.moduleId}>
-                  {m.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="candidates-q">{s('filters.q')}</Label>
-            <Input id="candidates-q" name="q" type="search" maxLength={200} defaultValue={q} />
-          </div>
-          <SubmitButton variant="secondary">
-            {s('filters.apply')}
-          </SubmitButton>
-        </form>
+      <PageHeader title={s('title')} breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: s('title') }]} breadcrumbsLabel={t('breadcrumbs')}
+        meta={desk('scope')} />
+      <div className="@container flex min-w-0 flex-col gap-3">
+        <CandidateFilters queue={queue} counts={counts} modules={options} />
         {rows.length === 0 ? (
           <Card>
-            <EmptyState title={s('empty')} text={s('emptyText')} />
+            {hasMatches && !queue.after ? (
+              <EmptyState kind="no-results" title={desk('nothing')} text={desk('tryAgain')} reset={{ href: all, label: desk('allStatuses') }} />
+            ) : filtered ? (
+              <EmptyState kind="no-results" title={desk('nothing')} text={desk('tryAgain')} reset={{ href: '/agent/candidates', label: desk('reset') }} />
+            ) : <EmptyState title={s('empty')} text={s('emptyText')} />}
           </Card>
         ) : (
-          <Card className="overflow-x-auto">
-            <Table aria-label={s('title')} data-testid="agent-candidates">
-              <THead>
+          <Card className="min-w-0 overflow-hidden">
+            <Table aria-label={s('title')} data-testid="agent-candidates" className="@max-4xl:block">
+              <THead className="@max-4xl:sr-only">
                 <tr>
-                  {(['title', 'module', 'sources', 'orgs', 'created'] as const).map((column) => (
-                    <Th key={column}>
-                      {s(`columns.${column}`)}
-                    </Th>
-                  ))}
+                  <Th>{s('columns.title')}</Th>
+                  <Th>{s('filters.status')}</Th>
+                  <Th numeric>{s('columns.sources')}</Th>
+                  <Th numeric>{s('columns.orgs')}</Th>
+                  <Th>{s('columns.created')}</Th>
+                  <Th><span className="sr-only">{s('card')}</span></Th>
                 </tr>
               </THead>
-              <tbody>
-                {rows.map((row) => (
-                  <Tr key={row.candidateId}>
-                    <Td className="break-words">
-                      <Link href={`/agent/candidates/${row.candidateId}`} className="text-link underline underline-offset-2">
-                        {row.title}
-                      </Link>
-                    </Td>
-                    <Td>{row.moduleId ? (moduleName.get(row.moduleId) ?? '') : ''}</Td>
-                    <Td className="tabular-nums">{row.sourceCount}</Td>
-                    <Td className="tabular-nums">{row.orgCount}</Td>
-                    <Td className="whitespace-nowrap">{d.date(row.createdOn)}</Td>
-                  </Tr>
-                ))}
+              <tbody className="@max-4xl:block">
+                {rows.map((row) => {
+                  const href = candidateHref(queue, row.candidateId);
+                  const status = <StatusLabel tone={tones[row.status]}>{s(`statuses.${row.status}`)}</StatusLabel>;
+                  const date = <time dateTime={row.createdOn.toISOString()} title={d.dateTime(row.createdOn)}>{d.date(row.createdOn)}</time>;
+                  return (
+                    <Tr key={row.candidateId} className="group relative @max-4xl:block" data-status={row.status}>
+                      <Td className="w-full min-w-0 py-3 @max-4xl:block @max-4xl:h-auto @max-4xl:pe-9">
+                        <Link href={href} className="rounded-control font-semibold wrap-anywhere text-foreground underline-offset-2 after:absolute after:inset-0 group-hover:text-link hover:underline focus-visible:ring-2 focus-visible:ring-ring" lang={row.locale}>
+                          {row.title}
+                        </Link>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption wrap-anywhere text-secondary-foreground">
+                          <span>{row.moduleId ? moduleName.get(row.moduleId) ?? desk('inactive') : desk('noModule')}</span>
+                          <span>{row.locale.toUpperCase()}</span>
+                          {row.findingCount > 0 && <span className="inline-flex items-center gap-1 font-medium text-label-orange-fg">
+                            <ShieldAlert aria-hidden className="size-3.5" />{desk('check')} ({row.findingCount})
+                          </span>}
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-secondary-foreground @4xl:hidden">
+                          {status}
+                          <span className="inline-flex items-center gap-1"><MessagesSquare aria-hidden className="size-4" /><span className="sr-only">{s('columns.sources')} </span>{row.sourceCount}</span>
+                          <span className="inline-flex items-center gap-1"><Building2 aria-hidden className="size-4" /><span className="sr-only">{s('columns.orgs')} </span>{row.orgCount}</span>
+                          {date}
+                        </div>
+                      </Td>
+                      <Td className="@max-4xl:hidden">{status}</Td>
+                      <Td numeric className="font-semibold @max-4xl:hidden">{row.sourceCount}</Td>
+                      <Td numeric className="@max-4xl:hidden">{row.orgCount}</Td>
+                      <Td className="whitespace-nowrap text-secondary-foreground @max-4xl:hidden">{date}</Td>
+                      <Td className="pointer-events-none text-link @max-4xl:absolute @max-4xl:inset-y-0 @max-4xl:end-0 @max-4xl:flex @max-4xl:h-auto @max-4xl:items-center">
+                        <ChevronRight aria-hidden className="size-4" />
+                      </Td>
+                    </Tr>
+                  );
+                })}
               </tbody>
             </Table>
           </Card>
         )}
-        {/* Очередь страницами (HDA1, часть И, У7): к началу и следующие, фильтры сохраняются; общим Pagination (HDA2, Д1). */}
-        <Pagination
-          label={s('pages')}
+        <Pagination label={s('pages')}
           labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
-          {...(after ? { firstHref: pageHref() } : {})}
-          {...(next ? { nextHref: pageHref(next) } : {})}
+          {...(queue.after ? { firstHref: candidateHref(first) } : {})}
+          {...(next ? { nextHref: candidateHref({ ...queue, after: next }) } : {})}
         />
       </div>
     </>

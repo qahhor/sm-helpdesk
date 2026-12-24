@@ -39,12 +39,20 @@ test('lists show the flow state of the original version and verified until', asy
 
   const kb = new Map((await listKbArticles(staffCtx(author))).map((row) => [row.number, row]));
   expect(kb.get(plain.number)).toMatchObject({ flowState: 'draft', hasDraft: true, verifiedUntil: null, verificationReason: null });
-  expect(kb.get(sent.number)).toMatchObject({ flowState: 'in_review', verifiedUntil: null });
-  expect(kb.get(cleared.number)).toMatchObject({ flowState: 'approved' });
+  expect(kb.get(sent.number)).toMatchObject({ flowState: 'in_review', title: 'Ушла на проверку', verifiedUntil: null });
+  expect(kb.get(cleared.number)).toMatchObject({ flowState: 'approved', title: 'Утверждена' });
   expect(kb.get(live.number)).toMatchObject({ flowState: 'published', hasDraft: false, verificationReason: null });
   expect(kb.get(live.number)!.verifiedUntil).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   expect(kb.get(edited.number)).toMatchObject({ flowState: 'published', hasDraft: true });
 
+  const filtered = async (state: string) => (await listKbArticles(staffCtx(author), { state })).map((r) => r.number);
+  expect(await filtered('in_review')).toEqual([sent.number]);
+  expect(await filtered('approved')).toEqual([cleared.number]);
+  expect(await filtered('draft')).toEqual([plain.number]);
+  expect((await filtered('published')).sort()).toEqual([live.number, edited.number].sort());
+  expect(await filtered('changes')).toEqual([edited.number]);
+  expect(await filtered('archived')).toEqual([]);
+  await expect(filtered('bad')).rejects.toMatchObject({ code: 'invalid_input' });
   const solutions = new Map((await listSolutions(staffCtx(author), {})).map((row) => [row.number, row]));
   expect(solutions.get(sent.number)).toMatchObject({ flowState: 'in_review', verifiedUntil: null });
   expect(solutions.get(live.number)).toMatchObject({ flowState: 'published', verifiedUntil: kb.get(live.number)!.verifiedUntil, verificationReason: null });

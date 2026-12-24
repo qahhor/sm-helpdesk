@@ -179,13 +179,24 @@ async function decide(system: SystemActor, t: FirstLineTicket, handoff: Handoff,
   const keepFound = async () => {
     if (found) await recordFound(system, runId, found);
   };
+  // Пока модель отвечала, клиент мог потерять доступ или статья могла измениться. Сверяем только
+  // выбранные варианты. Ответ строится по нынешней копии, если это по-прежнему то же решение.
+  const currentSolution = async (id: string) => {
+    const before = known.get(id);
+    if (!before?.invariantsOk) return null;
+    const orgRole = await replyRole(t.authorId, t.orgId);
+    if (!orgRole) return null;
+    const current = await assistantSolution({ ...author, orgRole }, { number: before.number, locale: before.locale });
+    if (!current?.invariantsOk || current.articleId !== id || current.type !== before.type || current.title !== before.title || current.fullText !== before.fullText) return null;
+    return current;
+  };
 
   // P1 (FR-AI-07): отвечается только точное совпадение сигнатуры, и передача всё равно сразу. Держится и на повторе
   // входа (независимая проверка M5b, I1).
   // Ответ и передача одной транзакцией (долг M5b M4): сбой между ними не оставит обращение с ответом без передачи.
   const p1 = async (questionIds: readonly string[]) => {
-    const exactSolution = exact ? known.get(exact.articleId) : undefined;
-    if (exactSolution?.invariantsOk) {
+    const exactSolution = exact ? await currentSolution(exact.articleId) : null;
+    if (exactSolution) {
       const posted = await answer(system, t, exactSolution, 'exact_error', null, record, now, { runId, thenHandoff: { reason: 'p1', questionIds: questionsFor(t.type, questionIds), locale: lang } });
       if (posted.status === 'skipped') return posted;
       return { status: 'handed_off', reason: 'p1' } as const;
@@ -198,8 +209,8 @@ async function decide(system: SystemActor, t: FirstLineTicket, handoff: Handoff,
   if (outcome.status === 'repeated') {
     if (t.priority === 'p1') return p1([]);
     const prior = outcome.prior;
-    const chosen = prior.decision === 'answer' && prior.solutionId ? known.get(prior.solutionId) : undefined;
-    if (chosen && chosen.invariantsOk) return answer(system, t, chosen, 'likely_solution', scoreOf.get(chosen.articleId)?.score ?? null, record, now, { runId });
+    const chosen = prior.decision === 'answer' && prior.solutionId ? await currentSolution(prior.solutionId) : null;
+    if (chosen) return answer(system, t, chosen, 'likely_solution', scoreOf.get(chosen.articleId)?.score ?? null, record, now, { runId });
     // Прошлое решение было передачей: её причина повторяется (обязательная тема, просьба человека), чтобы правила по
     // причине сработали и на повтор (HDA1, часть Б). Ответ, решение которого больше не найдено: low_confidence.
     const reason: AiHandoffReason = prior.decision === 'handoff' && prior.handoffReason ? prior.handoffReason : 'low_confidence';
@@ -236,17 +247,16 @@ async function decide(system: SystemActor, t: FirstLineTicket, handoff: Handoff,
   ) {
     await enqueueFreeAnswer({ ticketId: t.ticketId, locale: lang, articles: confident.filter((s) => known.has(s.articleId)).map((s) => ({ number: s.number, locale: s.locale, ...(s.part === undefined ? {} : { part: s.part }) })) });
   }
-  const chosen = out.solutionId ? known.get(out.solutionId) : undefined;
   if (t.priority === 'p1') return p1(out.questionIds);
-  if (out.action === 'answer' && chosen) {
-    // Машинный перевод с другими ссылками, числами или шагами клиенту не показывается (FR-AI-12).
-    if (!chosen.invariantsOk) return pass('low_confidence', out.questionIds);
+  if (out.action === 'answer' && out.solutionId && known.has(out.solutionId)) {
+    const chosen = await currentSolution(out.solutionId);
+    if (!chosen) return pass('low_confidence', out.questionIds);
     const answered = await answer(system, t, chosen, out.introId, scoreOf.get(chosen.articleId)?.score ?? null, record, now, { runId });
     if (answered.status === 'skipped') await keepFound();
     return answered;
   }
-  const pair = out.clarifyBetween?.map((id) => known.get(id));
-  if (out.action === 'clarify' && pair && pair.length === 2 && pair.every((s) => s && s.invariantsOk) && pair[0]!.articleId !== pair[1]!.articleId && t.aiReplyCount < t.aiReplyLimit - 1) {
+  const pair = out.action === 'clarify' && out.clarifyBetween ? await Promise.all(out.clarifyBetween.map(currentSolution)) : null;
+  if (pair && pair.length === 2 && pair.every(Boolean) && pair[0]!.articleId !== pair[1]!.articleId && t.aiReplyCount < t.aiReplyLimit - 1) {
     try {
       await postAiMessage(system, {
         ticketId: t.ticketId,

@@ -39,7 +39,10 @@ const LINE_ROLES = new Set(['agent_l1', 'agent_l2', 'care', 'admin', 'sales']);
 
 async function callCardLabels() {
   const t = await getTranslations('agent.calls.card');
+  const journal = await getTranslations('agent.calls.journal');
   return {
+    select: journal('select'),
+    wrong: journal('wrong'),
     region: t('region'),
     incoming: t('incoming'),
     outgoing: t('outgoing'),
@@ -99,6 +102,7 @@ export default async function AgentLayout({ children }: LayoutProps<'/[locale]/a
       bell={<NotificationBell href="/agent/notifications" initialCount={unread} labels={bell} refresh={WORKSPACE_API.unread} />}
       userMenu={
         <UserMenu
+          nameFrom="desktop"
           name={staff.user.name}
           label={t('label')}
           links={[{ href: '/agent/account', label: account('title') }]}

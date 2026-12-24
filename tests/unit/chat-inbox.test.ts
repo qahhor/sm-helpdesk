@@ -36,3 +36,21 @@ test('обычный переход из очереди, чужой путь и 
   }
   expect(chatHref(chatLocation({ view: 'bad', order: 'bad', q: '   ' }))).toBe('/agent/chats');
 });
+
+test('нужен ответ включает мои входящие и очередь, исключает AI, служебные события и мои ответы', () => {
+  const filter = chatLocation({ view: 'reply', q: 'заказ' });
+  expect(chatRows([...rows, row(1, 'waiting', 'system')], filter).map((r) => r.number)).toEqual([23, 34]);
+  expect(nextChat(rows, filter, 23)).toBe(34);
+  expect(nextChat(rows, filter, 34)).toBeUndefined();
+  expect(readChatSource('/ru' + chatHref(filter, 23))).toEqual({ view: 'reply', order: 'waiting', q: 'заказ' });
+});
+
+test('слова из разных полей, ё и е, поиск по номеру с решёткой, символы запроса буквальны', () => {
+  const item = { ...row(89, 'mine'), contact: 'Семён', title: 'Отчёт по складу', preview: 'Остаток (шт.)' };
+  for (const q of ['  склад   СЕМЕН   #89', 'отЧЕТ клиент (шт.)', 'sup 89 ост']) {
+    expect(chatRows([item], chatLocation({ q }))).toEqual([item]);
+  }
+  for (const q of ['клиент запас', '.*', '#90']) {
+    expect(chatRows([item], chatLocation({ q }))).toEqual([]);
+  }
+});

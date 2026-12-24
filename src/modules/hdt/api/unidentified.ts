@@ -35,12 +35,12 @@ export type UnidentifiedItem = {
   addressOwned: boolean;
 };
 
-const listInput = z.object({ page: z.coerce.number().int().min(1).max(1000).default(1) });
+const listInput = z.object({ q: z.string().trim().max(100).optional(), page: z.coerce.number().int().min(1).max(1000).default(1) });
 const bindInput = z.object({ number: numberInput, orgId: z.uuid() });
 
 export async function listUnidentified(ctx: StaffContext, input: unknown = {}): Promise<{ items: UnidentifiedItem[]; count: number; hasMore: boolean }> {
-  const { page } = parseInput(listInput, input ?? {});
-  const { rows, count } = await unidentifiedRowsTx(ctx.actor, page);
+  const { page, q } = parseInput(listInput, input ?? {});
+  const { rows, count } = await unidentifiedRowsTx(ctx.actor, page, q);
   const shown = rows.slice(0, UNIDENTIFIED_PAGE_SIZE);
   const senders = await guestSenders(shown.map((r) => r.authorId));
   const config = await loadSlaConfig(ctx.actor);

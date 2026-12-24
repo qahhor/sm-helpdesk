@@ -1,5 +1,6 @@
 'use client';
 
+import { FindInView } from '@/ui/components/FindInView';
 import { Paperclip } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from '@/ui/components/alert';
@@ -146,7 +147,15 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
       })
       .catch(() => undefined);
   }, [w, path, order]);
-  const headers = chat ? w.authHeaders : null;
+  const chatRequest = useCallback(
+    (target: string, init?: RequestInit) => w.request(target, {
+      method: init?.method,
+      body: typeof init?.body === 'string' ? JSON.parse(init.body) as unknown : undefined,
+      accept: new Headers(init?.headers).get('accept'),
+      signal: init?.signal,
+    }),
+    [w],
+  );
   const checking = useRef(false);
   useLive(chat ? ticketStreamUrl(number) : null, (signal) => {
     if (signal === 'changed' || signal === 'resync') return reload();
@@ -157,11 +166,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
       .finally(() => {
         checking.current = false;
       });
-  }, openedAt, headers);
-  const chatRequest = useCallback(
-    (target: string, init?: RequestInit) => w.request(target, { ...(init?.method ? { method: init.method } : {}), ...(typeof init?.body === 'string' ? { body: JSON.parse(init.body) as unknown } : {}) }),
-    [w],
-  );
+  }, openedAt, chatRequest);
   const typing = useChatTyping(chatRequest, chat);
   const replyFiles = useRef<string[]>([]);
   const queue = useUnsent({
@@ -319,7 +324,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
           locale={locale}
           timeZone={device}
           request={chatRequest}
-          headers={headers}
+          streamRequest={chatRequest}
           labels={{
             aiWithStaff: l['chat.aiWithStaff'] ?? '',
             aiDue: l['chat.aiDue'] ?? '',
@@ -340,6 +345,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
       {files(ticket.attachments)}
 
       {/* В чате переписка - живая область role="log" (C3): она стоит всегда, первое сообщение появляется уже внутри неё. */}
+      {ticket.messages.length > 0 && <FindInView adjacent />}
       {(ticket.messages.length > 0 || chat) && (
         <section className="flex flex-col gap-3" aria-label={l['page.history']} {...(chat ? { role: 'log', 'aria-live': 'polite' as const } : {})}>
           {ticket.messages.map((m, index) =>
@@ -439,7 +445,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
               }}
               onBusyChange={setUploading}
               onReadyChange={setAttachmentIds}
-              requestHeaders={w.authHeaders}
+              uploadRequest={w.request}
               row={
                 chat
                   ? (attach) => (

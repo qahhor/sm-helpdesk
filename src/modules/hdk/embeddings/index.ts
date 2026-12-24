@@ -8,10 +8,20 @@ import type { EmbeddingProvider } from './types';
 
 let override: EmbeddingProvider | null = null;
 let real: EmbeddingProvider | undefined;
+let teiUrl: string | undefined;
 
 export function getEmbedder(): EmbeddingProvider {
   if (override) return override;
-  return (real ??= env.EMBEDDINGS === 'tei' && env.EMBEDDINGS_URL ? createTeiEmbedder({ url: env.EMBEDDINGS_URL }) : createStubEmbedder());
+  if (!real) {
+    teiUrl = env.EMBEDDINGS === 'tei' ? env.EMBEDDINGS_URL : undefined;
+    real = teiUrl ? createTeiEmbedder({ url: teiUrl }) : createStubEmbedder();
+  }
+  return real;
+}
+
+/** Для проверки /info годится только адрес, с которым создан штатный клиент /embed. */
+export function configuredTeiUrl(provider: EmbeddingProvider): string | undefined {
+  return !override && provider === real ? teiUrl : undefined;
 }
 
 /** Тесты подменяют реализацию (null возвращает настоящую). */

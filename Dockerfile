@@ -30,12 +30,17 @@ COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 # Тексты политики обработки данных: читаются с диска при запросе (content/legal/README.md).
 COPY content ./content
+COPY --from=build /app/docs/brand/fonts/Montserrat/OFL.txt ./docs/brand/fonts/Montserrat/OFL.txt
+COPY --from=build /app/docs/brand/fonts/Montserrat/Montserrat_600SemiBold.ttf ./docs/brand/fonts/Montserrat/Montserrat_600SemiBold.ttf
+COPY --from=build /app/docs/brand/fonts/Montserrat/Montserrat_700Bold.ttf ./docs/brand/fonts/Montserrat/Montserrat_700Bold.ttf
+COPY --from=build /app/docs/brand/logo/smartup-logo-dark-bg.png ./docs/brand/logo/smartup-logo-dark-bg.png
+COPY --from=build /app/src/ui/tokens.css ./src/ui/tokens.css
 # Миграции и проверка контейнера запускаются из этого же образа.
 COPY drizzle ./drizzle
-COPY scripts/db ./scripts/db
+COPY scripts/db/bootstrap.mjs ./scripts/db/bootstrap.mjs
 # Сохраняем путь точки входа: относительно него открываются SQL-файлы. Сборка включает pg и pg-boss.
 COPY --from=build /app/dist/migrate.mjs ./scripts/db/migrate.mjs
-COPY scripts/healthcheck.mjs ./scripts/healthcheck.mjs
+COPY scripts/healthcheck.mjs scripts/worker-healthcheck.mjs ./scripts/
 # Команда консоли: первый администратор, сброс доступа сотрудника, реестр серверов Smartup.
 # Один файл со всеми зависимостями: node hub.mjs <команда>.
 COPY --from=build /app/dist/hub.mjs ./hub.mjs

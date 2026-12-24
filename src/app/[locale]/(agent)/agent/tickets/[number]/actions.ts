@@ -2,6 +2,7 @@
 
 import { getLocale, getTranslations } from 'next-intl/server';
 import { env } from '@/env';
+import type { MentionPick } from '@/lib/mentions';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { replyTranslationResult, requestReplyTranslation } from '@/modules/hda/api/reply-translate';
 import { isHdaError } from '@/modules/hda/api/review';
@@ -34,6 +35,12 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
   const staff = await requireStaffActor();
   const number = Number(text(form, 'number'));
   const internal = text(form, 'internal') === '1';
+  let mentionPicks: unknown[];
+  try {
+    mentionPicks = form.getAll('mentionPicks').map((value) => JSON.parse(String(value)));
+  } catch {
+    return { status: 'error', code: 'mention_changed' };
+  }
   // "Отправить и к следующему" (FR-AG-17): следующее берётся до отправки, пока текущее ещё стоит на своём месте в очереди.
   const wantNext = text(form, 'next') === '1';
   const context = { queue: text(form, 'queue') || 'mine', sort: text(form, 'sort') || 'sla' };
@@ -62,7 +69,8 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
   let next: number | null = null;
   try {
     if (chats) {
-      const rows = boardRows(await chatsBoard(staff), (await getTranslations('agent.chats'))('visitor'));
+      const visitor = (await getTranslations('agent.chats'))('visitor');
+      const rows = boardRows(await chatsBoard(staff,chats.q,visitor),visitor);
       next = nextChat(rows, chats, number) ?? null;
     } else if (wantNext) next = await nextInQueue(staff, { ...(from ?? context), afterNumber: number });
     result = await postStaffMessage(staff, {
@@ -70,6 +78,7 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
       body: translation ? translatedBody : String(form.get('body') ?? ''),
       ...(translation ? { translation } : {}),
       internal,
+      mentionPicks,
       attachmentIds: form.getAll('attachmentIds').map(String),
       waitForClient: !internal && !resolve && form.get('waitForClient') === 'on',
       seenVersion: text(form, 'acceptVersion') || text(form, 'seenVersion'),
@@ -78,6 +87,7 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
     });
   } catch (error) {
     if (!isHdtError(error)) throw error;
+    if (error.fields?.includes('mentionPicks')) return { status: 'error', code: 'mention_changed' };
     return { status: 'error', code: error.code };
   }
   if (!result.ok) return { status: 'changed', changed: result.changed, version: result.version };
@@ -111,7 +121,7 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
 }
 
 /** Черновик из поля ответа: через секунду после ввода и при уходе со страницы (UX-A-07). */
-export async function saveDraftAction(input: { number: number; body: string; internal: boolean }): Promise<{ ok: boolean }> {
+export async function saveDraftAction(input: { number: number; body: string; internal: boolean; mentionPicks?: MentionPick[] }): Promise<{ ok: boolean }> {
   const staff = await requireStaffActor();
   try {
     await saveDraft(staff, input);

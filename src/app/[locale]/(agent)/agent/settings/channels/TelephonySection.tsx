@@ -13,7 +13,9 @@ import { Label } from '@/ui/components/label';
 import { SaveBar } from '@/ui/components/SaveBar';
 import { saveBarLabels } from '@/ui/components/save-bar-labels';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { savePbxSettingsAction, setExtensionAction } from './actions';
+import { savePbxSettingsAction } from './actions';
+import { ChannelHeading } from './ChannelHeading';
+import { ExtensionDirectory } from './ExtensionDirectory';
 import { ConnectPbx } from './ConnectPbx';
 
 // Телефония на экране "Настройки > Каналы" (веха C6; ТЗ 19.14; план C6, решения 3, 4, 8; решение 0271): подключение
@@ -35,10 +37,8 @@ export async function TelephonySection({ staff, selected, done, error }: { staff
   const people = (await listStaff(staff)).filter((p) => (p.state === 'active' && LINE_ROLES.has(p.role)) || extensionOf.has(p.userId));
   const head = (
     <>
-      <h2 id="telephony" className="text-base font-semibold">
-        {c('title')}
-      </h2>
-      <p className="text-secondary-foreground">{c('text')}</p>
+      <ChannelHeading tab="telephony" id="telephony" title={c('title')} />
+      <p className="max-w-3xl text-sm text-secondary-foreground">{ce('ui.pbxIntro')}</p>
       {done && <Alert tone="success">{done}</Alert>}
       {error && <Alert tone="danger">{error}</Alert>}
       {account && !account.apiKey && <p className="text-sm text-muted-foreground">{c('noKey')}</p>}
@@ -82,7 +82,7 @@ export async function TelephonySection({ staff, selected, done, error }: { staff
     <div className="flex flex-col gap-4" data-telephony-section="">
       {!account ? (
         <Card>
-          <CardContent className="flex flex-col gap-4 pt-6">
+          <CardContent className="flex flex-col gap-4 pt-4">
             {head}
             <ConnectPbx hubUrl={getEnv().HUB_URL} labels={connectLabels} />
           </CardContent>
@@ -91,11 +91,17 @@ export async function TelephonySection({ staff, selected, done, error }: { staff
         <form action={savePbxSettingsAction} className="flex flex-col gap-4" data-pbx-settings="">
           <input type="hidden" name="accountId" value={account.accountId} />
           <Card>
-            <CardContent className="flex flex-col gap-4 pt-6">
+            <CardContent className="flex flex-col gap-4 pt-4">
               {head}
-              <p className="text-sm" data-pbx-account="">
-                {c('connected', { name: account.name, domain: account.domain })}
-              </p>
+              <div className="flex flex-wrap items-center gap-2 rounded-control bg-card-soft p-3 text-sm wrap-anywhere" data-pbx-account="">
+                <strong>{account.name}</strong>
+                <span>{account.domain}</span>
+                {account.isPrimary && <StatusLabel tone="blue">{ce('primary')}</StatusLabel>}
+                {account.status !== 'active' ? <StatusLabel tone="gray">{ce('states.disabled')}</StatusLabel>
+                  : account.apiKey && account.canOriginate && account.originate ? <StatusLabel tone="green">{ce('states.active')}</StatusLabel>
+                    : <StatusLabel tone="teal">{ce('states.accountingOnly')}</StatusLabel>}
+                <Link href="/agent/settings/channels?kind=pbx" className="ms-auto text-link hover:underline">{ce('ui.manage')}</Link>
+              </div>
               {account.allowedIps.length === 0 && !account.apiKey && <Alert tone="danger">{c('noCheck')}</Alert>}
               <div className="flex flex-col gap-1">
                 <Label htmlFor="pbx-ips-edit">{c('allowedIps')}</Label>
@@ -104,13 +110,15 @@ export async function TelephonySection({ staff, selected, done, error }: { staff
                   {c('allowedIpsHint')}
                 </p>
               </div>
-              <label className="inline-flex min-h-control items-center gap-3 text-sm">
+              <div className="rounded-control border border-border p-3">
+              <label className="inline-flex min-h-control items-center gap-3 text-sm font-medium">
                 <Checkbox name="originate" defaultChecked={account.originate} aria-describedby="pbx-originate-hint" />
                 {c('originate')}
               </label>
               <p id="pbx-originate-hint" className="text-xs text-muted-foreground">
                 {account.canOriginate ? c('originateHint') : c('originateUnavailable')}
               </p>
+              </div>
               {/* Новый ключ API этой АТС (решение 0340): пустое поле ключ не меняет, ключ на экран не возвращается. */}
               <div className="flex flex-col gap-1">
                 <Label htmlFor="pbx-api-key-edit">{c('apiKeyNew')}</Label>
@@ -127,36 +135,24 @@ export async function TelephonySection({ staff, selected, done, error }: { staff
         </form>
       )}
       <Card>
-        <CardContent className="pt-6">
+        <CardContent className="pt-4">
           <section className="flex flex-col gap-2" aria-labelledby="pbx-extensions">
             <h3 id="pbx-extensions" className="font-semibold">
               {c('extensions.title')}
             </h3>
             <p className="text-sm text-muted-foreground">{c('extensions.hint')}</p>
-            <ul className="flex flex-col divide-y divide-border" data-pbx-extensions="">
-              {people.map((p) => (
-                <li key={p.userId} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span className="min-w-0">{p.name}</span>
-                  <form action={setExtensionAction} className="flex items-center gap-2">
-                    <input type="hidden" name="userId" value={p.userId} />
-                    {account && <input type="hidden" name="accountId" value={account.accountId} />}
-                    <label htmlFor={`ext-${p.userId}`} className="sr-only">
-                      {c('extensions.label', { name: p.name })}
-                    </label>
-                    <Input id={`ext-${p.userId}`} name="extension" inputMode="numeric" maxLength={6} className="w-24" defaultValue={extensionOf.get(p.userId) ?? ''} />
-                    <SubmitButton variant="secondary" size="small">
-                      {c('extensions.save')}
-                    </SubmitButton>
-                  </form>
-                </li>
-              ))}
-            </ul>
+            <ExtensionDirectory key={account?.accountId} accountId={account?.accountId} search={ce('ui.person')}
+              empty={ce('ui.noPeople')} save={c('extensions.save')}
+              people={people.map(person => ({
+                id: person.userId, name: person.name, extension: extensionOf.get(person.userId) ?? '',
+                label: c('extensions.label', { name: person.name }),
+              }))} />
           </section>
         </CardContent>
       </Card>
       {account && (
         <Card>
-          <CardContent className="pt-6">
+          <CardContent className="pt-4">
             <details data-pbx-add="">
               <summary className="min-h-control cursor-pointer font-semibold">{c('addAnother')}</summary>
               <div className="flex flex-col gap-3 pt-3">

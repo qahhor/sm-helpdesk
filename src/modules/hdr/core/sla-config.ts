@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type Actor, type StaffActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
@@ -83,9 +83,25 @@ export async function readSlaConfig(tx: Tx): Promise<SlaConfig> {
 }
 
 async function readSlaConfigFresh(tx: Tx): Promise<SlaConfig> {
-  const [calendar] = await tx.select().from(businessCalendars).where(eq(businessCalendars.code, DEFAULT_CALENDAR_CODE)).limit(1);
-  const rows = await tx.select().from(slaPolicies).orderBy(asc(slaPolicies.priority));
-  const categoryRows = await tx.select().from(slaCategoryPolicies).orderBy(asc(slaCategoryPolicies.category), asc(slaCategoryPolicies.priority));
+  // Независимые наборы одного снимка. Даже без календаря возвращаются сроки приоритетов и категорий.
+  const result = await tx.execute<{
+    calendar: Pick<typeof businessCalendars.$inferSelect, 'timezone' | 'weekHours' | 'holidays' | 'specialDays' | 'dayNames'> | null;
+    policies: (SlaPolicy & { priority: Priority })[];
+    categories: (SlaTarget & { category: ClientCategory; priority: Priority })[];
+  }>(sql`
+    select
+      (select json_build_object('timezone', timezone, 'weekHours', week_hours, 'holidays', holidays,
+                                'specialDays', special_days, 'dayNames', day_names)
+         from ${businessCalendars} where code = ${DEFAULT_CALENDAR_CODE} limit 1) as calendar,
+      (select coalesce(json_agg(json_build_object(
+          'priority', priority, 'firstResponseMinutes', first_response_minutes,
+          'resolutionMinutes', resolution_minutes, 'resolutionDays', resolution_days, 'clock', clock
+        ) order by priority), '[]'::json) from ${slaPolicies}) as policies,
+      (select coalesce(json_agg(json_build_object(
+          'category', category, 'priority', priority, 'firstResponseMinutes', first_response_minutes,
+          'resolutionMinutes', resolution_minutes, 'resolutionDays', resolution_days
+        ) order by category, priority), '[]'::json) from ${slaCategoryPolicies}) as categories`);
+  const { calendar, policies: rows, categories: categoryRows } = result.rows[0]!;
   const categories: SlaCategoryTargets = {};
   for (const row of categoryRows)
     categories[row.category] = { ...categories[row.category], [row.priority]: { firstResponseMinutes: row.firstResponseMinutes, resolutionMinutes: row.resolutionMinutes, resolutionDays: row.resolutionDays } };

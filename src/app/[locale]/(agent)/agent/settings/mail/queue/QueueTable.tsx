@@ -12,8 +12,8 @@ import { formatTicketRef } from '@/lib/ticket-ref';
 // из письма не исполняется, адреса почты в причине скрыты (queueReason). Текста письма, заголовков и ссылки на
 // исходное письмо в данных строки нет.
 
-const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
-const cell = 'px-3 py-2 align-top';
+const head = 'bg-card-soft px-3 py-3 text-start text-xs font-medium text-secondary-foreground';
+const cell = 'px-3 py-3 align-top wrap-anywhere';
 const link = 'text-link underline-offset-2 hover:underline';
 
 const STATUS_TONES: Record<OutboxQueueRow['status'], StatusTone> = { queued: 'orange', sent: 'blue', delivered: 'green', read: 'teal', failed: 'danger', skipped: 'gray', waiting: 'purple' };
@@ -73,6 +73,7 @@ export async function OutboxTable({ rows, lookup, tab, selectable }: { rows: Out
   if (rows.length === 0) return <Empty text={t(`empty.${tab}`)} />;
   const reason = (value: QueueReason | null) =>
     value ? [value.code ? t(`reasons.${value.code}`, { status: value.status ?? 0 }) : null, value.detail || null].filter(Boolean).join(': ') : t('none');
+  const showReason = tab === 'failed' || rows.some(row => row.reason);
   const view = rows.map((row) => {
     const time = formatDateTime(row.createdOn, locale);
     const name = row.recipientKind === 'oncall' ? row.recipient || t('oncall') : (row.recipientUserId && lookup.names.get(row.recipientUserId)) || t('unknownUser');
@@ -84,7 +85,7 @@ export async function OutboxTable({ rows, lookup, tab, selectable }: { rows: Out
           value={row.outboxId}
           form="mail-queue-retry"
           aria-label={t('selectRow', { template: row.template, recipient: name, time })}
-          className="size-4 accent-primary"
+          className="size-5 accent-primary"
         />
       ) : null;
     const recipient =
@@ -96,29 +97,33 @@ export async function OutboxTable({ rows, lookup, tab, selectable }: { rows: Out
       ) : (
         name
       );
-    return { row, time, box, recipient, text: reason(row.reason) };
+    const label = t.has(`templates.${row.template}`) ? t(`templates.${row.template}`) : row.template;
+    const status = row.reason?.code === 'delayed' && row.status === 'sent'
+      ? <StatusLabel tone="orange" className="whitespace-normal">{t('reasons.delayed')}</StatusLabel>
+      : <StatusLabel tone={STATUS_TONES[row.status]} className="whitespace-normal">{t(`statuses.${row.status}`)}</StatusLabel>;
+    return { row, time, box, recipient, text: reason(row.reason), label, status };
   });
   return (
     <Card className="@container">
       <ul className={selectable ? narrowSelectable : narrow}>
-        {view.map(({ row, time, box, recipient, text }) => (
+        {view.map(({ row, time, box, recipient, text, label, status }) => (
           <li key={row.outboxId} data-queue-entry className={entry}>
             <div className="flex flex-wrap items-center gap-2">
               {box()}
               <span className="font-medium">{time}</span>
-              <StatusLabel tone={STATUS_TONES[row.status]}>{t(`statuses.${row.status}`)}</StatusLabel>
+              {status}
             </div>
-            <p data-queue-reason className="wrap-anywhere">
+            {row.reason && <p data-queue-reason className="wrap-anywhere">
               <span className="text-secondary-foreground">{t('columns.reason')}: </span>
               {text}
-            </p>
+            </p>}
             <dl className="grid grid-cols-2 gap-2">
               <Field label={t('columns.recipient')}>{recipient}</Field>
               <Field label={t('columns.ticket')}>
                 <TicketLink ticketId={row.ticketId} numbers={lookup.numbers} none={t('none')} />
               </Field>
               <Field label={t('columns.template')}>
-                <span className="font-mono text-xs">{row.template}</span>
+                <span title={row.template}>{label}</span>
               </Field>
               <Field label={t('columns.attempts')}>{row.attempts}</Field>
             </dl>
@@ -130,32 +135,32 @@ export async function OutboxTable({ rows, lookup, tab, selectable }: { rows: Out
           <thead>
             <tr className="border-b border-border">
               {selectable && <th scope="col" className={head}>{t('columns.select')}</th>}
-              <th scope="col" className={head}>{t('columns.time')}</th>
-              <th scope="col" className={head}>{t('columns.template')}</th>
+              <th scope="col" className={head}>{t('columns.template')} / {t('columns.time')}</th>
               <th scope="col" className={head}>{t('columns.recipient')}</th>
               <th scope="col" className={head}>{t('columns.ticket')}</th>
               <th scope="col" className={head}>{t('columns.status')}</th>
-              <th scope="col" className={head}>{t('columns.attempts')}</th>
-              <th scope="col" className={head}>{t('columns.reason')}</th>
+              {showReason && <th scope="col" className={head}>{t('columns.reason')}</th>}
             </tr>
           </thead>
           <tbody>
-            {view.map(({ row, time, box, recipient, text }) => (
-              <tr key={row.outboxId} data-queue-entry className="border-b border-border last:border-b-0">
+            {view.map(({ row, time, box, recipient, text, label, status }) => (
+              <tr key={row.outboxId} data-queue-entry className="border-b border-border last:border-b-0 hover:bg-card-soft">
                 {selectable && <td className={cell}>{box()}</td>}
-                <td className={cell}>{time}</td>
-                <td className={`${cell} font-mono text-xs`}>{row.template}</td>
-                <td className={`${cell} min-w-48 wrap-anywhere`}>{recipient}</td>
+                <td className={cell}>
+                  <span className="font-medium" title={row.template}>{label}</span>
+                  <span className="mt-1 block text-xs tabular-nums text-secondary-foreground">{time}</span>
+                </td>
+                <td className={`${cell} min-w-32 wrap-anywhere`}>{recipient}</td>
                 <td className={`${cell} whitespace-nowrap`}>
                   <TicketLink ticketId={row.ticketId} numbers={lookup.numbers} none={t('none')} />
                 </td>
                 <td className={cell}>
-                  <StatusLabel tone={STATUS_TONES[row.status]}>{t(`statuses.${row.status}`)}</StatusLabel>
+                  {status}
+                  <span className="mt-1 block text-xs text-secondary-foreground">{t('columns.attempts')} {row.attempts}</span>
                 </td>
-                <td className={cell}>{row.attempts}</td>
-                <td data-queue-reason className={`${cell} min-w-64 wrap-anywhere`}>
+                {showReason && <td data-queue-reason className={`${cell} min-w-64 wrap-anywhere`}>
                   {text}
-                </td>
+                </td>}
               </tr>
             ))}
           </tbody>
@@ -200,9 +205,9 @@ export async function InboundTable({ rows, numbers }: { rows: InboundQueueRow[];
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.inboundId} data-queue-entry className="border-b border-border last:border-b-0">
+              <tr key={row.inboundId} data-queue-entry className="border-b border-border last:border-b-0 hover:bg-card-soft">
                 <td className={cell}>{formatDateTime(row.receivedOn, locale)}</td>
-                <td className={`${cell} min-w-48 wrap-anywhere`}>{row.fromAddress}</td>
+                <td className={`${cell} min-w-32 wrap-anywhere`}>{row.fromAddress}</td>
                 <td className={`${cell} min-w-64 wrap-anywhere`}>{row.subject || t('none')}</td>
                 <td className={cell}>
                   <StatusLabel tone={KIND_TONES[row.kind]}>{t(`kinds.${row.kind}`)}</StatusLabel>

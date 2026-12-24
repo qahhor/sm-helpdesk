@@ -48,6 +48,19 @@ const setState = (ticketId: string, sql: string, params: unknown[] = []) => pool
 const setSetting = (code: string, value: unknown) => pools.root.query(`insert into hdc_settings (code, value) values ($1, $2)`, [code, JSON.stringify(value)]);
 const versionOf = async (number: number) => (await getAgentTicket(staffCtx(f.l1), number))?.version ?? '';
 
+test.each(['active', 'passive'])('SRCH1-R7 письмо по упоминанию проверяет сотрудника при отправке (%s)', async (state) => {
+  const t = f.tickets.aOrg;
+  await pools.root.query('update auth."user" set "emailVerified" = true where id = $1', [f.l1.userId]);
+  await postStaffMessage(staffCtx(f.care), { number: t.number, body: '@Азиз посмотри логи', internal: true, seenVersion: await versionOf(t.number) });
+  expect(await outbox(t.ticketId, 'staff_mention')).toHaveLength(1);
+  await pools.root.query('update hdu_staff set state = $2 where user_id = $1', [f.l1.userId, state]);
+  const provider = createMemoryEmailProvider();
+  await dispatchOutbox(DISPATCH, new Date(), provider);
+  const result = await pools.root.query("select status from hdn_outbox where ticket_id = $1 and template = 'staff_mention'", [t.ticketId]);
+  expect(result.rows).toEqual([{ status: state === 'active' ? 'sent' : 'skipped' }]);
+  expect(provider.sent).toHaveLength(state === 'active' ? 1 : 0);
+});
+
 test('упоминание: коллеге уведомление и письмо, при выключенной настройке только уведомление', async () => {
   const t = f.tickets.aOrg;
   await postStaffMessage(staffCtx(f.care), { number: t.number, body: '@Азиз посмотри логи', internal: true, seenVersion: await versionOf(t.number) });

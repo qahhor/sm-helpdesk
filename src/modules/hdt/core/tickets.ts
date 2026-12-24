@@ -1,10 +1,11 @@
 import 'server-only';
 import { and, asc, desc, eq, getTableColumns, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
-import { containsText } from '@/db/contains';
-import { clientTextSearch, noteClientDrops, visibleTicketIds } from './text-search';
+import { searchText } from '@/db/search';
+import { cleanQuery } from '@/lib/search';
+import { clientTextSearch, needsNumericSupplement, noteClientDrops, visibleTicketIds } from './text-search';
 import type { Tx } from '@/db/client';
 import { type ClientActor, type StaffActor, withActor } from '@/db/with-actor';
-import { emitEventTx, writeAudit } from '@/modules/hdc/api';
+import { emitEventTx, TEXT_LIMITS, writeAudit } from '@/modules/hdc/api';
 import { HdtError } from '../error';
 import { ATTACHABLE_SCAN_STATUSES, type Impact, type IntakeChannel, type Priority, PRIORITY_BY_IMPACT, type Queue, TICKET_PAGE_SIZE, type TicketMode, type TicketSource, type TicketStatus, type TicketType, type Visibility } from '../pref';
 import { attachments, teamItems, type TicketContext, ticketEvents, ticketMessages, tickets, ticketWatchers } from '../schema';
@@ -131,6 +132,7 @@ export async function createTicketForClientTx(
   actor: StaffActor,
   input: Omit<NewTicket, 'relatedNumber'> & { orgId: string; authorId: string; priority?: Priority; intakeChannel: IntakeChannel;
     split?: { ticketId: string; number: number; message: string; queue: Queue } },
+  assign?: (tx: Tx, number: number) => Promise<void>,
 ): Promise<{ ticketId: string; number: number }> {
   return withActorForAuthor(actor, { orgId: input.orgId, userId: input.authorId }, async (tx) => {
     // Создание и связь атомарны. Под блокировкой сверяем автора, видимость и текст исходной реплики.
@@ -202,6 +204,8 @@ export async function createTicketForClientTx(
     });
     await refreshSla(tx, row.ticketId, new Date());
     await notifyTicketTx(tx, { ticketId: row.ticketId, kind: 'created', actorUserId: actor.userId });
+    // Выбранный исполнитель записывается до фиксации создания, включая историю и аудит.
+    if (assign) await assign(tx, row.number);
     return row;
   });
 }
@@ -271,7 +275,7 @@ export async function createEmailTicketTx(
 
 export type ListFilters = {
   mineOnly: boolean;
-  status?: TicketStatus;
+  statuses?: TicketStatus[];
   type?: TicketType;
   /** Номер и текст ищутся через "или": цифры могут быть и номером обращения, и частью описания. */
   number?: number;
@@ -292,29 +296,36 @@ export type ListedTicket = {
   modifiedOnText: string;
 };
 
-/** Экранирует знаки шаблона LIKE: поиск идёт по тексту как он есть. */
-
 /** Обращения, видимые актору (политики RLS), новые изменения первыми, на одну строку больше страницы. */
-export async function listTicketRows(actor: ClientActor, filters: ListFilters): Promise<ListedTicket[]> {
+export async function listTicketRows(actor: ClientActor, filters: ListFilters): Promise<{ rows: ListedTicket[]; basic: boolean }> {
   const where: SQL[] = [clientTicketScope(actor)];
   if (filters.mineOnly) where.push(eq(tickets.authorId, actor.userId));
-  if (filters.status) where.push(eq(tickets.status, filters.status));
+  if (filters.statuses) where.push(inArray(tickets.status, filters.statuses));
   if (filters.type) where.push(eq(tickets.type, filters.type));
   // Поиск: номер обращения или текст темы и описания. Цифры ищутся и как номер, и как текст (код ошибки, документ).
   const search: SQL[] = [];
   if (filters.number !== undefined) search.push(eq(tickets.number, filters.number));
   // Текст ищет Typesense с ключом организации актора (план W6, задача 8, решение 5); строки читаются ниже под RLS.
-  // Не ответил: прежний containsText.
+  // При неполном индексе ищем в SQL.
   const found = filters.text ? await clientTextSearch(actor, filters.text) : null;
   if (found) {
     if (found.ids.length > 0) search.push(inArray(tickets.ticketId, found.ids));
     // Проверка после (решение 2) на первой странице: чужое, что отбросила политика, даёт событие и сигнал.
     if (!filters.after && found.ids.length > 0) await noteClientDrops(actor, found.ids, await visibleTicketIds(actor, found.ids));
-  } else if (filters.text) search.push(containsText(tickets.title, filters.text), containsText(tickets.description, filters.text));
+  }
+  if (filters.text && needsNumericSupplement(filters.text)) {
+    // Сначала проверяем цифры. Все слова обязательны, но могут быть в разных полях.
+    // Совпадения по части числа дополняют точные из индекса под теми же RLS и до курсора и LIMIT.
+    const terms = [...new Set(cleanQuery(filters.text).split(' '))].reverse();
+    search.push(and(...terms.map(term => or(
+      searchText(tickets.title, term),
+      searchText(tickets.description, term, { typoPrefix: TEXT_LIMITS.ticketDescription }),
+    )))!);
+  } else if (filters.text && !found) search.push(searchText(tickets.title, filters.text), searchText(tickets.description, filters.text, 'long'));
   if (search.length > 0) where.push(or(...search) as SQL);
   else if (found) where.push(sql`false`);
   if (filters.after) where.push(sql`(${tickets.modifiedOn}, ${tickets.ticketId}) < (${filters.after.modifiedOn}::timestamptz, ${filters.after.ticketId}::uuid)`);
-  return withActor(actor, (tx) =>
+  const rows = await withActor(actor, (tx) =>
     tx
       .select({
         ticketId: tickets.ticketId,
@@ -332,6 +343,7 @@ export async function listTicketRows(actor: ClientActor, filters: ListFilters): 
       .orderBy(desc(tickets.modifiedOn), desc(tickets.ticketId))
       .limit(TICKET_PAGE_SIZE + 1),
   );
+  return { rows, basic: !!filters.text && !found };
 }
 
 /** Видно ли актору обращение с этим номером (политики RLS). Одна строка без сообщений и файлов. */

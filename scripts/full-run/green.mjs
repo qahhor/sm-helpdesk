@@ -6,7 +6,7 @@
 // Отметки лежат в общей папке git (git rev-parse --git-common-dir), их видят все рабочие копии (worktree) одного клона.
 // В репозиторий они не попадают и с машины не уходят.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const git = (/** @type {string} */ root, /** @type {string[]} */ args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -23,6 +23,16 @@ function greenDir(/** @type {string} */ root) {
 /** Есть ли отметка зелёного полного прогона для дерева. */
 export function isGreen(/** @type {string} */ root, /** @type {string} */ tree) {
   return /^[0-9a-f]{40,64}$/.test(tree) && existsSync(resolve(greenDir(root), tree));
+}
+
+/** Доверенная запись конкретного прогона, включая контрольную сумму описи образа. */
+export function readGreen(root, tree) {
+  if (!isGreen(root, tree)) throw new Error('Нет отметки полного прогона');
+  const record = JSON.parse(readFileSync(resolve(greenDir(root), tree), 'utf8'));
+  if (record.tree !== tree || !record.bundle || !/^[0-9a-f]{64}$/.test(record.bundle.sha256)) {
+    throw new Error('Нет привязанного образа. Повторите полный прогон');
+  }
+  return record;
 }
 
 /** Поставить отметку; details пишется в файл отметки (коммит, время, итог шагов). */

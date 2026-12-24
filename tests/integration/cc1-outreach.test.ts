@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from 'vitest';
 import { setPilotOrg } from '@/modules/hdt/api/metrics/pilot';
 import { contactBoard, contactCommand } from '@/modules/hdt/api/contacts';
-import { changeCampaign, listCampaigns, previewCampaign, runDailyCampaigns } from '@/modules/hdt/api/contact-campaigns';
+import { campaignDirectory, changeCampaign, listCampaigns, previewCampaign, runDailyCampaigns } from '@/modules/hdt/api/contact-campaigns';
 import { changeConsent } from '@/modules/hdt/api/contact-consent';
 import { contactReport, exportContacts } from '@/modules/hdt/api/contact-report';
 import { loadDraft } from '@/modules/hdt/api/agent-messages';
@@ -113,6 +113,33 @@ async function setup() {
   const plan = { name: 'Учебный обзвон', goal: 'check', mode: 'manual', due, limit: 3, team: [care.actor.userId], ids: [] };
   return { admin, care, f, orgId, plan };
 }
+test('CC1. Реестр кампаний проверяет доступ, фильтрует до пагинации и отличает отмену от выполнения', async () => {
+  const {admin, care, orgId, plan} = await setup();
+  const draft = await previewCampaign(admin, {...plan, name:'Учебный обзвон 100%', ids:[orgId, orgId]});
+  await expect(campaignDirectory(care, {})).rejects.toMatchObject({code:'forbidden'});
+  const filter = {find:'  ОБЗВОН 100% ',source:'manual',member:care.actor.userId,purpose:'check'};
+  const result = await campaignDirectory(admin,filter);
+  expect(result.rows).toMatchObject([{id:draft.id, included:1, volume:2, status:'draft'}]);
+  expect(result.counts.get('draft')).toBe(1);
+  for(const other of [{state:'paused'},{source:'renewal'},{purpose:'help'},{member:admin.actor.userId},{offset:50},{find:'100_'}]){
+    expect((await campaignDirectory(admin,{...filter,...other})).rows).toHaveLength(0);
+  }
+  await changeCampaign(admin,{id:draft.id,kind:'launch',version:1});
+  expect((await campaignDirectory(admin,{...filter,state:'active'})).rows[0]?.progress)
+    .toMatchObject({open:1,late:0,total:1,cancelled:0});
+  await changeCampaign(admin,{id:draft.id,kind:'pause',version:2});
+  await expect(changeCampaign(admin,{id:draft.id,kind:'complete',version:3})).rejects.toMatchObject({code:'invalid_input'});
+  await changeCampaign(admin,{id:draft.id,kind:'cancel',version:3});
+  expect((await campaignDirectory(admin,filter)).rows[0]?.progress).toMatchObject({open:0,cancelled:1});
+  await setPilotOrg(admin,{orgId,pilot:false});
+  const hidden = await campaignDirectory(admin,filter);
+  expect(hidden.rows).toHaveLength(0);
+  expect(hidden.counts.size).toBe(0);
+  const period = {from:'2026-12-01',to:'2026-12-31',campaignId:draft.id};
+  await expect(contactReport(admin,period)).rejects.toMatchObject({code:'not_found'});
+  await expect(exportContacts(admin,period)).rejects.toMatchObject({code:'not_found'});
+});
+
 test('П13. Строки CSV и повторная проверка участника перед запуском', async () => {
   const { admin, care, f, orgId, plan } = await setup();
   const csv = [
@@ -403,6 +430,21 @@ test('CC1.21-22. Личный лимит, прогноз и остановка �
   await contactCommand(care, { kind: 'attempt', id: task!.taskId, version: task!.version, orgId,
     outcome: 'busy', reason: 'Занято', commandId: randomUUID() });
   expect((await contactBoard(care, { orgId })).tasks[0]?.status).toBe('verify');
+  const yesterday = new Date(Date.now()-86400000).toISOString().slice(0,10);
+  const period = {from:yesterday,to:nextDay,campaignId:draft.id,orgId,ownerId:care.actor.userId};
+  const result = await contactReport(admin,period);
+  expect(result.campaigns).toMatchObject([{id:draft.id, verify:1, onTime:0}]);
+  expect(result.byCampaign).toMatchObject([{id:draft.id, verify:1, plan:0, calls:1, reach:0}]);
+  expect(result.members).toMatchObject([{id:care.actor.userId, tasks:1, calls:1, quality:null}]);
+  expect(result.calls).toMatchObject([{id:task!.taskId, campaignId:draft.id, reached:false}]);
+  const earlier = await contactReport(admin,{...period, to:new Date(Date.now()+86400000).toISOString().slice(0,10)});
+  expect(earlier.calls).toHaveLength(1);
+  expect(earlier.tasks).toHaveLength(0);
+  expect(earlier.byCampaign).toMatchObject([{id:draft.id, tasks:0, plan:null, reach:0}]);
+  const other = await previewCampaign(admin,{...plan, ids:[orgId]});
+  expect((await exportContacts(admin,{...period,campaignId:other.id})).split('\r\n')).toHaveLength(1);
+  expect((await exportContacts(admin,period)).split('\r\n')).toHaveLength(3);
+  await expect(contactReport(care,period)).rejects.toMatchObject({code:'forbidden'});
 });
 
 test('CC1.18. Сообщение подтверждает договорённость только в своей переписке и с собственным авторством', async () => {

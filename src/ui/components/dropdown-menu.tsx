@@ -19,7 +19,7 @@ export function DropdownMenuContent({ className, sideOffset = 6, ...props }: Com
       <Primitive.Content
         sideOffset={sideOffset}
         className={cn(
-          'z-popover min-w-48 overflow-hidden rounded-control border border-border bg-popover p-1 text-popover-foreground shadow-card',
+          'z-popover min-w-48 max-h-menu-available overflow-x-hidden overflow-y-auto overscroll-contain rounded-control border border-border bg-popover p-1 text-popover-foreground shadow-card',
           className,
         )}
         {...props}
@@ -38,7 +38,7 @@ export function DropdownMenuItem({ className, ...props }: ComponentProps<typeof 
 
 export function DropdownMenuRadioItem({ className, children, ...props }: ComponentProps<typeof Primitive.RadioItem>) {
   return (
-    <Primitive.RadioItem className={cn(itemClass, 'pe-9', className)} {...props}>
+    <Primitive.RadioItem className={cn(itemClass, 'pe-9 data-[state=checked]:bg-selected data-[state=checked]:text-selected-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', className)} {...props}>
       {children}
       <span className="absolute end-3 flex size-4 items-center justify-center">
         <Primitive.ItemIndicator>

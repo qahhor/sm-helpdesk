@@ -1,5 +1,7 @@
 'use client';
 
+import { searchRank } from '@/lib/search';
+
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -38,7 +40,7 @@ export function ModulePicker({
 
   const needle = query.trim().toLowerCase();
   // Выбранный модуль остаётся в списке и при поиске: иначе выбор пропал бы молча.
-  const shown = modules.filter((m) => m.value === value || needle === '' || m.label.toLowerCase().includes(needle));
+  const shown = modules.filter((m) => m.value === value || needle === '' || searchRank(m.label,needle) !== null);
   const recent = recentIds.map((id) => shown.find((m) => m.value === id)).filter((m): m is RadioOption => m !== undefined);
   const rest = shown.filter((m) => !recent.includes(m));
   const option = (m: RadioOption) => (
@@ -56,7 +58,7 @@ export function ModulePicker({
       <Select
         id="field-module"
         name="moduleId"
-       
+        hasOwnSearch
         value={value}
         onChange={(event) => {
           onChange(event.target.value);

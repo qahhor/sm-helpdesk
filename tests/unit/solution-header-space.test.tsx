@@ -39,11 +39,9 @@ const render = (spaceCode: string, saved: { savedSpaceCode?: string; placeChange
   renderToStaticMarkup(
     <Header
       labels={labels}
-      canWrite
       editable
       modules={[]}
       spaces={spaces}
-      title="Статья"
       moduleId=""
       internal={false}
       type="solution"
@@ -54,7 +52,6 @@ const render = (spaceCode: string, saved: { savedSpaceCode?: string; placeChange
       placeChanged={saved.placeChanged ?? false}
       moved={null}
       metaError={null}
-      onTitle={() => {}}
       onModule={() => {}}
       onInternal={() => {}}
       onType={() => {}}

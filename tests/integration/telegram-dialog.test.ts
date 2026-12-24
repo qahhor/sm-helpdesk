@@ -10,7 +10,8 @@ import { createStubEmbedder } from '@/modules/hdk/embeddings/stub';
 import { dispatchOutbox } from '@/modules/hdn/api/outbox';
 import { postAiMessage } from '@/modules/hdt/api/ai';
 import { getAgentTicket, postStaffMessage } from '@/modules/hdt/api';
-import { staffCtx, staffWithRole } from './helpers/auth';
+import { unlinkTelegram } from '@/modules/hdu/api/telegram';
+import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { channelsPerTest, ticketsOfThread } from './helpers/channels';
 import { pools } from './helpers/db';
 import { linkTelegramFixture, memoryBotPerTest } from './helpers/telegram';
@@ -65,6 +66,36 @@ async function linked() {
 }
 
 const lastNotice = async (accountId: string, chat: number) => (await botNotices(accountId, chat)).filter((n) => n.template === 'channel_notice').at(-1)?.payload as Record<string, unknown>;
+
+test.each(['ok', 'unlinked', 'revoked', 'role', 'moved', 'internal', 'renamed', 'legacy'])('SRCH1-R7 подсказка решения проверяет клиента и публикацию при отправке (%s)', async (mode) => {
+  const number = await solution('Чек не печатается после обновления', 'После обновления не печатается чек на кассе', 'Перезапустите службу печати');
+  const { account, from } = await linked();
+  await deliverTelegram(account, tgMessage(from, 'После обновления не печатается чек'));
+  const suggest = await lastNotice(account.accountId, from.id);
+  expect(suggest).toMatchObject({ notice: 'suggest', number });
+  if (mode === 'unlinked') await unlinkTelegram(await clientCtx(f.aUser));
+  if (mode === 'revoked') await pools.root.query("update hdu_memberships set state = 'passive' where user_id = $1", [f.aUser.userId]);
+  if (mode === 'role') await pools.root.query("update hdu_memberships set role = 'client_admin' where user_id = $1", [f.aUser.userId]);
+  if (mode === 'moved') await pools.root.query('update hdh_threads set user_id = $3 where account_id = $1 and external_id = $2', [account.accountId, String(from.id), f.bUser.userId]);
+  if (mode === 'internal') await pools.root.query("update hdk_articles set audience = 'internal' where number = $1", [number]);
+  if (mode === 'renamed') await pools.root.query(`update hdn_outbox set payload = jsonb_set(payload, '{title}', '"Старый заголовок"') where payload->>'notice' = 'suggest'`);
+  if (mode === 'legacy') await pools.root.query("update hdn_outbox set payload = payload - 'recipient' where payload->>'notice' = 'suggest'");
+  const before = tg.bot.sent.length;
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  const result = await pools.root.query("select status from hdn_outbox where payload->>'notice' = 'suggest'");
+  const impact = mode === 'internal' || mode === 'renamed';
+  const delivered = mode === 'ok' || impact;
+  expect(result.rows).toEqual([{ status: delivered ? 'sent' : 'skipped' }]);
+  const sent = tg.bot.sent.slice(before);
+  expect(sent).toHaveLength(delivered ? 1 : 0);
+  if (impact) {
+    expect(sent[0]?.text).toBe('Насколько это мешает работе?');
+    expect(sent[0]?.linkButton).toBeUndefined();
+    expect(sent[0]?.choiceRows?.map((row) => row[0]?.data)).toEqual(['blocker', 'major', 'minor', 'question'].map((key) => `i:${key}:${suggest.anchor}`));
+    await deliverTelegram(account, tgButton(from, `i:minor:${suggest.anchor}`));
+    expect(await ticketsOfThread(account.accountId, String(from.id))).toHaveLength(1);
+  }
+});
 
 test('SC1: подсказка решения, "Не помогло", влияние кнопкой, обращение с приоритетом по влиянию; сообщение во время вопроса присоединяется', async () => {
   const number = await solution('Чек не печатается после обновления', 'После обновления не печатается чек на кассе', 'Перезапустите службу печати');
@@ -123,7 +154,7 @@ test('гость не получает подсказки: обращение в
   expect((await noticeKinds(account.accountId, from.id))[0]).toBe('created_guest');
 });
 
-test('ответ AI-помощника уходит в диалог из опубликованного решения с кнопками; "Нужен сотрудник" передаёт обращение; уведомления Telegram нет', async () => {
+test.each(['ok', 'internal', 'stale'])('SRCH1-R7 ответ AI-помощника в диалог из опубликованного решения с кнопками, без дубля уведомления Telegram (%s)', async (mode) => {
   const number = await solution('Накладная печатается пустой', 'При печати накладной выходит пустой лист', 'Обновите драйвер принтера');
   const { account, from } = await linked();
   await deliverTelegram(account, tgMessage(from, 'Совсем редкий вопрос'));
@@ -135,7 +166,7 @@ test('ответ AI-помощника уходит в диалог из опу�
     ticketId: ticket.ticket_id,
     payload: { kind: 'answer', introId: 'likely_solution', articleId, articleNumber: number, locale: 'ru' },
     now: new Date(),
-    mail: { solutionTitle: 'Накладная печатается пустой', lines: ['1. Обновите драйвер принтера'] },
+    mail: { solutionTitle: 'Накладная печатается пустой', lines: ['При печати накладной выходит пустой лист', 'Обновите драйвер принтера'] },
   });
   const rows = await botNotices(account.accountId, from.id);
   const reply = rows.find((r) => r.template === 'channel_reply' && r.message_id === messageId);
@@ -143,9 +174,16 @@ test('ответ AI-помощника уходит в диалог из опу�
   // Сообщение Telegram о том же ответе не ставится, письмо только запасное к строке канала.
   expect((await pools.root.query(`select count(*)::int as n from hdn_outbox where ticket_id = $1 and channel = 'telegram' and recipient_kind = 'user'`, [ticket.ticket_id])).rows[0].n).toBe(0);
   expect((await pools.root.query(`select count(*)::int as n from hdn_outbox where ticket_id = $1 and channel = 'email' and message_id = $2 and fallback_for is null`, [ticket.ticket_id, messageId])).rows[0].n).toBe(0);
+  if (mode === 'internal') await pools.root.query("update hdk_articles set audience = 'internal' where article_id = $1", [articleId]);
+  if (mode === 'stale') await pools.root.query(`update hdn_outbox set payload = jsonb_set(payload, '{ai,lines}', '["Предыдущий текст"]') where message_id = $1 and template = 'channel_reply'`, [messageId]);
   await dispatchOutbox(OUTBOX, new Date(), box.provider);
   const sent = tg.bot.sent.find((s) => s.text.includes('Накладная печатается пустой'));
-  expect(sent?.text).toContain('1. Обновите драйвер принтера');
+  if (mode !== 'ok') {
+    expect((await pools.root.query("select status from hdn_outbox where message_id = $1 and template = 'channel_reply'", [messageId])).rows).toEqual([{ status: 'skipped' }]);
+    expect(sent).toBeUndefined();
+    return;
+  }
+  expect(sent?.text).toContain('Обновите драйвер принтера');
   // "Помогло" и "Не помогло" в одну строку, "Нужен сотрудник" отдельно (макет 19.14; долг C1 закрыт в C3).
   expect(sent?.choiceRows?.map((r) => r.map((b) => b.data))).toEqual([[`a:h:${messageId}`, `a:n:${messageId}`], [`a:s:${messageId}`]]);
   expect(sent?.linkButton?.url).toMatch(new RegExp(`/help/a/${number}$`));
@@ -159,7 +197,7 @@ test('ответ AI-помощника уходит в диалог из опу�
   expect(await lastNotice(account.accountId, from.id)).toMatchObject({ notice: 'ai_result', result: 'need_staff' });
 });
 
-test('уточняющий вопрос Теза уходит в диалог кнопками-вариантами; выбор варианта даёт ответ решением (C4, CH-44)', async () => {
+test.each(['ok', 'internal'])('SRCH1-R7 уточняющий вопрос Теза уходит в диалог кнопками, выбор варианта даёт ответ решением (C4, CH-44, %s)', async (mode) => {
   const first = await solution('Касса не открывает смену', 'Смена не открывается после обновления', 'Перезапустите кассу');
   const second = await solution('Касса не закрывает смену', 'Смена не закрывается в конце дня', 'Отправьте отчёт в налоговую');
   const { account, from } = await linked();
@@ -174,8 +212,14 @@ test('уточняющий вопрос Теза уходит в диалог к
     now: new Date(),
     clarifyTitles: ['Касса не открывает смену', 'Касса не закрывает смену'],
   });
+  if (mode === 'internal') await pools.root.query("update hdk_articles set audience = 'internal' where number = $1", [second]);
   await dispatchOutbox(OUTBOX, new Date(), box.provider);
   const sent = tg.bot.sent.find((m) => m.text.includes('Касса не закрывает смену'));
+  if (mode === 'internal') {
+    expect((await pools.root.query("select status from hdn_outbox where message_id = $1 and template = 'channel_reply'", [messageId])).rows).toEqual([{ status: 'skipped' }]);
+    expect(sent).toBeUndefined();
+    return;
+  }
   expect(sent?.text).toContain('1. Касса не открывает смену');
   // Каждый вариант в своей строке, "Нужен сотрудник" последней.
   expect(sent?.choiceRows?.map((r) => r.map((b) => b.data))).toEqual([[`a:p0:${messageId}`], [`a:p1:${messageId}`], [`a:s:${messageId}`]]);

@@ -11,6 +11,9 @@ import { Button } from '@/ui/components/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
+import { Select } from '@/ui/components/select';
+import { filterList } from '@/lib/list-search';
+import { SearchField } from '@/ui/components/SearchField';
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/ui/components/sheet';
 import { Skeleton } from '@/ui/components/skeleton';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
@@ -75,7 +78,13 @@ const TEXT_SAMPLES = [
 
 export default async function ShowcasePage({ searchParams }: PageProps<'/[locale]/dev/ui'>) {
   if (!showcaseEnabled(getEnv())) notFound();
-  const only = (await searchParams).section;
+  const params = await searchParams;
+  const only = params.section;
+  const sample = Array.from({ length: 80 }, (_, index) => index + 1);
+  const demoQuery = (zone: string) => {
+    const q = params['search-' + zone];
+    return typeof q === 'string' ? q : '';
+  };
   const t = await getTranslations();
   const names = await localeNames();
   const locale = (await getLocale()) as Locale;
@@ -85,6 +94,7 @@ export default async function ShowcasePage({ searchParams }: PageProps<'/[locale
     light: t('common.theme.light'),
     dark: t('common.theme.dark'),
     system: t('common.theme.system'),
+    appearance: t.raw('common.theme.appearance'),
   };
 
   const sections: { id: string; title: string; body: (zone: Zone) => ReactNode }[] = [
@@ -120,6 +130,11 @@ export default async function ShowcasePage({ searchParams }: PageProps<'/[locale
       title: t('dev.sections.input'),
       body: (zone) => (
         <div className="flex flex-col gap-3">
+          <SearchField id={'demo-q-' + zone} name={'search-' + zone} q={demoQuery(zone)} />
+          <Select aria-label={t('quickSearch.pick')} name="demo">
+            {filterList(sample, demoQuery(zone), n => [t('client.nav.profile'), n]).map(n =>
+              <option key={n} value={n}>{t('client.nav.profile')} {n}</option>)}
+          </Select>
           <Input aria-label={`${t('client.home.title')} (${zone})`} placeholder={t('client.home.title')} />
           <Input aria-label={`${t('client.nav.profile')} (${zone})`} defaultValue="SUP-1042" aria-invalid />
         </div>

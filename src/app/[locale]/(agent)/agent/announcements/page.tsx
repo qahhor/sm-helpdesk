@@ -1,4 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { SearchField } from '@/ui/components/SearchField';
+import { listQuery } from '@/lib/list-search';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { LOCALES } from '@/i18n/locales';
@@ -38,6 +40,7 @@ const STATE_TONE: Record<string, StatusTone> = { scheduled: 'blue', active: 'gre
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function AgentAnnouncementsPage({ searchParams }: { searchParams: Promise<{ status?: string; kinds?: string; scope?: string; after?: string }> }) {
+  const find = listQuery(await searchParams);
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.announcements');
@@ -61,9 +64,14 @@ export default async function AgentAnnouncementsPage({ searchParams }: { searchP
   const scope = firstParam(search.scope) === 'ended' ? 'ended' : 'current';
   const rawAfter = firstParam(search.after) ?? '';
   const after = UUID.test(rawAfter) ? rawAfter : undefined;
-  const { items: list, next } = await listStaffAnnouncements(staff, { scope, ...(after ? { after } : {}) });
-  const scopeHref = (value: 'current' | 'ended', cursor?: string) =>
-    value === 'current' ? '/agent/announcements' : `/agent/announcements?scope=ended${cursor ? `&after=${cursor}` : ''}`;
+  const { items: list, next } = await listStaffAnnouncements(staff, { q:find, scope, ...(after ? { after } : {}) });
+  const scopeHref = (value: 'current' | 'ended', cursor?: string) => {
+    const params = new URLSearchParams();
+    if (value === 'ended') params.set('scope', value);
+    if (find) params.set('find', find);
+    if (cursor) params.set('after', cursor);
+    return '/agent/announcements' + (params.size ? '?' + params : '');
+  };
   const modules = await listActiveModules(staff.actor, locale);
   const servers = canWrite ? await serverOptions(staff.actor) : [];
   const moduleName = new Map(modules.map((m) => [m.moduleId, m.name]));
@@ -147,6 +155,7 @@ export default async function AgentAnnouncementsPage({ searchParams }: { searchP
   return (
     <>
       <PageHeader title={s('title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
+        <SearchField q={find} name="find" />
       <div className="flex flex-col gap-4" data-testid="agent-announcements">
         {code && <Alert tone="danger">{tp(`errors.${(HDP_ERROR_CODES as readonly string[]).includes(code) ? code : 'forbidden'}`, { kinds })}</Alert>}
         {DONE.includes(status) && <Alert tone="success">{s(`done.${status}`)}</Alert>}

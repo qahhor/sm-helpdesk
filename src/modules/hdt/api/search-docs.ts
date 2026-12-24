@@ -2,14 +2,14 @@ import 'server-only';
 import { and, asc, gt, inArray, sql } from 'drizzle-orm';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
-import { filterValues, foldText, localeField, type SearchDocument, type SearchIndexWriter, TEXT_LIMITS } from '@/modules/hdc/api';
+import { filterValues, foldText, localeField, type SearchDocument, type SearchIndexWriter, TEXT_LIMITS, ticketOrgVisibility } from '@/modules/hdc/api';
 import { ticketMessages, tickets } from '../schema';
 
 // Модуль hdt, слой api: документы индекса поиска (план W6, решение 1; решение владельца 0070, пункт 3). Строит их
 // фоновый процесс под системным актором (src/worker/search.ts).
 //
 // Обращение: организация, номер, тема и первые 1000 знаков описания на поле языка обращения, свёрнутая тема, время
-// создания. Без автора, адресов, ИНН, названия организации, вложений, тегов и внутренних полей.
+// создания. Для фильтра ключа также видимость и идентификатор автора. Без имён, адресов, ИНН и вложений.
 // Переписка (коллекция только для ключа сотрудника): тело сообщения и заметки на поле языка обращения, признак
 // внутренней заметки. Идентификатор документа <обращение>_<сообщение>: из него берётся обращение.
 
@@ -42,10 +42,12 @@ export async function buildTicketDocs(system: SystemActor, ids: readonly string[
         org_id: row.orgId,
         author_id: row.authorId,
         visibility: row.visibility,
+        org_visibility: row.visibility === 'org' ? ticketOrgVisibility(row.orgId) : 'private',
         number: row.number,
         [localeField('title', row.locale)]: row.title,
         [localeField('description', row.locale)]: row.description,
         title_fold: foldText(row.title),
+        description_fold: foldText(row.description),
         created_on: row.createdOn.getTime(),
         version: Number(row.version),
       },

@@ -1,7 +1,9 @@
 import 'server-only';
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import * as z from 'zod';
+import { searchText } from '@/db/search';
 import { withActor } from '@/db/with-actor';
+import { cleanQuery } from '@/lib/search';
 import { type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { applyModuleProposalTx, moduleScreensByCodesTx } from '@/modules/hdr/api';
 import { HdaError } from '../error';
@@ -28,11 +30,28 @@ export type ModuleNoteItem = {
 
 const sameScreens = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+// Слова могут относиться к разным полям. Коды не исправляем, для переводов берём только значения.
+function moduleTerm(term: string) {
+  return or(
+    searchText(codeModuleNotes.moduleCode, term, 'literal'),
+    searchText(codeModuleNotes.summary, term, 'long'),
+    sql`exists (select 1 from jsonb_each_text(${codeModuleNotes.name}) as title where ${searchText(sql`title.value`, term)})`,
+    sql`exists (select 1 from jsonb_array_elements(${codeModuleNotes.screens}) as screen
+      where ${searchText(sql`screen.value ->> 'code'`, term, 'literal')}
+      or exists (select 1 from jsonb_each_text(screen.value -> 'name') as label where ${searchText(sql`label.value`, term)}))`,
+  );
+}
+
 /** Заметки о модулях с отличием от справочника (FR-CODE-13). Читают agent_l2, care, admin. */
-export async function listModuleNotes(ctx: StaffContext): Promise<ModuleNoteItem[]> {
+export async function listModuleNotes(ctx: StaffContext, input: unknown = {}): Promise<ModuleNoteItem[]> {
   requireReader(ctx);
+  const { q } = parse(z.strictObject({ q: z.string().max(120).default('') }), input);
+  const terms = [...new Set(cleanQuery(q).split(' ').filter(Boolean))];
   return withActor(ctx.actor, async (tx) => {
-    const rows = await tx.select().from(codeModuleNotes).where(inArray(codeModuleNotes.status, ['draft', 'approved', 'rejected'])).orderBy(asc(codeModuleNotes.moduleCode)).limit(500);
+    const rows = await tx.select().from(codeModuleNotes).where(and(
+      inArray(codeModuleNotes.status, ['draft', 'approved', 'rejected']),
+      ...terms.map(moduleTerm),
+    )).orderBy(asc(codeModuleNotes.moduleCode)).limit(500);
     const directory = await moduleScreensByCodesTx(
       tx,
       rows.map((row) => row.moduleCode),

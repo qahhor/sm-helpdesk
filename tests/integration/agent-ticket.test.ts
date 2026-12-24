@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { loadTicketPage } from '@/app/[locale]/(agent)/agent/tickets/[number]/loader';
 import { MemoryStorage, setStorageForTests } from '@/modules/hdc/testing';
+import { listActiveModules, listTags, listTemplates, saveTemplate } from '@/modules/hdr/api';
 import { attachmentRedirect, getAgentTicket, markTicketRead, staffAttachmentRedirect } from '@/modules/hdt/api';
+import * as history from '@/modules/hdt/core/timeline';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
+import { captureQueries } from './helpers/bulk';
 import { pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
 
@@ -10,6 +14,124 @@ import { seedTwoOrgs } from './isolation/fixture';
 
 beforeEach(() => setStorageForTests(new MemoryStorage()));
 afterEach(() => setStorageForTests(null));
+
+test('SRCH1-R4: смена канала между чтением обращения и истории видна вместе с новой версией', async () => {
+  const f = await seedTwoOrgs();
+  const ticket = f.tickets.aOrg;
+  const params = [f.orgA.orgId, ticket.ticketId, f.aUser.userId];
+  await pools.root.query(
+    `insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, source)
+     values ($1, $2, $3, 'client', 'Первый канал', 'telegram')`,
+    params,
+  );
+  // Вторая сессия фиксирует новые сообщения после чтения обращения, до запроса истории.
+  // При равном времени выбирается больший идентификатор, независимо от порядка вставки.
+  const read = history.agentTimelineTx;
+  const spy = vi.spyOn(history, 'agentTimelineTx').mockImplementationOnce(async (...args) => {
+    await pools.root.query(
+      `insert into hdt_ticket_messages (message_id, org_id, ticket_id, author_id, author_type, body, source)
+       values ('01a20ab0-3c68-79e2-a4ae-1a2ec7e60c12', $1, $2, $3, 'client', 'С портала', 'portal'),
+              ('01a20ab0-3c68-79e2-a4ae-1a2ec7e60c11', $1, $2, $3, 'client', 'Из канала', 'telegram')`,
+      params,
+    );
+    return read(...args);
+  });
+  try {
+    const view = await getAgentTicket(staffCtx(f.l1), ticket.number);
+    expect(spy).toHaveBeenCalledOnce();
+    const last = view?.timeline.at(-1);
+    expect(last).toMatchObject({ type: 'message', source: 'portal', body: 'С портала' });
+    expect(view?.version).toBe(last?.createdOn.toISOString());
+    expect(view?.lastClientFromChannel).toBe(false);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test('SRCH1: первое открытие обращения из разбора с аудитом и чтением идентичности укладывается в 25 SQL', async () => {
+  const f = await seedTwoOrgs();
+  const ticket = f.tickets.aOrg;
+  await pools.root.query('update hdt_tickets set assignee_id = $2 where ticket_id = $1', [ticket.ticketId, f.l1.userId]);
+  const { result, queries } = await captureQueries(
+    () => loadTicketPage(staffCtx(f.l1), String(ticket.number), { triage: '1', queue: 'mine' }, 'ru'),
+    { identity: true },
+  );
+  expect(result?.canWrite).toBe(true);
+  expect(result?.triage?.queue).toBe('mine');
+  expect(queries.length).toBeLessThanOrEqual(25);
+});
+
+test('SRCH1-R4: разбор считает только выбранную очередь, отбор действует на переход к следующему', async () => {
+  const f = await seedTwoOrgs();
+  const ctx = staffCtx(f.l1);
+  const { aOrg, aMine, aPrivate, bOrg } = f.tickets;
+  for (const [i, t] of [aOrg, bOrg, aPrivate, aMine].entries()) {
+    await pools.root.query(
+      `update hdt_tickets set assignee_id = $2, first_response_due_on = now() + make_interval(hours => $3)
+        where ticket_id = $1`,
+      [t.ticketId, f.l1.userId, i + 1],
+    );
+  }
+  const load = (queue: string, number = aOrg.number, org?: string) => {
+    const search = { triage: '1', queue, sort: 'sla', org };
+    return loadTicketPage(ctx, String(number), search, 'ru');
+  };
+  // Первый просмотр оставляет аудит. Повторное открытие считаем с чтением идентичности.
+  expect((await load('mine'))?.triage).toEqual({ queue: 'mine', next: bOrg.number, remaining: 4 });
+  const { result, queries } = await captureQueries(() => load('mine', aOrg.number, f.orgA.orgId), { identity: true });
+  expect(result?.triage).toEqual({ queue: 'mine', next: aPrivate.number, remaining: 4 });
+  expect.soft(queries.length).toBeLessThanOrEqual(25);
+  expect.soft(queries.some(q => q.text.includes('hdt_saved_filters'))).toBe(false);
+  expect((await load('mine', aMine.number))?.triage).toEqual({ queue: 'mine', next: null, remaining: 4 });
+  expect((await load('sales'))?.triage).toEqual({ queue: 'sales', next: null, remaining: 0 });
+  for (const key of ['all', 'ai_waiting']) {
+    const page = await captureQueries(() => load(key));
+    expect(page.result?.triage?.remaining).toBeNull();
+    expect(page.queries.some(q => /count\(\*\).*from "hdt_tickets"/i.test(q.text))).toBe(false);
+  }
+});
+
+test('SRCH1: первое и повторное открытие карточки с ответом и событиями укладываются в 25 SQL обоих пулов', async () => {
+  const f = await seedTwoOrgs();
+  const ctx = staffCtx(f.l1);
+  const ticket = f.tickets.aOrg;
+  await pools.root.query(
+    `insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, is_internal)
+     values ($1, $2, $3, 'staff', 'Ответ', false)`,
+    [f.orgA.orgId, ticket.ticketId, f.l1.userId],
+  );
+  const load = () => loadTicketPage(ctx, String(ticket.number), {}, 'ru');
+  const first = await captureQueries(load, { identity: true });
+  const again = await captureQueries(load, { identity: true });
+  for (const { result } of [first, again]) {
+    expect(result?.canWrite).toBe(true);
+    expect(result?.ticket.timeline.some(e => e.type === 'event')).toBe(true);
+    expect(result?.ticket.timeline.some(e => e.type === 'message' && e.body === 'Ответ')).toBe(true);
+    expect(result?.directory.length).toBeGreaterThan(0);
+  }
+  expect.soft(first.queries.length).toBeLessThanOrEqual(25);
+  expect(again.queries.length).toBeLessThanOrEqual(25);
+});
+
+test('SRCH1: в карточке те же справочники ответа, что по отдельности, только при праве вести обращение', async () => {
+  const f = await seedTwoOrgs();
+  const ctx = staffCtx(f.l1);
+  const moduleId = (await pools.root.query(`insert into hdr_product_modules (code, name) values ('stock', '{"ru":"Склад"}') returning module_id`)).rows[0].module_id as string;
+  await pools.root.query(`update hdt_tickets set module_id = $1 where ticket_id = $2`, [moduleId, f.tickets.aOrg.ticketId]);
+  await pools.root.query(`insert into hdr_tags (name) values ('Склад'), ('База')`);
+  for (const shortcut of ['stock', 'all', 'hidden']) {
+    await saveTemplate(staffCtx(f.adminStaff), {
+      shortcut, title: 'Ответ', body: { ru: 'Проверили' }, moduleId: shortcut === 'all' ? null : moduleId, isEnabled: shortcut !== 'hidden',
+    });
+  }
+  const number = String(f.tickets.aOrg.number);
+  const page = await loadTicketPage(ctx, number, {}, 'uz');
+  expect(page?.modules).toEqual(await listActiveModules(ctx.actor, 'uz'));
+  expect(page?.templates).toEqual(await listTemplates(ctx, { moduleId }));
+  expect(page?.knownTags).toEqual(await listTags(ctx));
+  const readOnly = await loadTicketPage(staffCtx(await staffWithRole('product')), number, {}, 'uz');
+  expect(readOnly).toMatchObject({ canWrite: false, modules: [], templates: [], knownTags: [], directory: [], draft: null });
+});
 
 /** Вложение в заданном состоянии проверки. */
 async function file(f: Awaited<ReturnType<typeof seedTwoOrgs>>, opts: { name: string; mime: string; status: string; internal?: boolean }): Promise<string> {

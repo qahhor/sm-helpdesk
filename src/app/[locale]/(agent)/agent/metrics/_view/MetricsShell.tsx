@@ -1,3 +1,6 @@
+import { CalendarDays, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { PeriodForm } from "./PeriodForm";
+import { reviewSelection, periodLink } from "../dashboard";
 import { Link } from "@/i18n/navigation";
 import { contentAccess } from "@/modules/hdk/api/content-review";
 import type { ReactNode } from "react";
@@ -49,7 +52,7 @@ export async function MetricsShell({
   const name = t(current in access ? `metrics.review.${current}` : `metrics.nav.${current}`);
   const carry = periodCarry(query);
   const groups = metricsNavFor(
-    periodCarry(query),
+    carry,
     canSeePilot(staff),
     canSeeBreakdown(staff),
     canSeeStaffKpi(staff),
@@ -70,7 +73,7 @@ export async function MetricsShell({
           ...(overview
             ? [{ label: t("metrics.title") }]
             : [
-                { label: t("metrics.title"), href: "/agent/metrics" },
+                { label: t("metrics.title"), href: "/agent/metrics" + (carry ? "?" + carry : "") },
                 { label: name },
               ]),
         ]}
@@ -84,7 +87,8 @@ export async function MetricsShell({
         chips
       >
         {reports.length > 0 && (
-          <nav data-review-nav aria-label={t("metrics.review.reports")} className="flex flex-wrap items-center gap-x-4 border-b border-border text-sm">
+          <nav data-review-nav aria-label={t("metrics.review.reports")} className="flex flex-wrap items-center gap-x-3 border-b border-border text-xs tablet:gap-x-4 tablet:text-sm">
+            <span className="hidden text-xs font-medium text-muted-foreground tablet:inline">{t("metrics.review.reports")}</span>
             {reports.map((key) => <Link key={key} data-report={key} aria-current={current === key ? "page" : undefined}
               prefetch={false} href={`/agent/metrics/${key}${carry ? "?" + carry : ""}`}
               className={current === key ? "inline-flex min-h-control items-center border-b-2 border-primary font-semibold text-link" : "inline-flex min-h-control items-center text-secondary-foreground hover:underline"}>
@@ -108,6 +112,7 @@ export async function PeriodBlock({
   query,
   problems = true,
   compact = false,
+  staffPage = false,
   supportOnly = false,
   supportTab = 'rules',
 }: {
@@ -116,6 +121,7 @@ export async function PeriodBlock({
   query: MetricsQuery;
   problems?: boolean;
   compact?: boolean;
+  staffPage?: boolean;
   supportOnly?: boolean;
   supportTab?: 'rules' | 'impact' | 'gaps' | 'tez' | 'answers' | 'handoffs';
 }) {
@@ -123,6 +129,9 @@ export async function PeriodBlock({
   const d = await getDates();
   const { period } = view;
   const error = firstParam(query.error);
+  const Form = compact ? PeriodForm : "form";
+  const path = staffPage ? "/agent/metrics/staff" : "/agent/metrics";
+  const selected:Record<string,string> = compact && !staffPage ? reviewSelection(firstParam(query.metric), firstParam(query.by)) : {};
   const controls = (
     <>
       {invalid && <Alert tone="danger">{t("metrics.period.invalid")}</Alert>}
@@ -132,11 +141,13 @@ export async function PeriodBlock({
       {error && ["forbidden", "invalid_input", "not_found"].includes(error) && (
         <Alert tone="danger">{t(`metrics.errors.${error}`)}</Alert>
       )}
-      <form
+      <Form
+        key={compact ? period.fromDay+period.toDay+period.preset+view.line+view.withoutProblems : undefined}
         method="get"
-        className="flex flex-wrap items-end gap-3"
+        className={compact ? "grid min-w-0 items-end gap-3 @md:grid-cols-2 @2xl:grid-cols-4" : "flex flex-wrap items-end gap-3"}
         data-period-form
       >
+        {Object.entries(selected).map(([key,value])=><input type="hidden" name={key} value={value} key={key}/>)}
         {supportOnly && <input type="hidden" name="tab" value={supportTab} />}
         {supportOnly && ['tez','answers','handoffs'].includes(supportTab) && ['language','channel','module'].map(key => {
           const value = firstParam(query[key]);
@@ -184,7 +195,7 @@ export async function PeriodBlock({
           </Select>
         </div>
         {problems && (
-          <label className="inline-flex min-h-control items-center gap-2">
+          <label className={compact ? "inline-flex min-h-control items-center gap-2 @2xl:col-span-3" : "inline-flex min-h-control items-center gap-2"}>
             <input
               type="checkbox"
               name="noProblems"
@@ -198,11 +209,11 @@ export async function PeriodBlock({
         <SubmitButton>{t("metrics.period.show")}</SubmitButton>
         <p
           id="metrics-period-hint"
-          className="basis-full text-sm text-muted-foreground"
+          className="col-span-full basis-full text-sm text-muted-foreground"
         >
           {t("metrics.period.hint")}
         </p>
-      </form>
+      </Form>
       <p
         className="text-sm text-secondary-foreground"
         data-period={`${period.fromDay}..${period.toDay}`}
@@ -220,6 +231,34 @@ export async function PeriodBlock({
   );
 
   if (!compact && !supportOnly) return controls;
+  if (compact) return <section className="@container grid min-w-0 gap-2 rounded-card border border-border bg-card p-3" aria-label={t('metricDesk.applied')}>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-1 text-sm">
+        <CalendarDays className="me-1 hidden size-4 text-muted-foreground @sm:block" aria-hidden/>
+        {METRICS_PRESETS.map(days=><Link key={days} prefetch={false}
+          aria-current={period.preset===days?'true':undefined}
+          href={periodLink(path,days,view.line,view.withoutProblems,selected)}
+          className="inline-flex min-h-control-small items-center rounded-control px-2 font-medium hover:bg-card-soft aria-[current=true]:bg-selected aria-[current=true]:text-selected-foreground">
+          {t(`metrics.period.days${days}`)}
+        </Link>)}
+      </div>
+      <Link href={path} prefetch={false} title={t('metricDesk.reset')} className="inline-flex min-h-control-small min-w-control-small items-center justify-center gap-1 rounded-control text-sm text-link hover:underline">
+        <RotateCcw aria-hidden className="size-4"/><span className="sr-only @xs:not-sr-only">{t('metricDesk.reset')}</span>
+      </Link>
+    </div>
+    <details open={invalid || !!error} className="group min-w-0 border-t border-border pt-1">
+      <summary className="flex min-h-control-small cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-link group-open:underline">
+          <SlidersHorizontal aria-hidden className="size-4"/>{t('metricDesk.filters')}
+        </span>
+        <span className="font-medium">{t(`metrics.line.${view.line}`)}</span>
+        <span>{d.range(period.from,new Date(+period.to-1),{timeZone:view.timeZone})}</span>
+        {view.withoutProblems && <span className="text-label-blue-fg">{t("metrics.noProblems")}</span>}
+        <span className="text-xs text-muted-foreground">{view.timeZone}</span>
+      </summary>
+      <div className="grid min-w-0 gap-3 pt-3">{controls}</div>
+    </details>
+  </section>;
   return (
     <details open={invalid || !!error} className="rounded-card border border-border bg-card px-3 py-1">
       <summary className="cursor-pointer py-2 text-sm font-medium text-link">

@@ -1,85 +1,74 @@
 #!/usr/bin/env node
-// Проверка выпуска перед выкладкой (решение 0575, п. 19): то, что делало задание verify в .github/workflows/deploy.yml
-// до отказа от GitHub Actions. Запускает человек на своей машине в клоне репозитория, затем выкладывает вручную
-// сценарием scripts/ops/deploy.sh по docs/runbooks/launch.md, раздел 13.
-//
-//   node scripts/ops/release-check.mjs <тег>             все проверки и SBOM в sbom/
-//   node scripts/ops/release-check.mjs <тег> --no-sbom   без SBOM (повторная проверка того же тега)
-//
-// Проверки: тег вида v1.2.3, коммит тега есть в origin/main, для дерева коммита тега есть отметка зелёного полного
-// прогона (scripts/full-run/green.mjs), образы закреплены по digest (scripts/ops/image-digests.mjs). SBOM образа портала
-// (план AU2, И3-8; вопрос 4): без подписи и без реестра, файл sbom/smartup-hub-<тег>.sbom.spdx.json хранится 90 дней
-// вместе с записью о выпуске. На сервер сценарий не ходит.
+// node scripts/ops/release-check.mjs <тег>. Только выдача проверенного комплекта.
+// Для одного выпуска переносим тот же архив, который прошёл проверку в pnpm full.
+// Эталон передаётся отдельным доверенным каналом. Хранить SBOM не менее 90 суток.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { isGreen, treeOf } from '../full-run/green.mjs';
-
-/** Тег выпуска, как в прежнем deploy.yml. */
-export const RELEASE_TAG = /^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$/;
+import { isGreen, readGreen, treeOf } from '../full-run/green.mjs';
+import { looseImages } from './image-digests.mjs';
+import { FILES, RELEASE_TAG, transferManifest, verifyBuild, verifyManifest } from './release-manifest.mjs';
+export { RELEASE_TAG };
 
 const root = resolve(import.meta.dirname, '..', '..');
-const run = (/** @type {string} */ command, /** @type {string[]} */ args) => execFileSync(command, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 
-function check(/** @type {string} */ title, /** @type {() => void} */ body) {
-  process.stdout.write(`${title}: `);
-  body();
-  console.log('да');
-}
-
-function main(/** @type {string[]} */ argv) {
-  const tag = argv[0] ?? '';
-  const sbom = !argv.includes('--no-sbom');
-  if (!RELEASE_TAG.test(tag)) throw new Error(`Тег выпуска должен быть вида v1.2.3: '${tag}'`);
-  run('git', ['fetch', '--quiet', 'origin', 'main', `refs/tags/${tag}:refs/tags/${tag}`]);
-  const commit = run('git', ['rev-parse', `${tag}^{commit}`]);
-  console.log(`Выпуск ${tag}, коммит ${commit.slice(0, 12)}`);
-
-  check('Коммит тега есть в origin/main', () => {
-    run('git', ['merge-base', '--is-ancestor', commit, 'origin/main']);
-  });
-  check('Полный прогон зелёный для дерева коммита (pnpm full)', () => {
-    if (!isGreen(root, treeOf(root, commit))) throw new Error(`нет отметки зелёного полного прогона для ${tag}: pnpm full на коммите тега`);
-  });
-  check('Образы закреплены по digest', () => {
-    run(process.execPath, ['scripts/ops/image-digests.mjs']);
-  });
-  if (!sbom) return;
-
-  // Свидетельства сборки пишет только сборщик docker-container. Выгрузка в tar, из неё берётся только SBOM.
-  console.log('SBOM образа портала: сборка');
-  const work = mkdtempSync(join(tmpdir(), 'release-sbom-'));
-  const source = join(work, 'src');
-  try {
-    run('git', ['worktree', 'add', '--detach', '--quiet', source, commit]);
-    try {
-      try {
-        run('docker', ['buildx', 'inspect', 'sbom']);
-      } catch {
-        run('docker', ['buildx', 'create', '--name', 'sbom', '--driver', 'docker-container']);
-      }
-      execFileSync('docker', ['buildx', 'build', '--builder', 'sbom', '--sbom=true', '--output', `type=tar,dest=${join(work, 'image.tar')}`, '.'], { cwd: source, stdio: 'inherit' });
-      run('tar', ['-xf', join(work, 'image.tar'), '-C', work, 'sbom.spdx.json']);
-      mkdirSync(resolve(root, 'sbom'), { recursive: true });
-      const target = resolve(root, 'sbom', `smartup-hub-${tag}.sbom.spdx.json`);
-      renameSync(join(work, 'sbom.spdx.json'), target);
-      console.log(`SBOM: ${target}`);
-    } finally {
-      run('git', ['worktree', 'remove', '--force', source]);
-    }
-  } finally {
-    rmSync(work, { recursive: true, force: true });
+// Применяем scripts/ops/image-digests.mjs к файлам именно коммита выпуска.
+export async function prepareRelease(repo, tag) {
+  if (!RELEASE_TAG.test(tag)) throw new Error('Неверный тег');
+  const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
+  const commit = git('rev-parse', '--verify', `refs/tags/${tag}^{commit}`);
+  git('merge-base', '--is-ancestor', commit, 'origin/main');
+  const tree = treeOf(repo, commit);
+  if (!isGreen(repo, tree)) throw new Error('Нет успешного pnpm full для дерева тега');
+  const { bundle } = readGreen(repo, tree);
+  if (bundle.commit !== commit || !/^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d$/.test(bundle.stamp)) {
+    throw new Error('Тег не соответствует проверенной сборке');
   }
+  const source = join(repo, '.full-run', bundle.stamp, 'release');
+  const fileAtTag = (name) => execFileSync('git', ['show', `${commit}:${name}`], { cwd: repo });
+  const loose = looseImages(fileAtTag('compose.prod.yaml').toString(), (name) => fileAtTag(name).toString());
+  if (loose.length) throw new Error('Образы без digest: ' + loose.join(', '));
+  const migration = git('ls-tree', '--name-only', `${commit}:drizzle`).split('\n').filter((name) => name.endsWith('.sql')).sort().at(-1);
+  const proof = await verifyBuild(source, { commit, tree, migration, sha256: bundle.sha256 });
+  for (const name of FILES.slice(2)) {
+    if (createHash('sha256').update(fileAtTag(name)).digest('hex') !== proof.files[name]) {
+      throw new Error(`Конфигурация отличается от тега: ${name}`);
+    }
+  }
+  const base = join(repo, 'sbom');
+  const target = join(base, tag);
+  const reference = transferManifest(tag, proof);
+  mkdirSync(base, { recursive: true });
+  if (existsSync(target)) {
+    if (readFileSync(join(target, 'trusted.manifest'), 'utf8') !== reference) throw new Error('Тег уже связан с другим комплектом');
+    await verifyManifest(join(target, 'bundle'), proof, proof);
+    return target;
+  }
+  const work = mkdtempSync(join(base, '.pending-'));
+  try {
+    const dir = join(work, 'bundle');
+    mkdirSync(join(dir, 'docker/kb-export'), { recursive: true });
+    for (const name of FILES) copyFileSync(join(source, name), join(dir, name));
+    await verifyManifest(dir, proof, proof);
+    writeFileSync(join(work, 'trusted.manifest'), reference, { mode: 0o600, flag: 'wx' });
+    renameSync(work, target);
+  } finally {
+    if (existsSync(work)) rmSync(work, { recursive: true, force: true });
+  }
+  return target;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    main(process.argv.slice(2));
-    console.log('Проверка выпуска пройдена. Выкладка: docs/runbooks/launch.md, раздел 13.');
+    const [, , tag] = process.argv;
+    if (process.argv.length !== 3 || !RELEASE_TAG.test(tag)) throw new Error('Ожидается один тег выпуска вида v1.2.3');
+    execFileSync('git', ['fetch', '--quiet', 'origin', 'main', `refs/tags/${tag}:refs/tags/${tag}`], { cwd: root });
+    console.log('Проверенный комплект:', await prepareRelease(root, tag));
+    console.log('Передайте bundle и trusted.manifest раздельно по docs/runbooks/launch.md, раздел 13.');
   } catch (error) {
-    console.error(`\n${error instanceof Error ? error.message : error}`);
-    process.exit(1);
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
   }
 }

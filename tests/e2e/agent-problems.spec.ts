@@ -85,6 +85,20 @@ test('проблема из обращения: перенос полей, пр�
   await main(page).getByRole('link', { name: /^Обращения 1$/ }).click();
   await expect(page.getByTestId('problem-tickets').getByRole('link', { name: `SUP-${number}` })).toBeVisible();
 
+  await page.locator('#problem-find').fill(`SUP-${number}`);
+  await page.locator('#problem-find').press('Enter');
+  await expect(page).toHaveURL(/find=SUP-/);
+  const linked = page.getByTestId('problem-tickets');
+  await linked.getByRole('button', { name: 'Отвязать' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Отвязать' }).click();
+  await expect(page.getByTestId('problem-ticket-count')).toHaveText('0');
+  await page.getByTestId('problem-options').getByRole('button', { name: /Привязать/ }).click();
+  await expect(page.getByTestId('problem-ticket-count')).toHaveText('1');
+  await page.goto(`/ru/agent/problems?q=SUP-${number}&visibility=shown`);
+  await expect(page.locator(`[data-problem="${problem}"]`)).toBeVisible();
+  await main(page).getByRole('button', { name: /^Черновики/ }).click();
+  await expect(main(page).getByText('Проблемы не найдены')).toBeVisible();
+
   // Три ширины: телефон, узкое окно, ноутбук. Страница не прокручивается вбок.
   for (const width of [360, 1100, 1280]) {
     await page.setViewportSize({ width, height: 800 });
@@ -105,6 +119,6 @@ test('первая линия видит карточку, но не созда�
   await expect(page.getByRole('button', { name: 'Сменить статус' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Сохранить текст' })).toHaveCount(0);
   await page.goto('/ru/agent/problems');
-  await expect(page.getByRole('button', { name: 'Создать проблему' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Создать проблему' })).toHaveCount(0);
   await context.close();
 });

@@ -217,18 +217,10 @@ export async function transferPlaybooks(system: SystemActor): Promise<{ created:
   return { created, skipped };
 }
 
-/** Один набор данных для всех сочетаний. Правила выбора совпадают с карточкой обращения. */
-export async function regulationMatrix(ctx: StaffContext, input: unknown) {
-  if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
-  const { locale, pairs } = parseOrThrow(z.object({
-    locale: z.enum(['ru','uz','en']),
-    pairs: z.array(z.object({ moduleId: z.uuid().nullable(), type: z.enum(TICKET_TYPES) })),
-  }), input);
+async function publishedRows(ctx: StaffContext, locale: Locale) {
   const locales = [locale, ...(['ru', 'uz', 'en'] as const).filter((l) => l !== locale)];
-  const [books, rows] = await Promise.all([
-    listPlaybooks(ctx),
-    withActor(ctx.actor, (tx) => tx.execute<{
-      module_id: string | null; ticket_type: string; article_number: string; title: string; locale: Locale;
+  return withActor(ctx.actor, (tx) => tx.execute<{
+      module_id: string | null; ticket_type: (typeof TICKET_TYPES)[number]; article_number: string; title: string; locale: Locale;
       doc: unknown; is_outdated: boolean; verified_until: string | null; flagged: boolean;
     }>(sql`
       select distinct on (b.module_id, b.ticket_type) b.module_id, b.ticket_type, p.article_number,
@@ -236,8 +228,32 @@ export async function regulationMatrix(ctx: StaffContext, input: unknown) {
       from hdk_regulation_bindings b join hdk_published p using (article_id)
       left join hdk_articles a on a.article_id = b.article_id and a.space_id = any((select app.kb_spaces(2))::uuid[])
       where p.type = 'regulation'
-      order by b.module_id, b.ticket_type, array_position(${sql.param(locales)}::text[], p.locale)`)),
-  ]);
+      order by b.module_id, b.ticket_type, array_position(${sql.param(locales)}::text[], p.locale)`));
+}
+
+/** Только доступные сотруднику опубликованные шаги для каталога, с тем же выбором перевода, что в карточке. */
+export async function publishedChecklists(ctx: StaffContext, language: unknown) {
+  if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
+  const locale = parseOrThrow(z.enum(LOCALES), language);
+  const result = await publishedRows(ctx, locale);
+  return result.rows.flatMap((row) => {
+    const doc = safeParseSolutionDoc(row.doc);
+    if (!doc.success) return [];
+    return [{
+      moduleId: row.module_id, type: row.ticket_type, number: Number(row.article_number), title: row.title,
+      locale: row.locale, published: true, items: regulationItems(doc.data), flagged: row.is_outdated || row.flagged,
+    }];
+  });
+}
+
+/** Один набор данных для всех сочетаний. Правила выбора совпадают с карточкой обращения. */
+export async function regulationMatrix(ctx: StaffContext, input: unknown) {
+  if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
+  const { locale, pairs } = parseOrThrow(z.object({
+    locale: z.enum(['ru','uz','en']),
+    pairs: z.array(z.object({ moduleId: z.uuid().nullable(), type: z.enum(TICKET_TYPES) })),
+  }), input);
+  const [books, rows] = await Promise.all([listPlaybooks(ctx), publishedRows(ctx, locale)]);
   const key = (id: string | null, type: string) => [id, type].join('/');
   const byBook = new Map(books.map((b) => [key(b.moduleId, b.type), b]));
   const byDoc = new Map(rows.rows.map((r) => [key(r.module_id, r.ticket_type), r]));

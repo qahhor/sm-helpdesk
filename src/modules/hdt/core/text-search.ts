@@ -1,4 +1,5 @@
 import 'server-only';
+import { env } from '@/env';
 import { inArray, sql } from 'drizzle-orm';
 import type { ClientActor, StaffActor, SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
@@ -21,11 +22,17 @@ const ticketWeights = [3, 3, 3, 1, 1, 1];
 /** Вес списка переписки: совпадение в теме важнее совпадения в одном из сообщений. */
 const TEXTS_WEIGHT = 0.8;
 
+/** У числового окончания много вариантов. Typesense ограничивает их ещё до отбора по организации. */
+export function needsNumericSupplement(text: string): boolean {
+  return /\S\s+\d+\s*$/u.test(text);
+}
+
 function specs(text: string, withTexts: boolean): { spec: SearchSpec; weight: number }[] {
   const folded = foldText(text);
   return [
-    { spec: { collection: 'tickets', q: text, queryBy: ticketFields, queryByWeights: ticketWeights, perPage: TEXT_SEARCH_LIMIT, prefix: true, stopwords: STOPWORD_SETS }, weight: 1 },
-    ...(folded ? [{ spec: { collection: 'tickets', q: folded, queryBy: ['title_fold'], perPage: TEXT_SEARCH_LIMIT, prefix: true } satisfies SearchSpec, weight: FOLD_WEIGHT }] : []),
+    // В списке клиента даже «день» может быть обязательным словом, например в «день 42».
+    { spec: { collection: 'tickets', q: text, queryBy: ticketFields, queryByWeights: ticketWeights, perPage: TEXT_SEARCH_LIMIT, prefix: true, ...(withTexts ? { stopwords: STOPWORD_SETS } : {}) }, weight: 1 },
+    ...(folded ? [{ spec: { collection: 'tickets', q: folded, queryBy: env.SEARCH_EXTENDED_INDEX === 'on' ? ['title_fold', 'description_fold'] : ['title_fold'], perPage: TEXT_SEARCH_LIMIT, prefix: true } satisfies SearchSpec, weight: FOLD_WEIGHT }] : []),
     // Переписка и внутренние заметки (решение 0070, пункт 3): только сотруднику, одна строка на обращение.
     ...(withTexts
       ? [{ spec: { collection: 'ticket_texts', q: text, queryBy: localizedFields('body'), perPage: TEXT_SEARCH_LIMIT, prefix: true, groupBy: 'ticket_id' } satisfies SearchSpec, weight: TEXTS_WEIGHT }]
@@ -35,16 +42,22 @@ function specs(text: string, withTexts: boolean): { spec: SearchSpec; weight: nu
 
 async function run(actor: ClientActor | StaffActor, text: string, withTexts: boolean, timeoutMs: number): Promise<TextSearch | null> {
   const weighted = specs(text, withTexts);
-  const res = await searchAs(actor, 'tickets', weighted.map((w) => w.spec), { timeoutMs });
+  // В списке клиента обязательны все слова, включая цифры. Иначе при отсутствии
+  // «касса 43» поиск может отбросить 43 и вернуть все обращения про кассу.
+  // Для смешанного запроса на число индекс даёт точное совпадение, части числа добавляет listTicketRows.
+  const queries = weighted.map(({ spec }) => actor.type === 'client'
+    ? { ...spec, dropTokensThreshold: 0, prefix: !needsNumericSupplement(text) }
+    : spec);
+  const res = await searchAs(actor, 'tickets', queries, { timeoutMs });
   if (res.kind === 'fallback') return null;
   const ids = mergeRanked(res.results.map((r, i) => ({ hits: r.hits, weight: weighted[i]!.weight, key: ticketOf })));
-  return { ids: ids.slice(0, TEXT_SEARCH_LIMIT), truncated: ids.length > TEXT_SEARCH_LIMIT || res.results.some((r) => r.found > TEXT_SEARCH_LIMIT) };
+  return { ids, truncated: res.results.some((r) => r.found > r.hits.length) };
 }
 
 /** Обращение по идентификатору документа переписки <обращение>_<сообщение>. */
 const ticketOf = (id: string) => id.split('_')[0] ?? id;
 
-/** Сотрудник: обращения по теме, описанию, переписке и заметкам, до 250 лучших. */
+/** Сотрудник: обращения по теме, описанию, переписке и заметкам, порциями по 250. */
 export function staffTextSearch(actor: StaffActor, text: string): Promise<TextSearch | null> {
   return run(actor, text, true, SEARCH_TIMEOUT_MS.staffQueues);
 }
@@ -57,7 +70,7 @@ const SYSTEM: SystemActor = { type: 'system', job: 'search.isolation' };
  */
 export async function clientTextSearch(actor: ClientActor, text: string): Promise<TextSearch | null> {
   const found = await run(actor, text, false, SEARCH_TIMEOUT_MS.client);
-  // Больше 250 совпадений: лучшие 250 не дают листать дальше. Прежний путь (часть текста под RLS) отдаёт все.
+  // Если после всех порций ответ неполный, список продолжает поиск под RLS в PostgreSQL.
   return found && !found.truncated ? found : null;
 }
 

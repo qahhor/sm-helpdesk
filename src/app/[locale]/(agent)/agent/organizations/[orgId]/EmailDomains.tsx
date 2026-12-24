@@ -9,10 +9,10 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // Домены почты организации (FR-EM-06, решение 15 вехи M4). Видят все сотрудники-люди, меняют Customer Care и администратор.
 
-export async function EmailDomains({ orgId, domains, canManage }: { orgId: string; domains: string[]; canManage: boolean }) {
+export async function EmailDomains({ orgId, domains, canManage, list }: { list: string; orgId: string; domains: string[]; canManage: boolean }) {
   const t = await getTranslations('agent.orgs.domains');
   return (
-    <Card>
+    <Card id="org-domains" className="min-w-0 scroll-mt-16 wrap-anywhere">
       <CardHeader>
         <h2 className="text-base font-semibold">{t('title')}</h2>
       </CardHeader>
@@ -27,7 +27,7 @@ export async function EmailDomains({ orgId, domains, canManage }: { orgId: strin
                 <span className="font-semibold">{domain}</span>
                 {canManage && (
                   <form action={removeDomainAction}>
-                    <input type="hidden" name="orgId" value={orgId} />
+                    <input type="hidden" name="orgId" value={orgId} />{list && <input type="hidden" name="list" value={list} />}
                     <input type="hidden" name="domain" value={domain} />
                     {/* Подтверждение с именем домена (HDT2, И22): после "Убрать" письма с домена перестают находить организацию. */}
                     <ConfirmSubmit
@@ -47,7 +47,7 @@ export async function EmailDomains({ orgId, domains, canManage }: { orgId: strin
         )}
         {canManage && (
           <form action={addDomainAction} className="flex flex-wrap items-end gap-2">
-            <input type="hidden" name="orgId" value={orgId} />
+            <input type="hidden" name="orgId" value={orgId} />{list && <input type="hidden" name="list" value={list} />}
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <Label htmlFor="org-domain">{t('label')}</Label>
               <Input id="org-domain" name="domain" maxLength={253} autoComplete="off" />

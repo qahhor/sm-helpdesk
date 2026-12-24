@@ -71,8 +71,10 @@ test('база недоступна или отметку не прочитат�
 });
 
 test('фоновый процесс ставит отметку при запуске и задачей ops.heartbeat', async () => {
-  const worker = await startWorker({ pollingIntervalSeconds: 0.5, schedules: false });
+  let delivered = 0;
+  const worker = await startWorker({ pollingIntervalSeconds: 0.5, schedules: false, onHeartbeat: () => { delivered++; } });
   stop = worker.stop;
+  expect(delivered).toBe(0);
   // Отметка при запуске: после выкладки адрес не отвечает 503 до первой минуты расписания.
   expect((await workerReadyResponse(new Date())).status).toBe(200);
   await pools.root.query(`update hdc_ops_heartbeats set beat_on = now() - interval '10 minutes'`);
@@ -87,7 +89,7 @@ test('фоновый процесс ставит отметку при запу�
     await sender.stop({ graceful: false });
   }
   const until = Date.now() + 15_000;
-  while ((await workerReadyResponse(new Date())).status !== 200) {
+  while ((await workerReadyResponse(new Date())).status !== 200 || delivered === 0) {
     if (Date.now() > until) throw new Error('отметка задачей не поставлена');
     await new Promise((resolve) => setTimeout(resolve, 200));
   }

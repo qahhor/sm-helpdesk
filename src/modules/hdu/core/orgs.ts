@@ -2,6 +2,7 @@ import 'server-only';
 import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { containsText } from '@/db/contains';
+import { searchText } from '@/db/search';
 import { type ClientActor, type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { withIdentity } from '@/db/with-identity';
 import { writeAudit } from '@/modules/hdc/api';
@@ -135,15 +136,14 @@ const orgColumns = {
 
 /** С какого числа цифр запрос сравнивается с номерами участников: меньше совпадает слишком часто. */
 const MEMBER_PHONE_DIGITS_MIN = 5;
-/** Сколько организаций берётся по участникам: как у Typesense, лучшие 250. */
-const MEMBER_ORGS_LIMIT = 250;
+
 
 /**
  * Организации, где действующий участник подходит по имени или номеру телефона (обращение за клиента; аудит удобства
  * 06.12.2026, Р-8; план UX8, решение 7). В транзакции сотрудника: участников, имена и номера ему открывает RLS (hub_app,
  * app.is_internal). Номер хранится как +цифры и сравнивается по цифрам запроса. Сам номер в ответ не попадает.
  */
-async function memberOrgIdsTx(tx: Tx, query: string): Promise<string[]> {
+function memberOrgIdsTx(tx: Tx, query: string) {
   const digits = query.replace(/\D/gu, '');
   const byPhone =
     digits.length >= MEMBER_PHONE_DIGITS_MIN
@@ -152,13 +152,23 @@ async function memberOrgIdsTx(tx: Tx, query: string): Promise<string[]> {
           .from(contactIdentities)
           .where(and(eq(contactIdentities.kind, 'phone'), containsText(contactIdentities.externalId, digits)))
       : null;
-  const rows = await tx
+  return tx
     .selectDistinct({ orgId: memberships.orgId })
     .from(memberships)
     .innerJoin(userProfiles, eq(userProfiles.userId, memberships.userId))
-    .where(and(eq(memberships.state, 'active'), or(containsText(userProfiles.name, query), byPhone ? inArray(memberships.userId, byPhone) : undefined)))
-    .limit(MEMBER_ORGS_LIMIT);
-  return rows.map((row) => row.orgId);
+    .where(and(eq(memberships.state, 'active'), or(searchText(userProfiles.name, query, 'name'), byPhone ? inArray(memberships.userId, byPhone) : undefined)));
+}
+
+export async function organizationMatch(actor: StaffActor, query: string, original = false) {
+  // Порядок списка остаётся по названию. Если индекс недоступен, пуст или отдал не все
+  // страницы за отведённое время, применяем полный отбор по справочнику в SQL.
+  const directory = query && !original ? await directoryOrgIds(actor, query) : null;
+  const found = directory && !directory.truncated && directory.ids.length ? directory.ids : null;
+  return found
+    ? inArray(organizations.orgId, found)
+    : query
+      ? or(searchText(organizations.name, query, original ? 'literal' : 'name'), containsText(organizations.inn, query), containsText(organizations.externalCompanyId, query))
+      : undefined;
 }
 
 /**
@@ -166,22 +176,14 @@ async function memberOrgIdsTx(tx: Tx, query: string): Promise<string[]> {
  * участника. limit + 1 строка: есть ли ещё.
  */
 export async function searchOrgs(actor: StaffActor, input: { query: string; offset: number; limit: number; members?: boolean }): Promise<OrgRow[]> {
-  // Текст ищет Typesense (план W6, задача 5): до 250 лучших, порядок списка прежний (по названию). Не ответил или
-  // совпадений больше 250 (лучшие 250 не дают листать дальше, M6 независимой проверки): прежний ILIKE.
-  const directory = input.query ? await directoryOrgIds(actor, input.query) : null;
-  const found = directory && !directory.truncated ? directory.ids : null;
-  const filter = found
-    ? inArray(organizations.orgId, found)
-    : input.query
-      ? or(containsText(organizations.name, input.query), containsText(organizations.inn, input.query), containsText(organizations.externalCompanyId, input.query))
-      : undefined;
+  const filter = await organizationMatch(actor, input.query);
   return withActor(actor, async (tx) => {
-    const viaMembers = input.members && input.query ? await memberOrgIdsTx(tx, input.query) : [];
+    const viaMembers = input.members && input.query ? memberOrgIdsTx(tx, input.query) : null;
     return tx
       .select(orgColumns)
       .from(organizations)
       .innerJoin(servers, eq(servers.serverId, organizations.serverId))
-      .where(viaMembers.length > 0 ? or(filter, inArray(organizations.orgId, viaMembers)) : filter)
+      .where(viaMembers ? or(filter, inArray(organizations.orgId, viaMembers)) : filter)
       .orderBy(asc(organizations.name), asc(organizations.orgId))
       .limit(input.limit + 1)
       .offset(input.offset);
@@ -189,9 +191,9 @@ export async function searchOrgs(actor: StaffActor, input: { query: string; offs
 }
 
 /** Одна организация глазами сотрудника. */
-export async function getOrgRow(actor: StaffActor, orgId: string): Promise<OrgRow | null> {
+export async function getOrgRow(actor: StaffActor, orgId: string): Promise<(OrgRow & { companyId: string | null }) | null> {
   const rows = await withActor(actor, (tx) =>
-    tx.select(orgColumns).from(organizations).innerJoin(servers, eq(servers.serverId, organizations.serverId)).where(eq(organizations.orgId, orgId)).limit(1),
+    tx.select({ ...orgColumns, companyId: organizations.externalCompanyId }).from(organizations).innerJoin(servers, eq(servers.serverId, organizations.serverId)).where(eq(organizations.orgId, orgId)).limit(1),
   );
   return rows[0] ?? null;
 }

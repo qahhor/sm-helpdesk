@@ -24,7 +24,7 @@ async function save(done: string, fn: () => Promise<string | void>): Promise<AiF
     if (!isHdaError(error)) throw error;
     return { error: error.code, field: error.field };
   }
-  redirect(`/${await getLocale()}/agent/settings/ai?done=${result ?? done}`);
+  redirect(`/${await getLocale()}/agent/settings/ai?tab=${aiTabOf(undefined, done)}&done=${result ?? done}`);
 }
 
 async function run(done: string, fn: () => Promise<string | void>): Promise<void> {
@@ -37,7 +37,7 @@ async function run(done: string, fn: () => Promise<string | void>): Promise<void
     // Ошибка возвращает на ту же вкладку, где сохраняли (HDA1, часть Е, находка У1), а не на "Основное".
     redirect(`${page}?tab=${aiTabOf(undefined, done)}&error=${error.code}`);
   }
-  redirect(`${page}?done=${result ?? done}`);
+  redirect(`${page}?tab=${aiTabOf(undefined, done)}&done=${result ?? done}`);
 }
 
 export async function saveAiSettingsAction(_prev: AiFormState, form: FormData): Promise<AiFormState> {

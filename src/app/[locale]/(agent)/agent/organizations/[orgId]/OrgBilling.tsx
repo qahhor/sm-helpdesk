@@ -26,17 +26,18 @@ async function runSearch(staff: StaffContext, query: string): Promise<SearchResu
   }
 }
 
-export async function OrgBilling({ staff, orgId, view, query }: { staff: StaffContext; orgId: string; view: OrgBillingView; query: string }) {
+export async function OrgBilling({ staff, orgId, view, query, list }: { list: string; staff: StaffContext; orgId: string; view: OrgBillingView; query: string }) {
   const t = await getTranslations('agent.orgs.billing');
   const card = await getTranslations('agent.ccCard');
   const d = await getDates();
   const day = (value: string) => d.date(new Date(`${value}T00:00:00Z`), 'UTC');
-  const hidden = <input type="hidden" name="orgId" value={orgId} />;
+  const keep = list && <input type="hidden" name="list" value={list} />;
+  const hidden = <><input type="hidden" name="orgId" value={orgId} />{keep}</>;
   const link = view.link;
 
   if (!view.enabled && !link) {
     return (
-      <div data-testid="org-billing">
+      <div id="org-billing" className="min-w-0 scroll-mt-16 wrap-anywhere" data-testid="org-billing">
         <SectionCard title={t('title')}>
           <p className="text-sm text-secondary-foreground">{t('disabled')}</p>
         </SectionCard>
@@ -46,7 +47,7 @@ export async function OrgBilling({ staff, orgId, view, query }: { staff: StaffCo
 
   if (link) {
     return (
-      <div data-testid="org-billing">
+      <div id="org-billing" className="min-w-0 scroll-mt-16 wrap-anywhere" data-testid="org-billing">
         <SectionCard title={t('title')} description={t('hint')}>
           <InfoList
             items={[
@@ -111,13 +112,13 @@ export async function OrgBilling({ staff, orgId, view, query }: { staff: StaffCo
 
   const search = view.canManage && query.length >= 2 ? await runSearch(staff, query) : null;
   return (
-    <div data-testid="org-billing">
+    <div id="org-billing" className="min-w-0 scroll-mt-16 wrap-anywhere" data-testid="org-billing">
       <SectionCard title={t('title')} description={t('hint')}>
         <p className="text-sm text-secondary-foreground">{t('notLinked')}</p>
         {view.canManage && (
           <>
             <form method="get" className="flex flex-wrap items-end gap-2" role="search">
-              <input type="hidden" name="tab" value="settings" />
+              <input type="hidden" name="tab" value="settings" />{keep}
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <Label htmlFor="org-billing-query">{t('searchLabel')}</Label>
                 <Input id="org-billing-query" name="bq" defaultValue={query || view.orgInn || ''} minLength={2} maxLength={100} autoComplete="off" aria-describedby="org-billing-query-hint" />

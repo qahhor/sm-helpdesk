@@ -1,3 +1,4 @@
+import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 import type { ReactNode } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
@@ -10,7 +11,6 @@ import { callFromTicketAction } from '../../calls/actions';
 import { inviteSenderAction, snoozeAction, statusAction, takeAction } from './status-actions';
 import type { loadTicketPage } from './loader';
 import { MergeDialog } from './MergeDialog';
-import { RegulationBlock } from './RegulationBlock';
 import { ReturnDialog } from './ReturnDialog';
 import { SnoozeControl } from './SnoozeControl';
 import { primaryTicketAction, statusMenuTransitions } from './ticket-layout';
@@ -40,7 +40,7 @@ const fieldLabel = 'text-xs font-medium text-secondary-foreground';
 
 export async function TicketHeaderActions({ data, role, canTake, canCall, transitions, statusName, when }: Props) {
   const t = await getTranslations('agent');
-  const { ticket, canWrite, canTransfer, canReturn, salesMove, playbook, modules } = data;
+  const { ticket, canWrite, canTransfer, canReturn, salesMove } = data;
   const primary = primaryTicketAction({ canTake, transitions });
   const menu = statusMenuTransitions(transitions, primary);
   const open = ticket.status !== 'closed' && ticket.mergedInto === null;
@@ -89,10 +89,6 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
       </SubmitButton>
     </TicketActionForm>
   ) : null;
-
-  const playbookScope = playbook
-    ? `${playbook.moduleId ? (modules.find((m) => m.moduleId === playbook.moduleId)?.name ?? '') : t('ticket.transfer.anyModule')} / ${t(`ticket.types.${ticket.type}`)}`
-    : null;
 
   // Пункты меню "Ещё" группами; пустых групп нет.
   const more: { key: string; node: ReactNode }[] = [];
@@ -210,8 +206,18 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
       ),
     });
 
+  // На узком экране меню выравнивается по краю всей группы, у первой кнопки слева для него нет места.
   return (
-    <>
+    <div
+      data-ticket-actions=""
+      className="flex max-w-full flex-wrap items-center gap-2 empty:hidden
+        max-laptop:relative max-laptop:min-w-72 max-laptop:[&>details]:static
+        max-laptop:[&>details>div]:max-h-96 max-laptop:[&>details>div]:max-w-full max-laptop:[&>details>div]:overflow-y-auto
+        max-tablet:gap-1 max-tablet:[&>details>summary]:gap-1 max-tablet:[&>details>summary]:px-1.5 max-tablet:[&>details>summary]:text-xs
+        max-tablet:[&>button]:px-1.5 max-tablet:[&>button]:text-xs max-tablet:[&>form>button]:px-1.5 max-tablet:[&>form>button]:text-xs
+        max-tablet:[&>details>summary>svg]:size-3 max-tablet:[&>details[data-menu=more]>summary>svg]:hidden
+        max-tablet:[&>details[data-menu=more]>summary]:min-w-11"
+    >
       {primary === 'take' && (
         // Итог по ответу действия, до перечитывания страницы (план IMP2, решение 4).
         <TicketActionForm action={takeAction}>
@@ -233,7 +239,7 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
                 .filter((to) => to !== 'resolved')
                 .map((to) => (
                   <SubmitButton key={to} name="to" value={to} variant="ghost" className="w-full justify-start">
-                    {statusName(to)}
+                    <TicketStatusLabel status={to} label={statusName(to)} />
                   </SubmitButton>
                 ))}
               {menu.includes('closed') && publish}
@@ -247,18 +253,12 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
           number={ticket.number}
           triggerLabel={t('ticket.header.transfer')}
           reasons={TRANSFER_REASONS.map((value) => ({ value, label: t(`ticket.transfer.reasons.${value}`) }))}
-          items={playbook?.items ?? []}
-          regulation={
-            playbook?.kind === 'regulation' ? (
-              <RegulationBlock number={playbook.number} locale={playbook.locale} labels={{ open: t('ticket.regulation.open'), noItems: playbook.items.length === 0 ? t('ticket.regulation.noItems') : null }} />
-            ) : null
-          }
+          hasGuide={!!data.playbook}
           labels={{
             open: t('ticket.transfer.open'),
             title: t('ticket.transfer.title'),
             reason: t('ticket.transfer.reason'),
             reasonHint: t('ticket.transfer.reasonHint'),
-            playbook: playbook?.kind === 'regulation' ? t('ticket.regulation.heading', { title: playbook.title }) : playbookScope ? t('ticket.transfer.playbook', { scope: playbookScope }) : null,
             noPlaybook: t('ticket.transfer.noPlaybook'),
             playbooksLink: t('ticket.transfer.playbooksLink'),
             checked: t('ticket.transfer.checked'),
@@ -288,6 +288,6 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
           ))}
         </DisclosureMenu>
       )}
-    </>
+    </div>
   );
 }

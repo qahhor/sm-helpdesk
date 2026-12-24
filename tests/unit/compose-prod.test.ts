@@ -36,7 +36,12 @@ test('данные базы на томе в /var/lib/postgresql, пароль �
 });
 
 test('миграции и начальная настройка базы запускаются отдельно и только по команде', () => {
-  for (const name of ['migrate', 'bootstrap']) expect(services[name]?.profiles, name).toEqual(['tools']);
+  for (const name of ['migrate', 'tei-download']) expect(services[name]?.profiles, name).toEqual(['tools']);
+  expect(services.bootstrap?.profiles).toEqual(['bootstrap']);
+  expect(services.bootstrap?.env_file).toEqual(['.env.bootstrap']);
+  for (const [name, service] of Object.entries(services)) {
+    if (name !== 'bootstrap') expect(JSON.stringify(service), name).not.toContain('.env.bootstrap');
+  }
   expect(services.migrate?.command).toEqual(['node', 'scripts/db/migrate.mjs']);
   expect(services.bootstrap?.command).toEqual(['node', 'scripts/db/bootstrap.mjs']);
   // Подключение владельца есть только у миграций (раздел 13.5 ТЗ).
@@ -225,7 +230,15 @@ test('сети разделены: антивирус не достаёт до �
 
 test('памятка запуска закрепляет образ портала по идентификатору, а не по метке', () => {
   const launch = readFileSync('docs/runbooks/launch.md', 'utf8');
-  expect(launch).toContain("docker image inspect --format '{{.Id}}' smartup-hub:<версия>");
+  expect(launch).toContain('deploy.sh prepare v1.2.3');
+  expect(launch).toContain("docker image inspect --format '{{.Id}}' \"$HUB_IMAGE\"");
+  expect(launch).toContain('trusted/v1.2.3.manifest');
+  const first = launch.slice(launch.indexOf('## 9. Первый запуск'), launch.indexOf('## 10.'));
+  const preflight = first.indexOf('deploy.sh preflight v1.2.3 "$HUB_IMAGE"');
+  expect(preflight).toBeGreaterThan(-1);
+  expect(first.indexOf('hubc --profile bootstrap run')).toBeGreaterThan(preflight);
+  expect(first.indexOf('hubc --profile tools run --rm migrate')).toBeGreaterThan(preflight);
+  expect(launch).not.toContain('docker build -t smartup-hub:');
   expect(launch).toMatch(/export HUB_IMAGE=sha256:<идентификатор>/);
 });
 
@@ -335,4 +348,16 @@ test('у каждой постоянной службы есть предел п
 
 test('службы, которые могут занять все ядра, ограничены по процессору: модель векторов, антивирус, выгрузка, распознавание речи', () => {
   for (const name of ['tei', 'clamav', 'export', 'asr']) expect(services[name]?.cpus, name).toBeDefined();
+});
+
+test('worker имеет отдельную проверку выполнения задания в текущем контейнере', () => {
+  expect(services.worker?.healthcheck).toMatchObject({ test: ['CMD', 'node', 'scripts/worker-healthcheck.mjs'] });
+  expect(services.worker?.tmpfs).toBeDefined();
+});
+
+test('локальная отметка worker отвергает старое, будущее и повреждённое время', async () => {
+  const { freshHeartbeat } = await import('../../scripts/worker-healthcheck.mjs');
+  const now = Date.now();
+  expect(freshHeartbeat(String(now - 5), now)).toBe(true);
+  for (const time of [String(now - 180_000), String(now + 1), '', 'NaN']) expect(freshHeartbeat(time, now)).toBe(false);
 });

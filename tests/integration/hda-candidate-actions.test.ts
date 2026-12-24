@@ -116,6 +116,7 @@ test('объединить с решением: источники к решен
   await mergeCandidate(l2, { id: second, articleNumber });
   const article = (await pools.root.query(`select article_id, staff_useful_count from hdk_articles where number = $1`, [articleNumber])).rows[0];
   expect(article.staff_useful_count).toBe(1);
+  expect((await candidateCard(l2, { id: second }))?.articleNumber).toBe(articleNumber);
   expect((await pools.root.query(`select count(*)::int as n from hdk_article_sources where article_id = $1`, [article.article_id])).rows[0].n).toBe(2);
   expect((await pools.root.query(`select status from hda_solution_candidates where candidate_id = $1`, [second])).rows[0].status).toBe('merged');
 
@@ -139,6 +140,27 @@ test('product ничего не делает с кандидатами; перв
   expect((await listCandidates(staffCtx(f.l1), {})).rows.map((c) => c.candidateId)).toEqual([id]);
 });
 
+test('очередь учитывает слова, источник, язык и находки до отбора статуса и страницы', async () => {
+  const id = await candidate();
+  const card = await candidateCard(l2, { id });
+  const number = card!.sourceTickets[0]!;
+  expect(card!.sources).toEqual([expect.objectContaining({ number, title: expect.any(String) })]);
+  await pools.root.query(`update hda_solution_candidates set title='Печать накладной', problem='Выбор склада', findings='[{"kind":"link","text":"example.test"}]' where candidate_id=$1`, [id]);
+  const text = await listCandidates(l2, { q: 'склад ПЕЧАТ', locale: 'ru', focus: 'findings' });
+  expect(text.counts).toEqual({ new: 1, accepted: 0, merged: 0, rejected: 0 });
+  expect(text.rows[0]).toMatchObject({ candidateId: id, findingCount: 1 });
+  expect((await listCandidates(l2, { q: 'sup-' + number })).rows).toHaveLength(1);
+  for (const query of [{ q: 'SUP-999999999' }, { q: '%' }, { focus: 'many' }, { locale: 'uz' }]) {
+    expect((await listCandidates(l2, query)).rows).toEqual([]);
+  }
+  await rejectCandidate(l2, { id, reason: 'other', comment: 'Проверить после обновления' });
+  const closed = await listCandidates(l2, { q: 'наклад' });
+  expect(closed.rows).toHaveLength(0);
+  expect(closed.counts.rejected).toBe(1);
+  expect((await listCandidates(l2, { status: 'all' })).rows[0]?.candidateId).toBe(id);
+  expect(await candidateCard(l2, { id })).toMatchObject({ rejectComment: 'Проверить после обновления', newSources: 0 });
+});
+
 test('очередь кандидатов листается курсором, без обрезки на 200 (HDA1, часть И, У7)', async () => {
   const first = await candidate();
   // Ещё два кандидата с другим числом источников: порядок по источникам, потом по времени.
@@ -158,6 +180,14 @@ test('очередь кандидатов листается курсором, �
   const page2 = await listCandidates(l2, { limit: 2, after: page1.next! });
   expect(page2.rows.map((c) => c.candidateId)).toEqual([first]);
   expect(page2.next).toBeNull();
+  expect(page2.counts.new).toBe(3);
+  for (const sort of ['recent', 'orgs'] as const) {
+    const one = await listCandidates(l2, { sort, limit: 1 });
+    const rest = await listCandidates(l2, { sort, after: one.next! });
+    expect(new Set([...one.rows, ...rest.rows].map((row) => row.candidateId))).toEqual(new Set(ids));
+    expect(rest.rows).toHaveLength(2);
+    expect(rest.next).toBeNull();
+  }
   await expect(listCandidates(l2, { after: 'не курсор' })).rejects.toMatchObject({ code: 'invalid_input' });
 });
 

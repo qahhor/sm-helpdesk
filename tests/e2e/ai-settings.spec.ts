@@ -14,7 +14,7 @@ const main = (page: Page) => page.getByRole('main');
 
 // Настройки AI общие для всей базы браузерных тестов (проверка качества, Q6): тест идёт в одном проекте, а не в трёх
 // параллельно, и возвращает значения по умолчанию до и после себя, в том числе при падении посередине.
-const AI_SETTINGS = ['ai.models', 'ai.user_daily_limit', 'ai.org_daily_limit', 'ai.min_score', 'ai.monthly_budget_usd', 'ai.cutoff_share', 'ai.triage_enabled', 'ai.triage_fields_off', 'ai.restricted_topics'];
+const AI_SETTINGS = ['ai.reply_limits', 'ai.models', 'ai.user_daily_limit', 'ai.org_daily_limit', 'ai.min_score', 'ai.monthly_budget_usd', 'ai.cutoff_share', 'ai.triage_enabled', 'ai.triage_fields_off', 'ai.restricted_topics'];
 const resetAiSettings = () => dbRows(`delete from hdc_settings where code = any($1)`, [AI_SETTINGS]);
 
 test.beforeEach(async ({}, testInfo) => {
@@ -110,4 +110,64 @@ test('ошибка в теме называет поле и сохраняет �
   await expect(error).toContainText('Для изменения настроек войдите заново.');
   await expect(error.getByRole('link', { name: 'Войти заново' })).toBeVisible();
   await expect(field).toHaveValue('soliq');
+});
+
+test('UX9. Выбор в форме не меняет сохранённый статус, отмена возвращает переключатели и лимит', async ({ page }) => {
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto('/ru/agent/settings/ai');
+  const root = main(page);
+  const enabled = root.getByLabel('Тез отвечает первым');
+  const undo = root.locator('[data-save-bar]').getByRole('button', { name: 'Отменить' });
+  const saved = root.locator('[data-first-reply]');
+  await expect(saved).toHaveAttribute('data-first-reply', 'off');
+  await enabled.check();
+  await expect(saved).toHaveAttribute('data-first-reply', 'off');
+  await root.locator('#ai-budget').fill('0');
+  await expect(root.locator('[data-zero-budget]')).toBeVisible();
+  await undo.click();
+  await expect(root.locator('#ai-budget')).toHaveValue('100');
+  await expect(enabled).not.toBeChecked();
+  await expect(root.locator('[data-zero-budget]')).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 740 });
+  const nav = root.getByRole('navigation', { name: 'Разделы настроек Теза' });
+  await expect(nav.locator('a')).toHaveCount(8);
+  expect(await nav.evaluate(n => n.scrollWidth <= n.clientWidth + 1)).toBe(true);
+  await nav.locator('[data-tab=replyLimits]').click();
+  await expect(root.getByTestId('ai-reply-limits').getByRole('group')).toHaveCount(4);
+  await expect(root.getByRole('radio', { checked: true })).toHaveCount(4);
+  await root.locator('input[name=telegram][value="1"]').check();
+  await root.getByRole('button', { name: 'Сохранить пределы' }).click();
+  await expect(root.locator('[data-focus-notice]')).toContainText('Пределы ответов по каналам сохранены');
+  await page.reload();
+  await expect(root.locator('input[name=telegram][value="1"]')).toBeChecked();
+  await expect(root.locator('input[name=portal][value="3"]')).toBeChecked();
+});
+
+test('UX9. Поиск не меняет форму, скрытые настройки отправляются, ошибка возвращает поле', async ({ page }) => {
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto('/ru/agent/settings/ai?tab=models');
+  const root = main(page);
+  const filter = root.locator('[data-ai-filter]');
+  await filter.fill('первая линия нет совпадений');
+  await expect(root.locator('[data-setting]:visible')).toHaveCount(0);
+  await expect(root.locator('[data-save-bar] button[type=button]')).toHaveCount(0);
+  await filter.fill('Ответ первой');
+  await expect(root.locator('[data-setting]:visible')).toHaveCount(1);
+  await root.getByLabel('Ответ первой линии').selectOption('claude-opus-5-5');
+  await filter.fill('Перевод');
+  await root.getByRole('button', { name: 'Сохранить модели' }).click();
+  await expect(root.getByText('После смены модели прогоните проверочный набор.')).toBeVisible();
+  await expect(root.getByLabel('Ответ первой линии')).toHaveValue('claude-opus-5-5');
+  await root.locator('[data-tab=topics]').click();
+  const field = root.getByRole('group', { name: 'Договор' }).getByLabel('Узбекский');
+  await field.fill('x');
+  await filter.fill('refund');
+  await expect(field).not.toBeVisible();
+  await root.getByRole('button', { name: 'Сохранить темы' }).click();
+  await expect(root.getByTestId('ai-settings-error')).toBeFocused();
+  await expect(field).toBeVisible();
+  await expect(field).toHaveValue('x');
+  await root.locator('[data-save-bar]').getByRole('button', { name: 'Отменить' }).click();
+  await expect(root.getByTestId('ai-settings-error')).toHaveCount(0);
+  await expect(field).not.toHaveAttribute('aria-invalid', 'true');
 });

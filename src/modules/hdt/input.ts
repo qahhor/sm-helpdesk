@@ -88,7 +88,7 @@ export const widgetTicketInput = z.strictObject({
 
 export const listTicketsInput = z.object({
   scope: z.enum(['mine', 'org']).default('org'),
-  status: optional(z.enum(TICKET_STATUSES)),
+  status: optional(z.enum([...TICKET_STATUSES, 'client_turn'] as const)),
   type: optional(z.enum(TICKET_TYPES)),
   q: optional(z.string().trim().min(1).max(100)),
   cursor: optional(z.string().max(200)),
@@ -239,6 +239,12 @@ export const snoozeInput = z.object({
   seenVersion,
 });
 
+const mentionPicks = z.array(z.strictObject({
+  index: z.number().int().min(0).max(19999),
+  length: z.number().int().min(1).max(19999),
+  userId: z.uuid(),
+})).max(10000).default([]);
+
 /**
  * Ответ клиенту или внутренняя заметка (FR-AG-03). seenVersion: время последнего изменения, которое видел агент
  * (FR-AG-12). "Ждём ответа клиента" бывает только у ответа клиенту.
@@ -248,6 +254,7 @@ export const staffMessageInput = z
     number: numberInput,
     body,
     internal: z.boolean(),
+    mentionPicks,
     attachmentIds: z.array(z.uuid()).max(100).default([]),
     waitForClient: z.boolean().default(false),
     seenVersion: z.iso.datetime(),
@@ -261,12 +268,14 @@ export const staffMessageInput = z
       .nullable()
       .default(null),
   })
+  .refine((data) => data.internal || data.mentionPicks.length === 0)
   .refine((data) => !(data.internal && data.waitForClient))
   .refine((data) => !(data.internal && data.channelThreadId))
   .refine((data) => !(data.internal && data.translation));
 
 /** Черновик: пустой текст удаляет черновик. */
-export const draftInput = z.object({ number: numberInput, body: z.string().overwrite(cleanUserText).trim().max(20000), internal: z.boolean() });
+export const draftInput = z.object({ number: numberInput, body: z.string().overwrite(cleanUserText).trim().max(20000), internal: z.boolean(), mentionPicks })
+  .refine((data) => data.internal || data.mentionPicks.length === 0);
 
 // reply: сотрудник печатает публичный ответ, а не заметку: клиенту живого чата сигнал "поддержка печатает" (C3, решение 11).
 export const presenceInput = z.object({ number: numberInput, mode: z.enum(PRESENCE_MODES), reply: z.boolean().optional() });
@@ -312,6 +321,7 @@ export const bulkInput = z.union([
 export const staffCreateInput = createTicketInput.omit({ relatedNumber: true, widget: true, context: true }).extend({
   orgId: z.uuid(),
   authorId: z.uuid(),
+  assigneeId: optional(z.uuid()),
   priority: optional(z.enum(PRIORITIES)),
   // Откуда пришло мимо портала: обязательно (план M9, решение 12).
   intakeChannel: z.enum(INTAKE_CHANNELS),
@@ -319,7 +329,7 @@ export const staffCreateInput = createTicketInput.omit({ relatedNumber: true, wi
 
 /** Страница списка благодарностей. */
 /** "Не открыли обращение" (HDT2, М24): ключ последней показанной строки "микросекунды.идентификатор", без смещения. */
-export const thanksInput = z.object({ after: z.string().regex(/^\d{1,17}\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/).optional() });
+export const thanksInput = z.object({ q: z.string().trim().max(100).optional(), after: z.string().regex(/^\d{1,17}\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/).optional() });
 
 /** Следующее обращение очереди (FR-AG-17). */
 export const nextInput = queueInput.extend({ queue: z.enum(QUEUE_KEYS).default('mine'), afterNumber: numberInput });

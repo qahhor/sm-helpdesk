@@ -136,3 +136,18 @@ test('номера объектов журнала: обращения, реше
     await expect(lookup(ctx, Array.from({ length: 501 }, () => missing))).rejects.toMatchObject({ code: 'invalid_input' });
   }
 });
+
+test('вид автора применяется до выдачи страницы и одинаково при выгрузке', async () => {
+  const f = await seedTwoOrgs();
+  const admin = staffCtx(f.adminStaff);
+  await withActor(f.adminStaff.actor, (tx) => writeAudit(tx, { action: 'server.added', objectType: 'server', objectId: 'ux9' }));
+  await pools.root.query(`insert into hdc_audit_log (actor_type, action, object_type, object_id)
+    select 'system', 'server.updated', 'server', 'ux9' from generate_series(1, 55)`);
+  const input = { actorType: 'staff', objectId: 'ux9' };
+  const page = await listAudit(admin, input);
+  expect(page.items).toMatchObject([{ actorType: 'staff', action: 'server.added' }]);
+  expect((await exportAudit(admin, input)).items).toEqual(page.items);
+  expect((await listAudit(admin, { ...input, actorType: 'system' })).items).toHaveLength(50);
+  await expect(listAudit(admin, { actorType: 'unknown' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(listAudit(staffCtx(f.l1), input)).rejects.toMatchObject({ code: 'forbidden' });
+});

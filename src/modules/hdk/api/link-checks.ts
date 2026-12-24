@@ -236,7 +236,8 @@ export async function linkReport(ctx: StaffContext, input: unknown): Promise<Lin
   });
 }
 
-const brokenInput = z.strictObject({ spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional() });
+const brokenInput = z.strictObject({
+  q: z.string().trim().max(100).optional(), spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional() });
 
 /** Нерабочие ссылки опубликованных статей видимых пространств ("Ссылки статей"): до 200, новые первыми. */
 export async function listBrokenLinks(ctx: StaffContext, input: unknown): Promise<BrokenLinkRow[]> {
@@ -247,7 +248,7 @@ export async function listBrokenLinks(ctx: StaffContext, input: unknown): Promis
   return withActor(ctx.actor, async (tx) => {
     const space = spaceCode ? await spaceByCodeTx(tx, spaceCode) : null;
     if (spaceCode && !space) return [];
-    return brokenLinksTx(tx, { ...(space ? { spaceId: space.spaceId } : {}), limit: BROKEN_LINKS_LIST_MAX });
+    return brokenLinksTx(tx, { ...(parsed.data.q ? {q:parsed.data.q} : {}), ...(space ? { spaceId: space.spaceId } : {}), limit: BROKEN_LINKS_LIST_MAX });
   });
 }
 

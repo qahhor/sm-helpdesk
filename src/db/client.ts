@@ -3,6 +3,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolClient } from 'pg';
 import { stripNulFromParams } from './no-nul';
 import { env } from '@/env';
+import { logEvent } from '@/lib/log';
 import { poolMaxOf } from './pool-size';
 
 // Подключение приложения к базе под ролью hub_app. Политики RLS для этой роли принудительны,
@@ -30,7 +31,7 @@ function createAppPool(): Pool {
     idle_in_transaction_session_timeout: 60_000,
   });
   // Обрыв простаивающего соединения не должен останавливать процесс.
-  pool.on('error', (error) => console.error(`Соединение с базой закрыто с ошибкой: ${error.message}`));
+  pool.on('error', (error) => logEvent('error', 'db.pool_error', { pool: 'app', error }));
   return stripNulFromParams(pool);
 }
 

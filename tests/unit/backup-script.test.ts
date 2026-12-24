@@ -13,7 +13,7 @@ const test = anyTest.skipIf(process.platform === 'win32');
 
 const SCRIPT = join(process.cwd(), 'scripts/ops/backup.sh');
 
-function sandbox(opts: { dumpFails?: boolean; emptyDump?: boolean; markFails?: boolean } = {}) {
+function sandbox(opts: { corrupt?: boolean; dumpFails?: boolean; emptyDump?: boolean; markFails?: boolean } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'hub-backup-'));
   const bin = join(root, 'bin');
   const backups = join(root, 'backups');
@@ -29,7 +29,7 @@ function sandbox(opts: { dumpFails?: boolean; emptyDump?: boolean; markFails?: b
   stub('docker', `case "$*" in *ops:backup-mark*) echo "$@" >> "${root}/mark.args"; ${opts.markFails ? 'exit 1' : 'exit 0'};; *) ${dump};; esac`);
   // age читает поток и пишет зашифрованный файл в -o: открытого текста на диске нет.
   stub('age', `echo "$@" >> "${root}/age.args"; out=""; while [ $# -gt 0 ]; do if [ "$1" = "-o" ]; then out="$2"; fi; shift; done; { printf 'AGE:'; cat | tr 'A-Z' 'N-ZA-M'; } > "$out"`);
-  stub('rclone', `echo "$@" >> "${root}/rclone.args"`);
+  stub('rclone', `echo "$@" >> "${root}/rclone.args"; if [ "$1" = copy ]; then cp "$2" "${root}/remote"; else ${opts.corrupt ? "echo broken" : 'cat "' + root + '/remote"'}; fi`);
   const run = (env: Record<string, string> = {}) =>
     spawnSync('bash', [SCRIPT], {
       encoding: 'utf8',
@@ -115,4 +115,11 @@ test('после выгрузки копия отмечается в порта�
   expect(result.status).not.toBe(0);
   expect(unmarked.read('rclone.args')).toContain('r2-backups:hub-backups');
   expect(result.stderr).toContain('ops:backup-mark');
+});
+
+test('повреждение дампа при обратном чтении не даёт отметку успеха', () => {
+  const box = sandbox({ corrupt: true });
+  expect(box.run().status).not.toBe(0);
+  expect(box.read('mark.args')).toBe('');
+  expect(box.read('backups/last-success')).toBe('');
 });

@@ -87,6 +87,8 @@ test('команда hub попадает в образ', () => {
 test('проверка образа: миграции грузятся без сети, контейнер отвечает на /api/health и работает не от root', () => {
   expect(smoke).toMatch(/'--network', 'none'/);
   expect(smoke).toContain("import('./scripts/db/migrate.mjs')");
+  expect(smoke).toContain("getRollbackPlans('pgboss', 47)");
+  expect(smoke).toContain("docs/brand/fonts/Montserrat/OFL.txt");
   expect(smoke).toContain('/api/health');
   expect(smoke).toContain("'id', '-u'");
   expect(smoke).toContain("'1001'");
@@ -151,10 +153,13 @@ test('проверка перед выкладкой: тег в main, полны
   expect(release).toContain('origin/main');
   expect(release).toContain('isGreen(');
   expect(release).toContain('scripts/ops/image-digests.mjs');
-  // SBOM образа портала (план AU2, И3-8; вопрос 4): сборщик docker-container, выгрузка в tar, из неё только SBOM.
-  expect(release).toContain("'--driver', 'docker-container'");
-  expect(release).toContain("'--sbom=true'");
-  expect(release).toContain('sbom.spdx.json');
+  expect(smoke).toContain("'--sbom=true'");
+  expect(smoke).toContain('type=oci,dest=');
+  expect(smoke).toContain('inspectArchive(');
+  expect(release).not.toMatch(/'buildx'|'build'|--no-sbom/);
+  expect(release).toContain('verifyBuild');
+  expect(release).toContain('readGreen');
+  expect(readFileSync('scripts/full-run.mjs', 'utf8')).toContain('HUB_RELEASE_DIR');
   // Образ не уходит в реестр и не подписывается; на сервер сценарий сам не ходит: выкладку запускает человек.
   expect(release).not.toMatch(/cosign|'push'|'login'|\bssh\b/);
 });
@@ -163,7 +168,59 @@ test('выкладка на сервере: сценарий deploy.sh оста�
   const deploy = readFileSync('scripts/ops/deploy.sh', 'utf8');
   expect(deploy).not.toContain('GitHub Actions');
   expect(deploy).toContain('release-check.mjs');
+  expect(deploy).not.toMatch(/docker (?:build|buildx)|build_image|git .*checkout/);
+  expect(deploy).toContain('docker image load');
   const launch = readFileSync('docs/runbooks/launch.md', 'utf8');
   expect(launch).not.toMatch(/GitHub Actions|\.github\/workflows/);
   expect(launch).toContain('node scripts/ops/release-check.mjs');
+});
+
+test('ресурсы превью попадают в образ, локальные данные и демонстрация исключены', () => {
+  const ignore = readFileSync('.dockerignore', 'utf8').split(/\r?\n/);
+  for (const file of [
+    'docs/brand/fonts/Montserrat/OFL.txt',
+    'docs/brand/fonts/Montserrat/Montserrat_600SemiBold.ttf',
+    'docs/brand/fonts/Montserrat/Montserrat_700Bold.ttf',
+    'docs/brand/logo/smartup-logo-dark-bg.png',
+    'src/ui/tokens.css',
+  ]) {
+    expect(existsSync(file), file).toBe(true);
+    if (file.startsWith('docs/')) expect(ignore).toContain('!' + file);
+    expect(dockerfile).toContain(`COPY --from=build /app/${file} ./${file}`);
+  }
+  expect(ignore).toEqual(expect.arrayContaining(['.full-run', '*.tsbuildinfo', 'scripts/db/widget-demo.mjs']));
+  expect(dockerfile).not.toContain('COPY scripts/db ./scripts/db');
+  expect(dockerfile).toContain('COPY scripts/db/bootstrap.mjs');
+});
+
+test('проверка комплекта отвергает подмену архива, конфигурации, платформы и отсутствие SBOM', async () => {
+  const { mkdtempSync, writeFileSync, rmSync, mkdirSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { makeManifest, verifyManifest } = await import('../../scripts/ops/release-manifest.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'rdy1-check-'));
+  try {
+    mkdirSync(join(dir, 'docker/kb-export'), { recursive: true });
+    const write = (file: string, text: string) => writeFileSync(join(dir, file), text);
+    const expected = {
+      tag: 'v1.2.3', commit: 'a'.repeat(40), tree: 'b'.repeat(40), image: 'sha256:' + 'c'.repeat(64),
+      platform: 'linux/amd64', migration: '0600_srch1_title_mask.sql',
+    };
+    for (const path of ['image.tar', 'compose.prod.yaml', 'Caddyfile', 'docker/kb-export/Caddyfile.gate']) write(path, path);
+    await expect(makeManifest(dir, expected)).rejects.toThrow();
+    write('sbom.spdx.json', JSON.stringify({ spdxVersion: 'SPDX-2.3', packages: [{ name: 'test' }] }));
+    const manifest = await makeManifest(dir, expected);
+    await expect(verifyManifest(dir, expected, manifest)).resolves.toBeUndefined();
+    for (const change of [{ image: 'sha256:' + 'd'.repeat(64) }, { platform: 'linux/arm64' }, { tree: 'a'.repeat(40) }]) {
+      await expect(verifyManifest(dir, { ...expected, ...change }, manifest)).rejects.toThrow();
+    }
+    for (const file of ['image.tar', 'compose.prod.yaml', 'Caddyfile', 'docker/kb-export/Caddyfile.gate', 'sbom.spdx.json']) {
+      const old = readFileSync(join(dir, file), 'utf8');
+      write(file, 'changed');
+      await expect(verifyManifest(dir, expected, manifest)).rejects.toThrow();
+      write(file, old);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

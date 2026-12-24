@@ -43,8 +43,8 @@ function Counters({q,l}:{q:Quality;l:Labels}){
           {n===den?<CheckCircle2 className="size-4 text-success" aria-hidden/>:<CircleAlert className="size-4 text-secondary-foreground" aria-hidden/>}</>:
           key==='docs'?l[!total||q.pending?'unknown':'noNeed']:'…'}
       </dd>
-      {!!den&&<progress className={cn('h-1.5 w-full appearance-none overflow-hidden rounded-control bg-card-soft [&::-webkit-progress-bar]:bg-card-soft',
-        n===den?'[&::-webkit-progress-value]:bg-success [&::-moz-progress-bar]:bg-success':'[&::-webkit-progress-value]:bg-primary [&::-moz-progress-bar]:bg-primary')} max={den} value={n} aria-label={l[key]}/>}
+      {!!den&&<dd className="w-full leading-none"><progress className={cn('h-1.5 w-full appearance-none overflow-hidden rounded-control bg-card-soft [&::-webkit-progress-bar]:bg-card-soft',
+        n===den?'[&::-webkit-progress-value]:bg-success [&::-moz-progress-bar]:bg-success':'[&::-webkit-progress-value]:bg-primary [&::-moz-progress-bar]:bg-primary')} max={den} value={n} aria-label={l[key]}/></dd>}
     </div>)}
   </dl>;
 }

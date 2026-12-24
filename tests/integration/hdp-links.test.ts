@@ -3,7 +3,7 @@ import type { JobData, JobName, JobQueue } from '@/modules/hdc/jobs';
 import { registerKnownProblemLinker } from '@/modules/hdc/api';
 import { setJobQueueForTests } from '@/modules/hdc/testing';
 import { createProblem, saveProblemTranslation, setProblemStatus, addProblemSignature } from '@/modules/hdp/api/problems';
-import { bulkLinkProblem, knownProblemLinker, linkTicketToProblem, unlinkTicket } from '@/modules/hdp/api/links';
+import { problemLinkOptions, bulkLinkProblem, knownProblemLinker, linkTicketToProblem, unlinkTicket } from '@/modules/hdp/api/links';
 import { bindTicket, createTicket, createTicketForClient, createWidgetTicket } from '@/modules/hdt/api';
 import { deleteRule, saveRule, setRuleEnabled } from '@/modules/hdw/api/rules';
 import { drainAutomation } from './helpers/automation';
@@ -145,6 +145,8 @@ test('привязка и отвязка вручную: событие исто
   const t = f.tickets.aOrg;
   await pools.root.query(`update hdt_tickets set first_response_due_on = now() + interval '1 hour', resolution_due_on = now() + interval '8 hours' where ticket_id = $1`, [t.ticketId]);
   const before = await ticket(t.ticketId);
+  const lookup = { number, q: 'SUP-' + t.number };
+  expect((await problemLinkOptions(staffCtx(f.l1), lookup)).map((t) => t.number)).toEqual([t.number]);
   await linkTicketToProblem(staffCtx(f.l1), { ticketNumber: t.number, problemNumber: number });
   await linkTicketToProblem(staffCtx(f.l1), { ticketNumber: f.tickets.bOrg.number, problemNumber: number });
   const linked = await ticket(t.ticketId);
@@ -153,7 +155,10 @@ test('привязка и отвязка вручную: событие исто
   expect(linked.resolution_due_on).toEqual(before.resolution_due_on);
   expect(await problem(number)).toMatchObject({ ticket_count: 2, org_count: 2 });
   expect((await problem(number)).last_seen_on).not.toBeNull();
-  await unlinkTicket(staffCtx(f.l1), { ticketNumber: t.number });
+  expect(await problemLinkOptions(l2, lookup)).toEqual([]);
+  await expect(unlinkTicket(l2, { ticketNumber: t.number, problemNumber: number + 1 })).rejects.toMatchObject({ code: 'already_linked' });
+  expect(await problem(number)).toMatchObject({ ticket_count: 2 });
+  await unlinkTicket(staffCtx(f.l1), { ticketNumber: t.number, problemNumber: number });
   expect((await ticket(t.ticketId)).known_problem_id).toBeNull();
   expect(await problem(number)).toMatchObject({ ticket_count: 1, org_count: 1 });
   expect((await events(t.ticketId)).map((e) => e.payload)).toEqual([
@@ -166,8 +171,10 @@ test('привязка и отвязка вручную: событие исто
   ]);
   // product только читает; закрытое обращение не привязывается.
   const product = staffCtx(await staffWithRole('product'));
+  await expect(problemLinkOptions(product, lookup)).rejects.toMatchObject({ code: 'forbidden' });
   await expect(linkTicketToProblem(product, { ticketNumber: t.number, problemNumber: number })).rejects.toMatchObject({ code: 'forbidden' });
   await pools.root.query(`update hdt_tickets set status = 'closed', closed_on = now() where ticket_id = $1`, [t.ticketId]);
+  expect(await problemLinkOptions(l2, lookup)).toEqual([]);
   await expect(linkTicketToProblem(l2, { ticketNumber: t.number, problemNumber: number })).rejects.toMatchObject({ code: 'ticket_closed' });
 });
 

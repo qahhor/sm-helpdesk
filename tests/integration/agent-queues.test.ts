@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
-import { deleteFilter, getAgentTicket, listFilters, listQueue, nextInQueue, queueCounts, renameFilter, saveFilter } from '@/modules/hdt/api';
-import { staffCtx } from './helpers/auth';
+import { deleteFilter, getAgentTicket, listFilters, listQueue, listUnidentified, nextInQueue, QUEUE_KEYS, queueCounts, queueSidebar, renameFilter, saveFilter } from '@/modules/hdt/api';
+import { ensureServiceOrg, SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
+import { staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
 
@@ -93,6 +94,32 @@ test('счётчики совпадают со списками', async () => {
     expect(counts[queue], queue).toBe((await listQueue(l1, { queue })).items.length);
   // У очереди "Все" счётчика нет: её число равно размеру базы (аудит 23.11.2026, находка P2).
   expect(counts.all).toBeNull();
+});
+
+test('SRCH1: панель учитывает доступ к линиям и фильтрам, отложенные, решённые и неопознанные обращения', async () => {
+  const f = await seedTwoOrgs();
+  const l1 = staffCtx(f.l1);
+  const sales = staffCtx(await staffWithRole('sales'));
+  await set(f.tickets.aOrg.ticketId, `queue = 'sales', status = 'waiting_customer', first_response_breached_on = now()`);
+  await set(f.tickets.aPrivate.ticketId, `queue = 'l2', snoozed_until = now() + interval '1 day', assignee_id = $2`, [f.l1.userId]);
+  await set(f.tickets.aMine.ticketId, `status = 'in_progress', assignee_id = $2`, [f.l1.userId]);
+  await ensureServiceOrg();
+  await set(f.tickets.aMine.ticketId, `status = 'resolved', org_id = $2`, [SERVICE_ORG_ID]);
+  await set(f.tickets.bOrg.ticketId, `ai_state = 'handed_off'`);
+  const mine = await saveFilter(l1, { name: 'Мои', query: { queue: 'mine', sort: 'sla' }, isShared: false });
+  for (const ctx of [l1, sales, staffCtx(f.care)]) {
+    const panel = await queueSidebar(ctx);
+    expect(panel.filters).toEqual(await listFilters(ctx));
+    expect(panel.filters.map(filter => filter.filterId)).toEqual(ctx === l1 ? [mine] : []);
+    expect(panel.unidentified).toBe(1);
+    expect(panel.unidentified).toBe((await listUnidentified(ctx)).count);
+    for (const queue of QUEUE_KEYS) {
+      const expected = queue === 'all' || queue === 'ai_waiting' ? null : (await listQueue(ctx, { queue })).items.length;
+      expect(panel.counts[queue], `${ctx.actor.staffRole}/${queue}`).toBe(expected);
+    }
+    if (ctx === l1) expect(panel.counts).toMatchObject({ mine: 2, sales: 0, l2: 0, after_ai: 1, waiting: 0 });
+    if (ctx === sales) expect(panel.counts).toMatchObject({ sales: 1, new: 0, waiting: 1, breached: 1 });
+  }
 });
 
 test('сохранённый фильтр: свой виден только мне, общий всем сотрудникам, клиенту ничего', async () => {

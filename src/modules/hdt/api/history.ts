@@ -1,24 +1,28 @@
 import 'server-only';
-import { and, desc, eq, gte, inArray, lt, ne, or, sql } from 'drizzle-orm';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { and, desc, eq, gte, inArray, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import * as z from 'zod';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import type { Tx } from '@/db/client';
+import { searchText } from '@/db/search';
+import { env } from '@/env';
 import type { StaffContext } from '@/modules/hdc/api';
-import { namesOf } from '@/modules/hdu/api';
+import { getOrganization, memberForStaff, namesOf } from '@/modules/hdu/api';
 import { guestSenders, SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import { HUMAN_STAFF_ROLES } from '@/modules/hdu/pref';
 import { logStaffTicketAccessTx } from '../core/agent-ticket';
 import { HdtError } from '../error';
-import { type TicketSource, type TicketStatus } from '../pref';
+import { TICKET_SOURCES, TICKET_STATUSES, type TicketSource, type TicketStatus } from '../pref';
 import { replyDrafts, ticketMessages, ticketReads, tickets } from '../schema';
+import { parseSearch } from '../util';
 
 // Модуль hdt, слой api: обращения для карточки клиента и вкладки "Все каналы" у сотрудника (веха C7, CH-07, CH-52;
 // план C7, решения 10-12). Узкий файл для модуля каналов (hdh). Запросы идут под актором сотрудника, как очередь:
 // видимость обращений та же, её задаёт политика базы, своих правил здесь нет. Канал своей копии обращений не
 // заводит (CH-10): читается общая таблица. Данные не кешируются.
 
-/** Сколько последних обращений показывает карточка (план C7, решения 10 и 11). Меняется здесь. */
+/** Размер страницы истории в карточке (план C7, решения 10 и 11, SRCH1). */
 export const HISTORY_TICKETS = 20;
 /** За сколько дней считаются обращения по источникам во вкладке "Все каналы". */
 export const HISTORY_SOURCE_DAYS = 90;
@@ -140,22 +144,16 @@ export async function ticketsOfPerson(ctx: StaffContext, input: unknown): Promis
   if (!parsed.success) throw new HdtError('invalid_input');
   const { userId, orgIds } = parsed.data;
   if (orgIds && orgIds.length === 0) return { rows: [], hasMore: false };
-  const rows = await withActor(actor, (tx) =>
-    tx
-      .select(columns)
-      .from(tickets)
-      .where(
-        and(
-          // Два поиска по индексам (автор, подписчик) и объединение, а не "или" по всей таблице обращений.
-          sql`${tickets.ticketId} in (select t.ticket_id from hdt_tickets t where t.author_id = ${userId}::uuid
-              union select w.ticket_id from hdt_ticket_watchers w where w.user_id = ${userId}::uuid)`,
-          orgIds ? inArray(tickets.orgId, orgIds) : undefined,
-        ),
-      )
-      .orderBy(desc(tickets.createdOn), desc(tickets.ticketId))
-      .limit(HISTORY_TICKETS + 1),
-  );
-  return { rows: rows.slice(0, HISTORY_TICKETS), hasMore: rows.length > HISTORY_TICKETS };
+  return historyPage(actor, personScope(userId, orgIds));
+}
+
+function personScope(userId: string, orgIds: string[] | null) {
+  return and(
+    // Два поиска по индексам (автор, подписчик) и объединение.
+    sql`${tickets.ticketId} in (select t.ticket_id from hdt_tickets t where t.author_id = ${userId}::uuid
+        union select w.ticket_id from hdt_ticket_watchers w where w.user_id = ${userId}::uuid)`,
+    orgIds ? inArray(tickets.orgId, orgIds) : undefined,
+  )!;
 }
 
 /** Карточка организации не выводит номера обращений, перепривязанных к другому клиенту. */
@@ -173,9 +171,80 @@ export async function ticketsOfOrg(ctx: StaffContext, orgId: unknown, before?: {
   const actor = requireHuman(ctx);
   const org = z.uuid().safeParse(orgId);
   if (!org.success) throw new HdtError('invalid_input');
+  return historyPage(actor, eq(tickets.orgId, org.data), before);
+}
+
+const ticketHistoryInput = z.strictObject({
+  orgId: z.uuid(),
+  userId: z.uuid().optional(),
+  q: z.string().max(120).trim().default(''),
+  status: z.enum(TICKET_STATUSES).optional(),
+  source: z.enum(TICKET_SOURCES).optional(),
+  before: z.strictObject({
+    at: z.iso.datetime({ precision: 3 }), number: z.int().positive(), signature: z.string().regex(/^[\w-]{43}$/),
+  }).optional(),
+});
+
+type HistoryInput = z.infer<typeof ticketHistoryInput>;
+export type HistoryCursor = NonNullable<HistoryInput['before']>;
+
+// Продолжение привязано к сотруднику, карточке, отбору и порядку страниц PostgreSQL.
+function signPosition(actor: StaffActor, { orgId, userId, q, status, source }: HistoryInput, at: string, number: number) {
+  const key = createHmac('sha256', env.BETTER_AUTH_SECRET).update('hub:ticket-history:postgres:v1').digest();
+  const scope = [actor.userId, actor.staffRole, orgId, userId, q, status, source, at, number];
+  return createHmac('sha256', key).update(JSON.stringify(scope)).digest('base64url');
+}
+
+/** Первая порция приходит при открытии карточки, следующие подгружает серверное действие. */
+export function ticketHistoryCursor(ctx: StaffContext, input: unknown, last: HistoryTicket): HistoryCursor {
+  const actor = requireHuman(ctx);
+  const parsed = ticketHistoryInput.safeParse(input);
+  if (!parsed.success) throw new HdtError('invalid_input');
+  const at = last.createdOn.toISOString();
+  const number = last.number;
+  return { at, number, signature: signPosition(actor, parsed.data, at, number) };
+}
+
+/** SRCH1. Для каждого запроса заново проверяем карточку и состав истории, включая продолжение. */
+export async function searchTicketHistory(ctx: StaffContext, input: unknown) {
+  const actor = requireHuman(ctx);
+  const parsed = ticketHistoryInput.safeParse(input);
+  if (!parsed.success) throw new HdtError('invalid_input');
+  const { orgId, userId, q, status, source, before } = parsed.data;
+  const search = parseSearch(q);
+  if (search.tooShort) throw new HdtError('invalid_input');
+  if (before) {
+    const expected = signPosition(actor, parsed.data, before.at, before.number);
+    if (!timingSafeEqual(Buffer.from(before.signature), Buffer.from(expected))) throw new HdtError('invalid_input');
+  }
+  let scope: SQL;
+  if (userId) {
+    const member = await memberForStaff(ctx, orgId, userId);
+    if (!member) throw new HdtError('not_found');
+    // Как в personCard: после слияния остаются обращения из "Неопознанных",
+    // у гостя обращения могли уже перейти в действующую организацию.
+    scope = personScope(member.userId, orgId === SERVICE_ORG_ID ? null : [orgId, SERVICE_ORG_ID]);
+  } else {
+    const org = await getOrganization(ctx, orgId);
+    if (!org) throw new HdtError('not_found');
+    scope = eq(tickets.orgId, org.orgId);
+  }
+  const filtered = and(
+    scope,
+    status && eq(tickets.status, status),
+    source && eq(tickets.source, source),
+    or(search.number !== undefined ? eq(tickets.number, search.number) : undefined,
+      search.text ? searchText(tickets.title, search.text) : undefined),
+  )!;
+  const page = await historyPage(actor, filtered, before && { at: new Date(before.at), number: before.number });
+  const next = page.hasMore ? ticketHistoryCursor(ctx, parsed.data, page.rows.at(-1)!) : undefined;
+  return { ...page, next };
+}
+
+async function historyPage(actor: StaffActor, scope: SQL, before?: { at: Date; number: number | null }) {
   // При совпадении миллисекунды все обращения идут до звонков. После обращения остаются меньшие номера.
   const eligible = and(
-    eq(tickets.orgId, org.data),
+    scope,
     before && lt(tickets.createdOn, new Date(before.at.getTime() + (before.number === null ? 0 : 1))),
     before?.number != null ? or(lt(tickets.createdOn, before.at), lt(tickets.number, before.number)) : undefined,
   );

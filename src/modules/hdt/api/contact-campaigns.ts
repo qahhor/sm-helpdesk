@@ -16,7 +16,7 @@ import { assignBatch, eligibility, goal, invalid, note } from '../contacts';
 import { numberBlocked, lockContacts, newTask, insertTasks, lockCampaignContacts } from '../core/contacts';
 import { campaigns, careCases, careImports, careOutcomes, contactRefusals, contacts, contactTasks, ticketMessages, tickets } from '../schema';
 import { HdtError } from '../error';
-import { allowedOrgs, contactAccess } from './contacts';
+import { allowedOrgs, contactAccess, visibleCampaign } from './contacts';
 
 const mode = z.enum(['manual', 'silent','renewal','control']);
 const team = z
@@ -475,6 +475,67 @@ export async function changeCampaign(ctx: StaffContext, input: unknown, incoming
   });
 }
 
+const campaignSearch = z.strictObject({
+  find: z.string().trim().max(100).optional(),
+  state: z.enum(['draft','active','paused','completed','cancelled']).optional(),
+  source: mode.optional(),
+  purpose: goal.optional(),
+  member: z.uuid().optional(),
+  offset: z.int().min(0).max(1000000).default(0),
+});
+
+async function progressTx(tx:Tx, ids:string[], orgs:string[]) {
+  if (!ids.length) return new Map<string,{total:number; open:number; cancelled:number; late:number; waiting:number}>();
+  const rows = await tx.select({
+    id: contactTasks.campaignId,
+    total: sql<number>`count(*)::int`,
+    open: sql<number>`count(*) filter(where ${contactTasks.finishedOn} is null)::int`,
+    cancelled: sql<number>`count(*) filter(where ${contactTasks.status}='cancelled')::int`,
+    late: sql<number>`count(*) filter(where ${contactTasks.finishedOn} is null and ${contactTasks.dueOn}<now())::int`,
+    waiting: sql<number>`count(*) filter(where ${contactTasks.finishedOn} is null and ${contactTasks.ownerId} is null)::int`,
+  }).from(contactTasks)
+    .where(and(inArray(contactTasks.campaignId,ids),inArray(contactTasks.orgId,orgs)))
+    .groupBy(contactTasks.campaignId);
+  return new Map(rows.map(row => [row.id, row]));
+}
+
+// Для реестра не выгружаем содержимое CSV и не строим прогноз для каждого черновика.
+export async function campaignDirectory(ctx: StaffContext, input: unknown) {
+  const access = await contactAccess(ctx);
+  if (!access.manager) throw new HdtError('forbidden');
+  const parsed = campaignSearch.safeParse(input);
+  if (!parsed.success) invalid();
+  const q = parsed.data;
+  return withActor(ctx.actor, async tx => {
+    const ids = (await allowedOrgs(tx, access.pilot)).map(org => org.orgId);
+    const source = sql<string>`${campaigns.rules}->>'mode'`;
+    // Та же проверка всех строк, что в карточке. До подсчёта и разбивки на страницы.
+    const visible = visibleCampaign(ids);
+    const where = and(visible,
+      q.find ? sql`strpos(lower(${campaigns.name}),lower(${q.find})) > 0` : undefined,
+      q.source ? eq(source,q.source) : undefined,
+      q.purpose ? eq(campaigns.goal,q.purpose) : undefined,
+      q.member ? sql`jsonb_exists(${campaigns.rules}->'team',${q.member})` : undefined,
+    );
+    const counts = await tx.select({status:campaigns.status,count:sql<number>`count(*)::int`})
+      .from(campaigns).where(where).groupBy(campaigns.status);
+    const rows = await tx.select({
+      id:campaigns.campaignId, name:campaigns.name, goal:campaigns.goal, status:campaigns.status,
+      due:campaigns.dueOn, source,
+      included:sql<number>`jsonb_array_length(${campaigns.rules}->'ids')`,
+      volume:sql<number>`jsonb_array_length(${campaigns.rules}->'rows')`,
+      team:sql<string[]>`${campaigns.rules}->'team'`,
+      daily:sql<boolean>`coalesce((${campaigns.rules}->>'daily')::boolean,false)`,
+    }).from(campaigns).where(and(where,q.state ? eq(campaigns.status,q.state) : undefined))
+      .orderBy(desc(campaigns.createdOn),desc(campaigns.campaignId)).limit(50).offset(q.offset);
+    const progress = await progressTx(tx,rows.map(row => row.id),ids);
+    return {
+      counts: new Map(counts.map(item => [item.status,item.count])),
+      rows: rows.map(row => ({...row, progress:progress.get(row.id)})),
+    };
+  });
+}
+
 export async function listCampaigns(ctx: StaffContext, offset = 0, focus?: string) {
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1000000 || (focus && !z.uuid().safeParse(focus).success)) invalid();
   const access = await contactAccess(ctx);
@@ -483,9 +544,11 @@ export async function listCampaigns(ctx: StaffContext, offset = 0, focus?: strin
     const ids = new Set((await allowedOrgs(tx, access.pilot)).map((org) => org.orgId));
     const rows = await tx.select().from(campaigns).where(focus ? eq(campaigns.campaignId,focus) : undefined)
       .orderBy(desc(campaigns.createdOn),desc(campaigns.campaignId)).limit(100).offset(offset);
-    const work = await tx.select({ id: contactTasks.ownerId, count: sql<number>`count(*)::int`,
+    const progress = await progressTx(tx,rows.map(row => row.campaignId),[...ids]);
+    const work = await tx.select({ id: contactTasks.ownerId,
+      count: sql<number>`count(*) filter(where ${contactTasks.finishedOn} is null)::int`,
       last: sql<string>`max(${contactTasks.assignedOn})::text` }).from(contactTasks)
-      .where(isNull(contactTasks.finishedOn)).groupBy(contactTasks.ownerId);
+      .where(inArray(contactTasks.ownerId,access.staff.map(member => member.userId))).groupBy(contactTasks.ownerId);
     return rows.flatMap((row) => {
       const rules = rulesSchema.parse(row.rules);
       if (!rules.rows.every((r) => !r.orgId || ids.has(r.orgId))) return [];
@@ -505,7 +568,7 @@ export async function listCampaigns(ctx: StaffContext, offset = 0, focus?: strin
         days.set(key, (days.get(key) ?? 0) + 1);
       });
       const daily=[...days].sort().map(([key,count])=>({day:key.slice(0,10),owner:key.slice(11),count}));
-      return [{ ...row, rules, forecast,daily }];
+      return [{ ...row, rules, forecast, daily, progress:progress.get(row.campaignId) }];
     });
   });
 }

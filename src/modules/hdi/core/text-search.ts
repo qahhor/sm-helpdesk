@@ -15,7 +15,7 @@ export async function ideaTextIds(actor: ClientActor | StaffActor, q: string): P
     ...(folded ? [{ spec: { collection: 'ideas' as const, q: folded, queryBy: ['title_fold', 'body_fold'], queryByWeights: [3, 1], prefix: true, perPage: LIMIT, groupBy: 'idea_id' }, weight: FOLD_WEIGHT }] : []),
   ];
   const res = await searchAs(actor, 'ideas', searches.map((s) => s.spec), { timeoutMs: SEARCH_TIMEOUT_MS.ideas });
-  if (res.kind === 'fallback') return null;
+  if (res.kind === 'fallback' || res.results.some((r) => r.found > r.hits.length)) return null;
   // Документ <идея>_<язык>: идея до последнего знака _.
-  return mergeRanked(res.results.map((r, i) => ({ hits: r.hits, weight: searches[i]!.weight, key: (id: string) => id.slice(0, id.lastIndexOf('_')) })), LIMIT);
+  return mergeRanked(res.results.map((r, i) => ({ hits: r.hits, weight: searches[i]!.weight, key: (id: string) => id.slice(0, id.lastIndexOf('_')) })));
 }

@@ -25,7 +25,7 @@ export default async function GamesPage() {
         <Logo withProductName hideProductNameOnPhone />
         <div className="flex items-center">
           <LanguageSwitcher locale={locale} names={await localeNames()} label={t('common.language.label')} />
-          <ThemeSwitch labels={{ label: theme('label'), light: theme('light'), dark: theme('dark'), system: theme('system') }} />
+          <ThemeSwitch labels={{ label: theme('label'), light: theme('light'), dark: theme('dark'), system: theme('system'), appearance: theme.raw('appearance') }} />
         </div>
       </header>
       <h1 className="sr-only">{labels.allGames}</h1>

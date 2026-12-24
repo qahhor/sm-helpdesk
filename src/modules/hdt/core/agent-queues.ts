@@ -1,10 +1,10 @@
 import 'server-only';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
-import { containsText } from '@/db/contains';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from 'drizzle-orm';
+import { searchText } from '@/db/search';
 import type { Tx } from '@/db/client';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import { HdtError } from '../error';
-import { type AiHandoffReason, AI_SILENCE_SEC, type Priority, type Queue, SETTLED_STATUSES, type TicketSource, type TicketStatus } from '../pref';
+import { type AiHandoffReason, AI_SILENCE_SEC, type Priority, type Queue, type TicketSource, type TicketStatus } from '../pref';
 import { queueViews, savedFilters, type SavedQuery, ticketMessages, tickets } from '../schema';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import type { Tag } from '@/modules/hdr/api';
@@ -22,7 +22,7 @@ export { QUEUE_KEYS, QUEUE_SORTS, type QueueKey, type QueueSort } from './agent-
  * textIds: обращения, найденные по тексту в Typesense (план W6, решение 4). Есть: условие ticket_id = any(ids) вместо
  * двух containsText по теме и описанию. Нет (Typesense выключен или не ответил): прежний containsText.
  */
-export type QueueSearch = { number?: number; text?: string; textIds?: string[]; orgIds: string[]; authorIds: string[] };
+export type QueueSearch = { number?: number; text?: string; original?: boolean; textIds?: string[]; completeInSql?: boolean; orgIds: string[]; authorIds: string[] };
 
 export type QueueRecord = {
   ticketId: string;
@@ -62,7 +62,8 @@ export type QueueRecord = {
   tags: Tag[];
 };
 
-const OPEN = notInArray(tickets.status, [...SETTLED_STATUSES]);
+// Условие частичных индексов открытых обращений записано буквально.
+const OPEN = sql`${tickets.status} not in ('resolved', 'closed')`;
 /** Ближайший срок: первого ответа, пока его не было, иначе решения. */
 const dueOn = sql<Date | null>`case when ${tickets.firstRespondedOn} is null then ${tickets.firstResponseDueOn} else ${tickets.resolutionDueOn} end`.mapWith(
   tickets.firstResponseDueOn,
@@ -81,64 +82,64 @@ const notSnoozed = or(isNull(tickets.snoozedUntil), lt(tickets.snoozedUntil, sql
  * администратор видят обе линии; "Мои" у всех по исполнителю.
  */
 function queueWhere(queue: QueueKey, me: string, role: StaffActor['staffRole']): SQL | undefined {
-  const base = queueBaseWhere(queue, me);
-  if (queue === 'mine') return base;
-  if (role === 'sales') return and(base, eq(tickets.queue, 'sales'));
-  if (role === 'agent_l1' || role === 'agent_l2') return and(base, ne(tickets.queue, 'sales'));
-  return base;
+  if (queue === 'mine') return and(eq(tickets.assigneeId, me), ne(tickets.status, 'closed'));
+  if (queue === 'all') return lineWhere(role);
+  return and(availableWhere(role), queueCondition(queue));
 }
 
-/** Условие очереди: что в неё входит (FR-AG-01). */
-function queueBaseWhere(queue: QueueKey, me: string): SQL | undefined {
+function lineWhere(role: StaffActor['staffRole']) {
+  if (role === 'sales') return eq(tickets.queue, 'sales');
+  if (role === 'agent_l1' || role === 'agent_l2') return ne(tickets.queue, 'sales');
+}
+
+// Список и счётчики используют одну область. В агрегате она проверяется один раз на строку.
+function availableWhere(role: StaffActor['staffRole']) {
+  return and(OPEN, notSnoozed, lineWhere(role));
+}
+
+/** Условие очереди внутри доступных открытых обращений (FR-AG-01). */
+function queueCondition(queue: Exclude<QueueKey, 'mine' | 'all'>): SQL | undefined {
   switch (queue) {
     // Новые первой линии: переданное на вторую ждёт её в своей очереди (решение 0031, пункт 15). Письма с неизвестных
     // адресов ждут привязки в "Неопознанных" (решение 12 вехи M4) и в "Новые" не попадают.
     // Обращение у помощника первой линии в "Новые" не попадает, пока помощник может ответить: 90 секунд с создания
     // (план M5b, решение 5, слой в). Молчит дольше: стоит в "Новых", даже если фоновый процесс остановлен совсем.
     case 'new':
-      return and(eq(tickets.status, 'new'), eq(tickets.queue, 'l1'), ne(tickets.orgId, SERVICE_ORG_ID), notSnoozed, AI_NOT_ANSWERING);
-    case 'mine':
-      return and(eq(tickets.assigneeId, me), ne(tickets.status, 'closed'));
+      return and(eq(tickets.status, 'new'), eq(tickets.queue, 'l1'), ne(tickets.orgId, SERVICE_ORG_ID), AI_NOT_ANSWERING);
     // "После AI" (решение 19): передано помощником, сотрудник клиенту ещё не ответил. После передачи срок первого
     // ответа начинается заново и first_responded_on пуст до ответа сотрудника (решение 15).
     // Клиент ответил помощнику, а тот молчит дольше 90 секунд (фоновый процесс остановлен, сторож не сработал): тоже
     // здесь, иначе обращение "В работе" без исполнителя не стоит ни в одной очереди (независимая проверка M5b, M3).
     case 'after_ai':
       // Решённое кнопкой "Помогло" и открытое снова, пока система не перевела его в handed_off: тоже здесь (I3).
-      return and(or(and(eq(tickets.aiState, 'handed_off'), isNull(tickets.firstRespondedOn)), eq(tickets.aiState, 'resolved_by_ai'), AI_SILENT_AFTER_CLIENT), OPEN, notSnoozed);
+      return or(and(eq(tickets.aiState, 'handed_off'), isNull(tickets.firstRespondedOn)), eq(tickets.aiState, 'resolved_by_ai'), AI_SILENT_AFTER_CLIENT);
     // "AI ответил, клиент молчит": помощник ведёт обращение и ждёт реакции клиента на свой ответ.
     case 'ai_waiting':
-      return and(eq(tickets.aiState, 'active'), eq(tickets.status, 'waiting_customer'), notSnoozed);
+      return and(eq(tickets.aiState, 'active'), eq(tickets.status, 'waiting_customer'));
     case 'l2':
-      return and(eq(tickets.queue, 'l2'), OPEN, notSnoozed);
+      return eq(tickets.queue, 'l2');
     // Линия продаж (EXT1-5): открытые обращения продаж, и из "Неопознанных" тоже: лид с сайта часто без организации.
     case 'sales':
-      return and(eq(tickets.queue, 'sales'), OPEN, notSnoozed);
+      return eq(tickets.queue, 'sales');
     case 'waiting':
-      return and(eq(tickets.status, 'waiting_customer'), notSnoozed);
+      return eq(tickets.status, 'waiting_customer');
     case 'development':
-      return and(eq(tickets.status, 'in_development'), notSnoozed);
+      return eq(tickets.status, 'in_development');
     case 'breached':
-      return and(
-        OPEN,
-        notSnoozed,
-        or(
-          isNotNull(tickets.firstResponseBreachedOn),
-          isNotNull(tickets.resolutionBreachedOn),
-          // До привязки "Неопознанных" срок перед клиентом не идёт (HDT2, Б14), как у отметок минутной задачи.
-          and(isNull(tickets.firstRespondedOn), lt(tickets.firstResponseDueOn, sql`now()`), FIRST_RESPONSE_SLA_RUNS),
-          and(ne(tickets.status, 'waiting_customer'), lt(tickets.resolutionDueOn, sql`now()`), RESOLUTION_SLA_RUNS),
-        ),
+      return or(
+        isNotNull(tickets.firstResponseBreachedOn),
+        isNotNull(tickets.resolutionBreachedOn),
+        // До привязки "Неопознанных" срок перед клиентом не идёт (HDT2, Б14), как у отметок минутной задачи.
+        and(isNull(tickets.firstRespondedOn), lt(tickets.firstResponseDueOn, sql`now()`), FIRST_RESPONSE_SLA_RUNS),
+        and(ne(tickets.status, 'waiting_customer'), lt(tickets.resolutionDueOn, sql`now()`), RESOLUTION_SLA_RUNS),
       );
-    case 'all':
-      return undefined;
   }
 }
 
 
 // Срез открытой очереди MET1. Фильтр и список используют одно и то же условие.
 export function liveConditions(actor: StaffActor) {
-  const available = and(OPEN, notSnoozed, queueWhere('all', actor.userId, actor.staffRole));
+  const available = availableWhere(actor.staffRole);
   const running = or(and(isNull(tickets.firstRespondedOn), FIRST_RESPONSE_SLA_RUNS),
     and(isNotNull(tickets.firstRespondedOn), ne(tickets.status, 'waiting_customer'), RESOLUTION_SLA_RUNS));
   return {
@@ -156,7 +157,12 @@ function searchWhere(search: QueueSearch | undefined): SQL | undefined {
   if (search.number !== undefined) parts.push(eq(tickets.number, search.number));
   if (search.textIds) {
     if (search.textIds.length > 0) parts.push(inArray(tickets.ticketId, search.textIds));
-  } else if (search.text) parts.push(containsText(tickets.title, search.text), containsText(tickets.description, search.text));
+  }
+  if (search.text && (!search.textIds || search.completeInSql)) {
+    parts.push(searchText(tickets.title, search.text, search.original ? 'literal' : 'text'),
+      searchText(tickets.description, search.text, search.original ? 'literal' : 'long'));
+    if (search.completeInSql) parts.push(sql`exists(select 1 from hdt_ticket_messages tm where tm.ticket_id = ${tickets.ticketId} and ${searchText(sql`tm.body`,search.text,'long')})`);
+  }
   if (search.orgIds.length > 0) parts.push(inArray(tickets.orgId, search.orgIds));
   if (search.authorIds.length > 0) parts.push(inArray(tickets.authorId, search.authorIds));
   // Строка поиска была, а совпадений ни по чему нет: пусто, а не вся очередь.
@@ -261,11 +267,14 @@ const FOUND_FOR_COUNTS = 2000;
  */
 export async function queueRowsWithCountsTx(actor: StaffActor, input: QueueRowsInput): Promise<{ rows: QueueRecord[]; statusCounts: Partial<Record<TicketStatus, number>> }> {
   return withActor(actor, async (tx) => {
+    // Поиск и линия общие для всех трёх запросов, отбор по статусу только у страницы.
+    const scope = scopeWhere(actor, input);
+    const countWhere = and(scope, filterWhere(input.filter, false));
     if (input.search) {
       const found = await tx
         .select({ ticketId: tickets.ticketId, status: tickets.status })
         .from(tickets)
-        .where(and(scopeWhere(actor, input), filterWhere(input.filter, false)))
+        .where(countWhere)
         .limit(FOUND_FOR_COUNTS + 1);
       if (found.length <= FOUND_FOR_COUNTS) {
         const statusCounts: Partial<Record<TicketStatus, number>> = {};
@@ -275,11 +284,11 @@ export async function queueRowsWithCountsTx(actor: StaffActor, input: QueueRowsI
         return { rows, statusCounts };
       }
     }
-    const rows = await queueRowsIn(tx, actor, input);
+    const rows = await queueRowsIn(tx, actor, input, scope);
     const counts = await tx
       .select({ status: tickets.status, n: sql<number>`count(*)::int` })
       .from(tickets)
-      .where(and(scopeWhere(actor, input), filterWhere(input.filter, false)))
+      .where(countWhere)
       .groupBy(tickets.status);
     return { rows, statusCounts: Object.fromEntries(counts.map((row) => [row.status, row.n])) };
   });
@@ -397,6 +406,15 @@ export async function nextInQueueTx(actor: StaffActor, input: QueueScope & { aft
 
 const OPEN_QUEUES = ['new', 'after_ai', 'l2', 'sales', 'waiting', 'development', 'breached'] as const;
 
+/** Остаток в режиме разбора. Отбор в адресе влияет на переход, но не на число у названия очереди. */
+export async function queueCountTx(actor: StaffActor, queue: QueueKey): Promise<number | null> {
+  if (queue === 'all' || queue === 'ai_waiting') return null;
+  const [row] = await withActor(actor, tx =>
+    tx.select({ n: sql<number>`count(*)::int` }).from(tickets).where(queueWhere(queue, actor.userId, actor.staffRole)),
+  );
+  return row?.n ?? 0;
+}
+
 /**
  * Счётчики очередей (аудит 23.11.2026, находка P2). Считаются только открытые обращения (по частичному индексу) и
  * "Мои" (по индексу исполнителя): закрытые, которых в базе большинство, не просматриваются. У очереди "Все"
@@ -410,14 +428,13 @@ async function queueCountsIn(tx: Tx, actor: StaffActor): Promise<Record<QueueKey
   {
     const [open] = await tx
       .select(
-        Object.fromEntries(OPEN_QUEUES.map((key) => [key, sql<number>`count(*) filter (where ${queueWhere(key, actor.userId, actor.staffRole)})::int`])) as Record<
+        Object.fromEntries(OPEN_QUEUES.map((key) => [key, sql<number>`count(*) filter (where ${queueCondition(key)})::int`])) as Record<
           (typeof OPEN_QUEUES)[number],
           SQL<number>
         >,
       )
       .from(tickets)
-      // Условие записано текстом и совпадает с условием индексов hdt_tickets_i12 и i13.
-      .where(sql`${tickets.status} not in ('resolved', 'closed')`);
+      .where(availableWhere(actor.staffRole));
     const [mine] = await tx
       .select({ n: sql<number>`count(*)::int` })
       .from(tickets)
@@ -496,7 +513,7 @@ export const THANKS_PAGE_SIZE = 50;
  * прошлой страницы, время в микросекундах эпохи и идентификатор сообщения (HDT2, М24): без смещения, время из базы без
  * потери микросекунд.
  */
-export async function thanksRowsTx(actor: StaffActor, after?: { micros: string; messageId: string }): Promise<{ number: number; orgId: string; body: string; createdOn: Date; key: string }[]> {
+export async function thanksRowsTx(actor: StaffActor, after?: { micros: string; messageId: string }, q?: string, orgIds: string[] = []): Promise<{ number: number; orgId: string; body: string; createdOn: Date; key: string }[]> {
   const at = after ? sql`(timestamptz 'epoch' + ${after.micros}::bigint * interval '1 microsecond')` : null;
   return withActor(actor, (tx) =>
     tx
@@ -513,6 +530,7 @@ export async function thanksRowsTx(actor: StaffActor, after?: { micros: string; 
       .where(
         and(
           eq(ticketMessages.isThanks, true),
+          q ? or(searchText(ticketMessages.body,q),searchText(sql`'SUP-' || ${tickets.number}::text`,q,'literal'),inArray(tickets.orgId,orgIds)) : undefined,
           sql`not exists (select 1 from hdt_ticket_events e where e.ticket_id = ${ticketMessages.ticketId} and e.kind = 'status' and e.payload ->> 'reason' = 'ai_thanks' and e.payload ->> 'messageId' = ${ticketMessages.messageId}::text)`,
           at && after ? sql`${ticketMessages.createdOn} <= ${at} and (${ticketMessages.createdOn} < ${at} or ${ticketMessages.messageId} < ${after.messageId}::uuid)` : undefined,
         ),

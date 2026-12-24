@@ -66,6 +66,11 @@ const version: FieldSpec = { name: 'version', type: 'int64' };
  */
 const contentHash: FieldSpec = { name: 'content_hash', type: 'string', optional: true, index: false };
 
+/** Одно слово для точного фильтра общих обращений конкретной организации (решение 0640). */
+export function ticketOrgVisibility(orgId: string): string {
+  return `o${orgId.replaceAll('-', '').toLowerCase()}`;
+}
+
 export const COLLECTION_SCHEMAS: Record<SearchCollection, CollectionSchema> = {
   tickets: {
     fields: [
@@ -74,9 +79,11 @@ export const COLLECTION_SCHEMAS: Record<SearchCollection, CollectionSchema> = {
       // (независимая проверка W6, замечание 4). Имени автора нет, только идентификатор.
       { name: 'author_id', type: 'string' },
       { name: 'visibility', type: 'string' },
+      { name: 'org_visibility', type: 'string', optional: true },
       { name: 'number', type: 'int64' },
       ...localized('title', { uzDictionary: false }),
       ...localized('description', { uzDictionary: false }),
+      { name: 'description_fold', type: 'string', optional: true },
       { name: 'title_fold', type: 'string', optional: true },
       { name: 'created_on', type: 'int64' },
       version,
@@ -139,6 +146,7 @@ export const COLLECTION_SCHEMAS: Record<SearchCollection, CollectionSchema> = {
     fields: [
       { name: 'name', type: 'string' },
       { name: 'name_fold', type: 'string', optional: true },
+      { name: 'name_codes', type: 'string', optional: true },
       // ИНН и код организации на сервере Smartup ищутся частью (infix): замена ILIKE '%...%' для кодов.
       { name: 'inn', type: 'string', optional: true, infix: true },
       { name: 'external_company_id', type: 'string', optional: true, infix: true },
@@ -152,6 +160,7 @@ export const COLLECTION_SCHEMAS: Record<SearchCollection, CollectionSchema> = {
     fields: [
       { name: 'name', type: 'string' },
       { name: 'name_fold', type: 'string', optional: true },
+      { name: 'name_codes', type: 'string', optional: true },
       version,
       contentHash,
     ],

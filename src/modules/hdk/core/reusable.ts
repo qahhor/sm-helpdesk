@@ -1,6 +1,7 @@
 import 'server-only';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
+import { searchText } from '@/db/search';
 import type { Locale } from '@/i18n/locales';
 import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
 import { HdkError } from '../error';
@@ -40,14 +41,29 @@ const blockColumns = {
 };
 
 /** Видимые актору блоки, новые изменения первыми. */
-export async function blocksTx(tx: Tx, filter: { spaceId?: string; ids?: readonly string[] } = {}): Promise<BlockRow[]> {
+export async function blocksTx(tx: Tx, filter: {
+  spaceId?: string;
+  ids?: readonly string[];
+  forAudience?: KbAudience;
+  terms?: { term: string; spaceIds: string[]; audiences: KbAudience[] }[];
+} = {}): Promise<BlockRow[]> {
   if (filter.ids && filter.ids.length === 0) return [];
-  const where = [filter.spaceId ? eq(kbReusableBlocks.spaceId, filter.spaceId) : undefined, filter.ids ? inArray(kbReusableBlocks.blockId, [...filter.ids]) : undefined].filter((w) => w !== undefined);
+  const where = [
+    filter.spaceId ? eq(kbReusableBlocks.spaceId, filter.spaceId) : undefined,
+    filter.ids ? inArray(kbReusableBlocks.blockId, [...filter.ids]) : undefined,
+    filter.forAudience ? eq(kbReusableBlocks.status, 'active') : undefined,
+    filter.forAudience ? inArray(kbReusableBlocks.audience, KB_AUDIENCES.slice(audienceRank(filter.forAudience))) : undefined,
+    ...(filter.terms ?? []).map(({ term, spaceIds, audiences }) => or(
+      searchText(kbReusableBlocks.name, term),
+      spaceIds.length ? inArray(kbReusableBlocks.spaceId, spaceIds) : undefined,
+      audiences.length ? inArray(kbReusableBlocks.audience, audiences) : undefined,
+    )),
+  ];
   return tx
     .select(blockColumns)
     .from(kbReusableBlocks)
-    .where(where.length > 0 ? and(...where) : undefined)
-    .orderBy(desc(kbReusableBlocks.modifiedOn))
+    .where(and(...where))
+    .orderBy(desc(kbReusableBlocks.modifiedOn), desc(kbReusableBlocks.blockId))
     .limit(REUSABLE_LIST_LIMIT);
 }
 
@@ -55,6 +71,12 @@ export async function blockByIdTx(tx: Tx, blockId: string, opts: { lock?: boolea
   const query = tx.select(blockColumns).from(kbReusableBlocks).where(eq(kbReusableBlocks.blockId, blockId)).limit(1);
   const [row] = opts.lock ? await query.for('update') : await query;
   return row ?? null;
+}
+
+/** Подписи ссылок сохранённого документа под RLS, без версий и ограничения списка подбора. */
+export async function blockNamesTx(tx: Tx, ids: string[]) {
+  return tx.select({ blockId: kbReusableBlocks.blockId, name: kbReusableBlocks.name })
+    .from(kbReusableBlocks).where(inArray(kbReusableBlocks.blockId, ids)).limit(ids.length);
 }
 
 export type BlockVersionRow = { versionId: string; locale: Locale; number: number; state: VersionState; doc: unknown; modifiedOn: Date };

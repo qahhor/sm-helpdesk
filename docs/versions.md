@@ -53,7 +53,7 @@
 | `kysely` | 0.29.9 | MIT |
 | `lucide-react` | 1.84.0 | ISC |
 | `micromark` | 4.0.3 | MIT |
-| `next` | 16.4.6 | MIT |
+| `next` | 16.5.2 | MIT |
 | `next-intl` | 4.16.2 | MIT |
 | `parse5` | 8.1.1 | MIT |
 | `pg` | 8.23.1 | MIT |
@@ -82,7 +82,7 @@
 | `@types/react` | 19.3.3 | MIT |
 | `@types/react-dom` | 19.3.0 | MIT |
 | `eslint` | 9.39.5 | MIT |
-| `eslint-config-next` | 16.4.6 | MIT |
+| `eslint-config-next` | 16.5.2 | MIT |
 | `fontkit` | 3.0.0 | MIT |
 | `oauth2-mock-server` | 9.3.0 | MIT |
 | `rolldown` | 1.3.4 | MIT |

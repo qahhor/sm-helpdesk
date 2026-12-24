@@ -1,4 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { SearchField } from '@/ui/components/SearchField';
+import { listQuery } from '@/lib/list-search';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -39,6 +41,7 @@ const TONE: Record<AttentionReason, StatusTone> = {
 };
 
 export default async function KbAttentionPage({ searchParams }: { searchParams: Promise<{ space?: string; reason?: string; mine?: string }> }) {
+  const find = listQuery(await searchParams);
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const at = await getTranslations('agent.kb.attention');
@@ -50,7 +53,7 @@ export default async function KbAttentionPage({ searchParams }: { searchParams: 
   const spaceCode = query.space && SPACE_CODE_PATTERN.test(query.space) && spaces.some((row) => row.code === query.space) ? query.space : undefined;
   const reason = (ATTENTION_REASONS as readonly string[]).includes(query.reason ?? '') ? (query.reason as AttentionReason) : undefined;
   const mine = query.mine === '1';
-  const found = spaces.length > 0 ? await listAttention(staff, { ...(spaceCode ? { spaceCode } : {}), ...(reason ? { reason } : {}), ...(mine ? { mine } : {}) }) : [];
+  const found = spaces.length > 0 ? await listAttention(staff, { q:find, ...(spaceCode ? { spaceCode } : {}), ...(reason ? { reason } : {}), ...(mine ? { mine } : {}) }) : [];
   const truncated = found.length > ATTENTION_LIST_MAX;
   const rows = found.slice(0, ATTENTION_LIST_MAX);
   const spaceNameOf = new Map(spaces.map((row) => [row.spaceId, spaceName(row.names, place, row.code)]));
@@ -59,6 +62,7 @@ export default async function KbAttentionPage({ searchParams }: { searchParams: 
     <>
       <PageHeader title={at('title')} breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: at('kb'), href: '/agent/kb' }, { label: at('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
       <SectionNav {...await kbSectionNav(staff, 'attention')}>
+        <SearchField q={find} name="find" total={found.length} />
         <div className="flex flex-col gap-4" data-testid="kb-attention">
           <p className="max-w-prose text-secondary-foreground">{at('intro')}</p>
           {spaces.length === 0 ? (

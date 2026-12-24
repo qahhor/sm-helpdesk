@@ -41,18 +41,29 @@ export function stripDbErrorValues<T>(error: T): T {
   return error;
 }
 
+// У текстового сообщения границы секрета неизвестны. Убираем сообщение целиком,
+// включая продолжения заголовков и повтор сообщения в первой строке стека.
+function safeText(value: string): string {
+  if (/(?:token|secret|password|authorization|cookie|api[-_]?key|signature|sealed|dsn)["']?\s*[:=]|\b(?:bearer|basic)\s+\S|:\/\/[^\s/]+@/i.test(value)) return CUT;
+  return value.length > TEXT_MAX ? `${value.slice(0, TEXT_MAX)}...` : value;
+}
+
 function clean(value: unknown, depth: number): unknown {
-  if (typeof value === 'string') return value.length > TEXT_MAX ? `${value.slice(0, TEXT_MAX)}...` : value;
+  if (typeof value === 'string') return safeText(value);
   if (value === null || typeof value !== 'object') return typeof value === 'bigint' ? String(value) : value;
   // Стек нужен дежурному, чтобы найти место сбоя; он обрезается, как любой текст. У ошибки базы ещё код и
   // ограничение, без полей со значениями.
-  if (value instanceof Error)
+  if (value instanceof Error) {
+    const code = 'code' in value ? value.code : undefined;
     return {
-      name: value.name,
-      message: clean(value.message, depth),
-      ...(isDbError(value) ? { code: value.code, ...(typeof value.constraint === 'string' ? { constraint: value.constraint } : {}) } : {}),
-      ...(value.stack ? { stack: clean(value.stack, depth) } : {}),
+      name: safeText(value.name),
+      message: safeText(value.message),
+      ...(typeof code === 'string' && /^[A-Z0-9_]{1,48}$/.test(code) ? { code } : {}),
+      ...(isDbError(value) && typeof value.constraint === 'string' ? { constraint: safeText(value.constraint) } : {}),
+      ...(value.stack ? { stack: safeText(value.stack) } : {}),
+      ...(depth < DEPTH_MAX && value.cause instanceof Error ? { cause: clean(value.cause, depth + 1) } : {}),
     };
+  }
   if (value instanceof Date) return value.toISOString();
   if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return `[данные ${value.byteLength} байт]`;
   if (depth >= DEPTH_MAX) return '[глубже не пишется]';
@@ -95,8 +106,8 @@ export function installJsonConsole(
   write: (line: string) => void = (line) => void process.stdout.write(`${line}\n`),
   now: () => Date = () => new Date(),
 ): void {
-  // Ошибка базы печатается без полей со значениями: util.format вывел бы все её поля (находка B7).
-  const safe = (arg: unknown) => (isDbError(arg) ? clean(arg, 0) : arg);
+  // Сначала убираем закрытые поля объектов. Строку с подстановками проверит formatLine после format.
+  const safe = (arg: unknown) => (typeof arg === 'object' ? clean(arg, 0) : arg);
   const method = (level: LogLevel) => (...args: unknown[]) => write(formatLine(level, 'log', { msg: format(...args.map(safe)) }, now()));
   target.debug = method('debug');
   target.info = method('info');

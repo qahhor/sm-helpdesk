@@ -3,6 +3,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import type { StaffRole } from '@/modules/hdu/pref';
 import { AgentHotkeys } from '@/ui/agent/AgentHotkeys';
+import type { PaletteLabels } from '@/ui/agent/CommandPalette';
 import { KEY_HINTS_COOKIE, keyHintsCookieName, keyHintsOn } from '@/ui/key-hints';
 import { AgentRoot } from './AgentRoot';
 import { paletteEntries } from './nav-config';
@@ -51,7 +52,7 @@ export async function AgentShell({
         group: entry.group === 'settings' ? ta('nav.settings') : ta(`nav.groups.${entry.group}`),
       }))
     : [];
-  const actionKeys = ['palette.open', 'help.open', 'reply.focus', 'note.focus', 'form.complete', 'reply.sendNext', 'ticket.take', 'ticket.snooze', 'list.next', 'list.prev', 'rows.next', 'rows.prev', 'rows.toggle', 'table.refresh'];
+  const actionKeys = ['palette.open', 'help.open', 'reply.focus', 'note.focus', 'form.complete', 'reply.sendNext', 'ticket.take', 'ticket.snooze', 'list.next', 'list.prev', 'rows.next', 'rows.prev', 'rows.toggle', 'table.search', 'table.filter', 'table.refresh'];
   // Подсказки клавиш (план U2, шаг U2-4б): при обеих куках важнее __Host-, как у темы.
   const jar = await cookies();
   const keyHints = keyHintsOn(jar.get(keyHintsCookieName(true))?.value ?? jar.get(KEY_HINTS_COOKIE)?.value);
@@ -69,12 +70,7 @@ export async function AgentShell({
           locale={await getLocale()}
           sections={sections}
           labels={{
-            title: ta('keys.palette.title'),
-            search: ta('keys.palette.search'),
-            empty: ta('keys.palette.empty'),
-            close: ta('keys.palette.close'),
-            list: ta('keys.palette.list'),
-            openTicket: ta.raw('keys.palette.openTicket') as string,
+            ...(ta.raw('keys.palette') as PaletteLabels & { openTicket: string }),
             helpTitle: ta('keys.help.title'),
             keyNames: { ArrowDown: ta('keys.names.ArrowDown'), ArrowUp: ta('keys.names.ArrowUp') },
             actions: Object.fromEntries(actionKeys.map((key) => [key, ta(`keys.actions.${key.replace('.', '_')}`)])),

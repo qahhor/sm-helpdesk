@@ -139,6 +139,31 @@ test('клиент удаляет свой номер или делится др
   expect(await stateOf('whatsapp', wa2)).toBe('guest');
 });
 
+test('SRCH1: даже в очереди правильного диалога Telegram внутренняя заметка вместо ответа не отправляется', async () => {
+  const f = await seedTwoOrgs();
+  const account = await telegramAccountRow();
+  const from = { id: ++nextId, first_name: 'Алишер' };
+  await linkTelegramFixture(f.aUser, from.id);
+  await deliverTelegram(account, tgMessage(from, 'Где найти отчёт?'));
+  const threadId = await threadOf(account.accountId, String(from.id));
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  const ticket = f.tickets.aOrg;
+  expect((await choiceOf(f, { ...ticket, orgId: f.orgA.orgId }, f.aUser.userId)).options.map(o => o.threadId)).toContain(threadId);
+  expect(await reply(f, ticket.number, 'Ответ по обращению', threadId)).toEqual({ ok: true });
+  const queued = await pools.root.query(
+    `update hdn_outbox set message_id = (
+       select message_id from hdt_ticket_messages where ticket_id = $1 and is_internal limit 1
+     ) where ticket_id = $1 and thread_id = $2 and template = 'channel_reply' returning outbox_id, message_id`,
+    [ticket.ticketId, threadId],
+  );
+  expect(queued.rows).toHaveLength(1);
+  expect(queued.rows[0].message_id).toBeTruthy();
+  const before = tg.bot.sent.length;
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  expect(tg.bot.sent).toHaveLength(before);
+  expect((await pools.root.query('select status from hdn_outbox where outbox_id = $1', [queued.rows[0].outbox_id])).rows).toEqual([{ status: 'skipped' }]);
+});
+
 test('ответ уже стоит в очереди, затем Telegram отвязан: при обработке очереди ответ не уходит, строка пропущена', async () => {
   const f = await seedTwoOrgs();
   const account = await telegramAccountRow();

@@ -7,7 +7,10 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
-import { resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
+import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { inspectArchive } from '../ops/release-oci.mjs';
+import { FILES, makeManifest } from '../ops/release-manifest.mjs';
 
 const root = resolve(import.meta.dirname, '..', '..');
 const labels = (/** @type {string} */ runId) =>
@@ -30,18 +33,55 @@ function step(/** @type {string} */ title) {
 
 async function main() {
   const runId = randomUUID();
-  const tag = `hlpdsk_tmp_grp-smoke:${runId}`;
-  step('Сборка образа');
-  execFileSync('docker', ['build', ...labels(runId), '--tag', tag, '.'], { cwd: root, stdio: 'inherit' });
+  const tag = `smartup-hub:checked-${runId}`;
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  const commit = git('rev-parse', 'HEAD');
+  const tree = git('rev-parse', 'HEAD^{tree}');
+  const migration = readdirSync(join(root, 'drizzle')).filter((name) => name.endsWith('.sql')).sort().at(-1);
+  const platform = process.env.HUB_RELEASE_PLATFORM || 'linux/amd64';
+  if (!/^linux\/(amd64|arm64)$/.test(platform) || !migration) throw new Error('Неизвестная платформа или версия миграций');
+  const dir = resolve(root, process.env.HUB_RELEASE_DIR || `.full-run/image-${runId}`);
+  mkdirSync(join(root, '.full-run'), { recursive: true });
+  mkdirSync(dir);
+  const archive = join(dir, 'image.tar');
+  step('Сборка единого образа с SBOM');
+  execFileSync('docker', ['buildx', 'build', '--tag', tag, '--platform', platform, '--sbom=true',
+    '--label', `org.opencontainers.image.revision=${commit}`, '--output', `type=oci,dest=${relative(root, archive)}`, '.'],
+  { cwd: root, stdio: 'inherit' });
+  const proof = inspectArchive(archive);
+  if (proof.platform !== platform) throw new Error('Платформа OCI не совпадает');
+  const { image } = proof;
+  docker(['image', 'load', '--input', archive]);
   let passed = false;
   try {
+    const loaded = docker(['image', 'inspect', '--format', '{{.Id}} {{.Os}}/{{.Architecture}}', tag]);
+    if (loaded !== `${image} ${platform}`) throw new Error('Загруженный образ не соответствует OCI-архиву');
     step('Миграции загружаются из готового образа');
-    docker(['run', '--rm', ...labels(runId), '--read-only', '--network', 'none', tag, 'node', '--input-type=module', '-e', "const { migrate } = await import('./scripts/db/migrate.mjs'); if (typeof migrate !== 'function') process.exit(1)"]);
-    await checkContainer(docker, tag, runId);
+    docker(['run', '--rm', ...labels(runId), '--read-only', '--network', 'none', image, 'node', '--input-type=module', '-e', `
+      const fs = await import('node:fs');
+      for (const file of [
+        'docs/brand/fonts/Montserrat/OFL.txt',
+        'docs/brand/fonts/Montserrat/Montserrat_600SemiBold.ttf',
+        'docs/brand/fonts/Montserrat/Montserrat_700Bold.ttf',
+        'docs/brand/logo/smartup-logo-dark-bg.png',
+        'src/ui/tokens.css',
+      ]) if (!fs.statSync(file).size) throw Error(file);
+      if (fs.existsSync('scripts/db/widget-demo.mjs')) process.exit(1);
+      await import('./scripts/db/bootstrap.mjs');
+      const { migrate, getRollbackPlans } = await import('./scripts/db/migrate.mjs');
+      if (typeof migrate !== 'function' || !getRollbackPlans('pgboss', 47).trim()) process.exit(1);
+    `]);
+    await checkContainer(docker, image, runId);
+    mkdirSync(join(dir, 'docker/kb-export'), { recursive: true });
+    for (const name of FILES.slice(2)) copyFileSync(join(root, name), join(dir, name));
+    writeFileSync(join(dir, 'sbom.spdx.json'), JSON.stringify(proof.sbom) + '\n', { flag: 'wx' });
+    const manifest = await makeManifest(dir, { commit, tree, image, platform, migration });
+    writeFileSync(join(dir, 'build.json'), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' });
+    console.log(`Проверен ${image} (${platform}), комплект ${dir}`);
     passed = true;
   } finally {
     try {
-      docker(['image', 'rm', tag]);
+      if (docker(['image', 'inspect', '--format', '{{.Id}}', tag]) === image) docker(['image', 'rm', tag]);
     } catch (error) {
       if (passed) throw error;
       console.error('Не удалось удалить временный образ', tag);
@@ -75,6 +115,9 @@ export async function checkContainer(run, tag, runId) {
   try {
     owned = owns();
     if (!owned) throw new Error(`Не подтверждён владелец временного контейнера ${id}`);
+    if (tag.startsWith('sha256:') && run(['inspect', '--format', '{{.Image}}', id]) !== tag) {
+      throw new Error('Контейнер использует другой образ');
+    }
     run(['start', id]);
     if (run(['port', id, '3000/tcp']) !== address) throw new Error('Неожиданный адрес или порт временного контейнера');
     let healthy = false;

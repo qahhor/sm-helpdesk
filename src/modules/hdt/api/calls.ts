@@ -11,6 +11,8 @@ export {
   addMissedCall,
   addOutgoingCall,
   type CallEventPayload,
+  callJournalTicketsTx,
+  callTarget,
   newMissedCallTicket,
   openTicketsOfUser,
   ticketForCallTx,

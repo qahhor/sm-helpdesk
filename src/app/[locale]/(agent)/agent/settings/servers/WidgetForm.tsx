@@ -1,6 +1,7 @@
 'use client';
 
 import { useActionState, useState } from 'react';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { CopyButton } from '@/ui/components/copy-button';
@@ -12,6 +13,7 @@ import { rotateContextSecretAction, saveWidgetAction, type WidgetFormState, type
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
 export type WidgetFormLabels = {
+  ui: Record<string, string>;
   mode: string;
   modeHint: string;
   modes: { none: string; jwks: string; secret: string };
@@ -75,37 +77,45 @@ export function WidgetForm({
   labels: WidgetFormLabels;
   reauthHref: string;
 }) {
-  const [state, action, pending] = useActionState(saveWidgetAction, START);
-  const [rotated, rotate, rotating] = useActionState(rotateContextSecretAction, START);
   const [confirming, setConfirming] = useState(false);
+  const [selectedMode, setMode] = useState(defaults.mode);
+  const [secretSet, setSecretSet] = useState(hasSecret);
+  const [state, action, pending] = useActionState(async (_: WidgetFormState, data: FormData) => {
+    // В запросе нет предыдущего одноразового секрета.
+    const result = data.has('rotate') ? await rotateContextSecretAction(START, data) : await saveWidgetAction(START, data);
+    if (result.secret) setSecretSet(true);
+    return result;
+  }, START);
+  const { secret, error, reauth } = state;
   const values = state.values ?? defaults;
-  const secret = rotated.secret ?? state.secret;
-  const error = rotated.error ?? state.error;
-  const reauth = rotated.reauth ?? state.reauth;
   return (
     <div className="flex flex-col gap-4">
-      {error && (
-        <Alert tone="danger">
-          {error}
-          {reauth && (
-            <>
-              {' '}
-              <a href={reauthHref} className="font-semibold underline">
-                {labels.reauth}
-              </a>
-            </>
+      {(error || state.saved || secret) && (
+        <FocusNotice trigger={state} className="scroll-mt-header flex min-w-0 flex-col gap-2">
+          {error && (
+            <Alert tone="danger">
+              {error}
+              {reauth && (
+                <>
+                  {' '}
+                  <a href={reauthHref} className="font-semibold underline">
+                    {labels.reauth}
+                  </a>
+                </>
+              )}
+            </Alert>
           )}
-        </Alert>
+          {state.saved && !error && <Alert tone="success">{labels.saved}</Alert>}
+          {secret && <SecretShown secret={secret} labels={labels} />}
+        </FocusNotice>
       )}
-      {state.saved && !error && <Alert tone="success">{labels.saved}</Alert>}
-      {secret && <SecretShown secret={secret} labels={labels} />}
-      <form action={action} className="flex flex-col gap-4" aria-label={labels.save}>
+      <form action={action} onReset={event => event.preventDefault()} className="flex flex-col gap-4" aria-label={labels.save}>
         <input type="hidden" name="code" value={code} />
         <fieldset className="flex flex-col gap-2" aria-describedby="widget-mode-hint">
           <legend className="text-sm font-medium">{labels.mode}</legend>
           {(['', 'jwks', 'secret'] as const).map((mode) => (
-            <label key={mode || 'none'} className="inline-flex min-h-control items-center gap-3">
-              <input type="radio" name="mode" value={mode} defaultChecked={values.mode === mode} className="size-5 shrink-0 accent-primary" />
+            <label key={mode || 'none'} className="flex min-h-control cursor-pointer items-center gap-3 rounded-control border border-border p-2 text-sm hover:bg-accent has-checked:border-primary has-checked:bg-selected has-checked:text-selected-foreground">
+              <input type="radio" name="mode" value={mode} checked={selectedMode === mode} onChange={() => setMode(mode)} className="size-5 shrink-0 accent-primary" />
               {labels.modes[mode || 'none']}
             </label>
           ))}
@@ -122,7 +132,10 @@ export function WidgetForm({
           maxLength={500}
           spellCheck={false}
         />
-        <FormField name="jwksUrl" label={labels.jwksUrl} hint={labels.jwksUrlHint} defaultValue={values.jwksUrl} type="url" maxLength={500} spellCheck={false} />
+        <div hidden={selectedMode !== 'jwks'}>
+          <FormField name="jwksUrl" label={labels.jwksUrl} hint={labels.jwksUrlHint} defaultValue={values.jwksUrl}
+            type="url" disabled={selectedMode !== 'jwks'} required={selectedMode === 'jwks'} maxLength={500} spellCheck={false} />
+        </div>
         <div className="flex flex-col gap-1">
           <Label htmlFor="field-embedOrigins">{labels.embedOrigins}</Label>
           <Textarea
@@ -139,20 +152,20 @@ export function WidgetForm({
             {labels.embedOriginsHint}
           </p>
         </div>
-        <SubmitButton disabled={pending} className="self-start">
+        <SubmitButton disabled={pending} className="h-auto min-h-control max-w-full self-start whitespace-normal py-2">
           {labels.save}
         </SubmitButton>
       </form>
       <div className="flex flex-col items-start gap-2 border-t border-border pt-4">
         <p className="text-sm">
-          <span className="font-medium">{labels.secret}:</span> {hasSecret || secret ? labels.secretSet : labels.secretMissing}
+          <span className="font-medium">{labels.secret}:</span> {secretSet ? labels.secretSet : labels.secretMissing}
         </p>
-        {(hasSecret || secret) && (
+        {secretSet && (
           // Смена секрета только через подтверждение с последствием (аудит 06.12.2026, Н1), как у вебхуков.
           <div className="flex flex-col items-start gap-1">
             <Dialog open={confirming} onOpenChange={setConfirming}>
               <DialogTrigger asChild>
-                <Button variant="secondary" disabled={rotating}>
+                <Button variant="secondary" className="h-auto min-h-control max-w-full whitespace-normal py-2" disabled={pending}>
                   {labels.rotate}
                 </Button>
               </DialogTrigger>
@@ -162,15 +175,16 @@ export function WidgetForm({
                 <form
                   action={(formData) => {
                     setConfirming(false);
-                    rotate(formData);
+                    action(formData);
                   }}
                   className="flex flex-wrap justify-end gap-2"
                 >
                   <input type="hidden" name="code" value={code} />
+                  <input type="hidden" name="rotate" value="1" />
                   <DialogClose asChild>
                     <Button variant="secondary">{labels.rotateCancel}</Button>
                   </DialogClose>
-                  <SubmitButton variant="danger" disabled={rotating}>
+                  <SubmitButton variant="danger" disabled={pending}>
                     {labels.rotateConfirm}
                   </SubmitButton>
                 </form>

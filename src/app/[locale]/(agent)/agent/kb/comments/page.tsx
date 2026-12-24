@@ -1,4 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { SearchField } from '@/ui/components/SearchField';
+import { listQuery } from '@/lib/list-search';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -26,12 +28,13 @@ const DONE = ['published', 'rejected'] as const;
 const ERRORS = ['forbidden', 'not_found', 'conflict', 'invalid_input'] as const;
 
 export default async function KbCommentsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string }> }) {
+  const find = listQuery(await searchParams);
   const query = await searchParams;
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const k = await getTranslations('agent.kb.comments');
   const d = await getDates();
-  const comments = await listPendingComments(staff);
+  const comments = await listPendingComments(staff,find);
   const done = DONE.find((value) => value === query.done);
   const error = ERRORS.find((value) => value === query.error);
 
@@ -39,6 +42,7 @@ export default async function KbCommentsPage({ searchParams }: { searchParams: P
     <>
       <PageHeader title={k('title')} breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: k('kb'), href: '/agent/kb' }, { label: k('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
       <SectionNav {...await kbSectionNav(staff, 'comments')}>
+        <SearchField q={find} name="find" total={comments.length} />
         <div className="flex flex-col gap-6" data-testid="kb-comments">
           <p className="max-w-prose text-secondary-foreground">{k('intro')}</p>
           {done && <Alert tone="success">{k(`done.${done}`)}</Alert>}

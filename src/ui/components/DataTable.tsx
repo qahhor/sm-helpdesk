@@ -48,18 +48,18 @@ export type ThSort = { href: string; direction: 'asc' | 'desc' | null };
  * Заголовок колонки. sort: адрес, по которому таблица сортируется по этой колонке, и текущее направление
  * (null: таблица сортирована по другой колонке). Без sort колонка не сортируется и aria-sort не ставится.
  */
-export function Th({ sort, className, children, ...props }: ComponentProps<'th'> & { sort?: ThSort }) {
-  const base = 'h-row px-3 text-start align-middle font-semibold whitespace-nowrap text-secondary-foreground aria-[sort=ascending]:text-link aria-[sort=descending]:text-link';
+export function Th({ sort, numeric, className, children, ...props }: ComponentProps<'th'> & { sort?: ThSort; numeric?: boolean }) {
+  const base = 'h-row px-3 text-start align-middle text-caption font-semibold whitespace-nowrap text-secondary-foreground aria-[sort=ascending]:text-link aria-[sort=descending]:text-link';
   if (!sort) {
     return (
-      <th scope="col" className={cn(base, className)} {...props}>
+      <th scope="col" className={cn(base, numeric && 'text-end', className)} {...props}>
         {children}
       </th>
     );
   }
   const Icon = sort.direction === 'asc' ? ArrowUp : sort.direction === 'desc' ? ArrowDown : ArrowUpDown;
   return (
-    <th scope="col" aria-sort={sort.direction === 'asc' ? 'ascending' : sort.direction === 'desc' ? 'descending' : 'none'} className={cn(base, className)} {...props}>
+    <th scope="col" aria-sort={sort.direction === 'asc' ? 'ascending' : sort.direction === 'desc' ? 'descending' : 'none'} className={cn(base, numeric && 'text-end', className)} {...props}>
       <Link href={sort.href} className="inline-flex min-h-control-small items-center gap-1 rounded-control outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
         {children}
         <Icon className={cn('size-4 shrink-0', sort.direction ? 'text-foreground' : 'text-muted-foreground')} aria-hidden />
@@ -73,12 +73,12 @@ export function Tr({ selected = false, className, ...props }: ComponentProps<'tr
   return (
     <tr
       data-selected={selected ? '' : undefined}
-      className={cn('border-b border-border last:border-0', selected ? 'bg-selected' : 'motion-safe:transition-colors hover:bg-accent focus-within:bg-accent', className)}
+      className={cn('border-b border-border last:border-0', selected ? 'bg-selected text-selected-foreground' : 'motion-safe:transition-colors hover:bg-accent focus-within:bg-accent', className)}
       {...props}
     />
   );
 }
 
-export function Td({ className, ...props }: ComponentProps<'td'>) {
-  return <td className={cn('h-row px-3 py-2 align-middle', className)} {...props} />;
+export function Td({ numeric, className, ...props }: ComponentProps<'td'> & { numeric?: boolean }) {
+  return <td className={cn('h-row px-3 py-2 align-middle', numeric && 'text-end tabular-nums', className)} {...props} />;
 }

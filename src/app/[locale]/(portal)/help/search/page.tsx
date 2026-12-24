@@ -1,10 +1,13 @@
 import { localizedTitle } from '@/i18n/page-metadata';
-import { getLocale } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { getClientDates } from '@/i18n/dates';
 import type { Locale } from '@/i18n/locales';
 import { requireClientActor } from '@/modules/hdu/api';
 import { searchBoxLabels, searchResultsLabels } from '@/ui/kb/labels';
-import { SearchBox } from '@/ui/kb/SearchBox';
+import { ArrowLeft } from 'lucide-react';
+import { Link } from '@/i18n/navigation';
+import { PortalSearchBox } from '../_reader/HelpJourney';
+import { HelpColumns, HelpLinks } from '../_reader/HelpPanels';
 import { SearchResults } from '@/ui/kb/SearchResults';
 
 export const generateMetadata = localizedTitle('kb.search.page.meta', { index: false, follow: false });
@@ -16,10 +19,18 @@ export const generateMetadata = localizedTitle('kb.search.page.meta', { index: f
 export default async function HelpSearchPage() {
   await requireClientActor();
   const locale = (await getLocale()) as Locale;
+  const th = await getTranslations('client.help');
+  const search = await searchBoxLabels();
   return (
-    <>
-      <SearchBox zone="portal" locale={locale} labels={await searchBoxLabels()} />
+    <HelpColumns aside={<HelpLinks />}>
+      <div className="flex flex-col gap-2 rounded-card bg-card px-4 pt-2 pb-4 shadow-hairline">
+        <Link href="/help" className="inline-flex min-h-11 items-center gap-2 self-start rounded-control text-sm font-semibold text-link outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+          <ArrowLeft aria-hidden className="size-4" />
+          {th('all')}
+        </Link>
+        <PortalSearchBox labels={{ ...search, placeholder: th('placeholder') }} hero />
+      </div>
       <SearchResults zone="portal" locale={locale} timeZone={(await getClientDates()).timeZone} labels={await searchResultsLabels()} />
-    </>
+    </HelpColumns>
   );
 }

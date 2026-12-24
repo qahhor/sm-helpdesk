@@ -68,6 +68,8 @@ export async function AiMessage({ client, number, messageId, payload, createdOn,
   const d = await getClientDates();
   const when = d.dateTime(createdOn);
   const labels = tezLabels((key) => t(key as never));
+  // В истории у снятого решения нет кнопки перевода на сотрудника.
+  if (!actionable) labels.withdrawn = (await getTranslations('client.tickets.page'))('inactiveSolution');
   const needStaff: Choice = { choice: 'need_staff', label: t('actions.needStaff') };
   const buttons = (choices: Choice[]) => [...choices, needStaff].map((c) => <ChoiceForm key={`${c.choice}-${c.articleId ?? ''}`} number={number} messageId={messageId} c={c} />);
   // Срок в поясе клиента, как время сообщения (решение 0313): расчёт по календарю поддержки, показ момента у клиента.

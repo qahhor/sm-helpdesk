@@ -15,6 +15,17 @@ export async function staffHrmLinksTx(tx: Tx): Promise<StaffHrmLink[]> {
   return tx.select({ userId: staffHrm.userId, employeeId: staffHrm.employeeId }).from(staffHrm);
 }
 
+/** Только данные текущей привязки. После смены ID ждём новой сверки. */
+export async function readHrmWeekTx(tx: Tx, from: string, to: string) {
+  const d = staffWorkdays;
+  return tx.select({
+    userId: d.userId, employeeId: staffHrm.employeeId, day: d.day,
+    atWork: d.atWork, plannedMinutes: d.plannedMinutes, syncedOn: d.syncedOn,
+  }).from(d)
+    .innerJoin(staffHrm, and(eq(staffHrm.userId, d.userId), gte(d.syncedOn, staffHrm.createdOn)))
+    .where(and(gte(d.day, from), lte(d.day, to))).orderBy(d.day);
+}
+
 export async function staffOfEmployeeTx(tx: Tx, employeeId: number): Promise<string | null> {
   const [row] = await tx.select({ userId: staffHrm.userId }).from(staffHrm).where(eq(staffHrm.employeeId, employeeId)).limit(1);
   return row?.userId ?? null;
@@ -25,8 +36,8 @@ export async function linkStaffHrmTx(tx: Tx, input: { userId: string; employeeId
   await writeAudit(tx, { action: 'hrm.linked', objectType: 'user', objectId: input.userId, diff: { employeeId: input.employeeId } });
 }
 
-export async function unlinkStaffHrmTx(tx: Tx, userId: string): Promise<boolean> {
-  const removed = await tx.delete(staffHrm).where(eq(staffHrm.userId, userId)).returning({ employeeId: staffHrm.employeeId });
+export async function unlinkStaffHrmTx(tx: Tx, userId: string, expectedId?: number): Promise<boolean> {
+  const removed = await tx.delete(staffHrm).where(and(eq(staffHrm.userId, userId), expectedId === undefined ? undefined : eq(staffHrm.employeeId, expectedId))).returning({ employeeId: staffHrm.employeeId });
   if (removed.length === 0) return false;
   await writeAudit(tx, { action: 'hrm.unlinked', objectType: 'user', objectId: userId, diff: { employeeId: removed[0]!.employeeId } });
   return true;

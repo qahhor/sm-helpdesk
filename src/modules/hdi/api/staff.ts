@@ -39,6 +39,7 @@ const listInput = z.discriminatedUnion('tab', [
     orgId: z.uuid().optional(),
     org: z.string().max(BOARD_QUERY_MAX).optional(),
     q: z.string().max(BOARD_QUERY_MAX).optional(),
+    original: z.boolean().optional(),
     after: ideaNumber.optional(),
   }),
 ]);
@@ -51,13 +52,13 @@ export async function staffIdeaList(ctx: StaffContext, input: unknown): Promise<
     else if (data.org?.trim()) orgIds = await findOrgIds(ctx, data.org.trim());
   }
   const q = data.tab === 'all' ? data.q?.trim() || null : null;
-  const textIds = q ? await ideaTextIds(ctx.actor, q) : null;
+  const textIds = q && data.tab === 'all' && !data.original ? await ideaTextIds(ctx.actor, q) : null;
   const page = await withActor(ctx.actor, (tx) =>
     staffListTx(
       tx,
       data.tab === 'moderation'
         ? { tab: 'moderation', after: data.after ?? null }
-        : { tab: 'all', order: data.order, status: data.status ?? null, moduleId: data.moduleId ?? null, orgIds, q, after: data.after ?? null, textIds },
+        : { tab: 'all', order: data.order, status: data.status ?? null, moduleId: data.moduleId ?? null, orgIds, q, after: data.after ?? null, textIds, original: data.original },
     ),
   );
   const orgs = await orgSummaries(ctx, [...new Set(page.rows.map((row) => row.orgId))]);

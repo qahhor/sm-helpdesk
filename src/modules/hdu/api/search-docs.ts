@@ -1,4 +1,5 @@
 import 'server-only';
+import { nameCodes } from '@/lib/search';
 import { asc, gt, inArray, sql } from 'drizzle-orm';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
@@ -29,6 +30,7 @@ export async function buildOrgDocs(system: SystemActor, orgIds: readonly string[
         id: row.orgId,
         name: row.name,
         name_fold: foldText(row.name),
+        name_codes: nameCodes(row.name).join(' '),
         ...(row.inn ? { inn: row.inn } : {}),
         ...(row.external ? { external_company_id: row.external } : {}),
         state: row.state,
@@ -60,7 +62,7 @@ export async function buildPersonDocs(system: SystemActor, userIds: readonly str
       .from(authUser)
       .where(inArray(authUser.id, ids)),
   );
-  for (const user of users) out.set(user.id, [{ id: user.id, name: user.name, name_fold: foldText(user.name), version: Number(user.version) }]);
+  for (const user of users) out.set(user.id, [{ id: user.id, name: user.name, name_fold: foldText(user.name), name_codes: nameCodes(user.name).join(' '), version: Number(user.version) }]);
   return out;
 }
 

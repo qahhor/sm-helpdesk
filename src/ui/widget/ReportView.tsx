@@ -1,18 +1,17 @@
 'use client';
 
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Paperclip } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TezMark } from '@/ui/brand/TezMark';
 import { Alert } from '@/ui/components/alert';
 import { AnnouncementBanner, DismissIcon } from '@/ui/components/AnnouncementBanner';
 import { Button } from '@/ui/components/button';
-import { FilePicker } from '@/ui/components/file-picker';
 import { FormError, revealError } from '@/ui/components/FormError';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { browserDrafts, clearDraft, draftKey, loadDraft, saveDraft } from '@/ui/drafts';
-import { formatCalendar } from '@/i18n/format';
-import { useDeviceTimeZone } from '@/ui/shell/TimeZoneCookie';
+import type { KnownProblem } from './ReportProblem';
 import { fill, type FormModule, formModulesLoader, useWidget } from './session';
 import type { Suggestion } from './SuggestionCard';
 import { formatTicketRef } from '@/lib/ticket-ref';
@@ -34,10 +33,11 @@ const SUGGEST_DELAY_MS = 400;
 const SolutionPanel = lazy(() => import('./SolutionPanel').then((m) => ({ default: m.SolutionPanel })));
 const SuggestionCard = lazy(() => import('./SuggestionCard').then((m) => ({ default: m.SuggestionCard })));
 // Баннер известной проблемы появляется только после ответа подсказок: тоже отдельной загрузкой (план U2, шаг U2-7в).
-const KnownProblemBanner = lazy(() => import('@/ui/components/KnownProblemBanner').then((m) => ({ default: m.KnownProblemBanner })));
+const ReportProblem = lazy(() => import('./ReportProblem'));
+// Номер обращения и действия доступны и при обрыве сети после отправки. Отдельно грузим только текст со сроком.
+const ReportDeadline = lazy(() => import('./ReportDeadline').catch(() => ({ default: ({ fallback }: { fallback: string }) => fallback })));
 
 type Announcement = { id: string; kind: 'maintenance' | 'outage' | 'news'; title: string; body: string };
-type KnownProblem = { number: number; status: string; publicTitle: string; publicBody: string; workaround: { number: number; slug: string; title: string } | null };
 type ReportError = { field: 'description' | null; message: string };
 
 export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: number }) {
@@ -61,13 +61,43 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
   const [solution, setSolution] = useState<string | null>(null);
   const [created, setCreated] = useState<number | null>(null);
   const [due, setDue] = useState<string | null>(null);
-  const device = useDeviceTimeZone();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<ReportError | null>(null);
   const [queued, setQueued] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
   const inFlight = useRef(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const queue = useRef<File[]>([]);
+  const [picker, setPicker] = useState<typeof import('./ReportFiles') | null>(null);
+
+  // Нативный выбор, камера, вставка и перетаскивание доступны сразу. До подключения загрузчика
+  // храним и первые файлы, и один лишний для штатной ошибки о превышении лимита.
+  const collect = useCallback((files: FileList | null) => {
+    if (!files?.length) return;
+    setQueued(false);
+    setUploading(true);
+    if (!queue.current.length) {
+      void import('./ReportFiles').then(setPicker).catch(() => {
+        queue.current = [];
+        setUploading(false);
+        setError({ field: null, message: l['errors.upload'] ?? '' });
+      });
+    }
+    queue.current.push(...Array.from(files).slice(0, maxFiles + 1 - queue.current.length));
+  }, [l, maxFiles]);
+
+  const formVisible = created === null && !solution && (!problem || otherProblem);
+  useEffect(() => {
+    if (picker || !formVisible) return;
+    const paste = (event: ClipboardEvent) => {
+      if (!event.clipboardData?.files.length) return;
+      event.preventDefault();
+      collect(event.clipboardData.files);
+    };
+    document.addEventListener('paste', paste);
+    return () => document.removeEventListener('paste', paste);
+  }, [collect, picker, formVisible]);
 
   useEffect(() => {
     if (error) revealError(error.field === 'description' ? textarea.current : errorSummary.current);
@@ -132,7 +162,7 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
 
   const context = () => ({ moduleCode: hints.module, screen: hints.form, version: hints.appVersion, errorCode: hints.errorCode, errorText: hints.errorText });
   const submit = async () => {
-    if (inFlight.current) return;
+    if (inFlight.current || uploading || queue.current.length) return;
     if (description.trim() === '') {
       setQueued(false);
       setError({ field: 'description', message: l['report.errors.description'] ?? '' });
@@ -216,16 +246,18 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
     setItems([]);
   };
 
-  if (created !== null)
+  if (created !== null) {
+    const number = formatTicketRef(created);
+    const status = fill(l[already ? 'problems.already' : 'report.created'] ?? '', { number });
     return (
       <section className="flex flex-col items-center gap-3 py-6 text-center" data-testid="widget-created">
         <TezMark size={64} />
         <p className="font-semibold" role="status">
-          {already
-            ? fill(l['problems.already'] ?? '', { number: formatTicketRef(created) })
-            : due
-              ? fill(l['report.createdDue'] ?? '', { number: formatTicketRef(created), when: formatCalendar(new Date(due), w.locale === 'uz' || w.locale === 'en' ? w.locale : 'ru', new Date(), device) })
-              : fill(l['report.created'] ?? '', { number: formatTicketRef(created) })}
+          {due && !already ? (
+            <Suspense fallback={status}>
+              <ReportDeadline number={number} due={due} fallback={status} />
+            </Suspense>
+          ) : status}
         </p>
         <Button onClick={() => w.nav.ticket(created)}>{l['report.toTickets']}</Button>
         <Button variant="secondary" onClick={reset}>
@@ -233,6 +265,7 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
         </Button>
       </section>
     );
+  }
 
   if (solution)
     return (
@@ -275,33 +308,9 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
 
       {problem && !otherProblem && (
         <Suspense fallback={null}>
-        <KnownProblemBanner
-          testId="widget-known-problem"
-          heading={l['problems.heading'] ?? ''}
-          title={problem.publicTitle}
-          status={fill(l['problems.status'] ?? '', { status: l[`problems.statuses.${problem.status}`] ?? '' })}
-          workaround={
-            problem.workaround
-              ? {
-                  label: l['problems.workaround'] ?? '',
-                  link: (
-                    <Button variant="secondary" size="small" onClick={() => setSolution(`${problem.workaround!.number}-${problem.workaround!.slug}`)}>
-                      {l['problems.openWorkaround']}
-                    </Button>
-                  ),
-                }
-              : null
-          }
-        >
-          {error?.field === null && <FormError ref={errorSummary}>{error.message}</FormError>}
-          <Button onClick={() => void affected(problem.number)} disabled={sending} aria-busy={sending || undefined}>
-            {sending ? l['problems.sending'] : l['problems.affected']}
-          </Button>
-          <p className="text-sm">{l['problems.affectedHint']}</p>
-          <Button variant="ghost" className="self-start" onClick={() => setOtherProblem(true)}>
-            {l['problems.other']}
-          </Button>
-        </KnownProblemBanner>
+          <ReportProblem problem={problem} sending={sending} onOpen={setSolution} onAffected={() => void affected(problem.number)} onOther={() => setOtherProblem(true)}>
+            {error?.field === null && <FormError ref={errorSummary}>{error.message}</FormError>}
+          </ReportProblem>
         </Suspense>
       )}
 
@@ -373,22 +382,21 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
             </Select>
           </div>
         )}
-        <FilePicker
-          accept={accept}
-          maxFiles={maxFiles}
-          labels={{
-            add: l['files.add'] ?? '',
-            hint: l['files.hint'] ?? '',
-            remove: l['files.remove'] ?? '',
-            uploading: l['files.uploading'] ?? '',
-            ready: l['files.ready'] ?? '',
-            failed: l['files.failed'] ?? '',
-            errors: Object.fromEntries(['too_many_files', 'file_not_allowed', 'file_too_large', 'rate_limited', 'upload'].map((code) => [code, l[`errors.${code}`] ?? ''])),
-          }}
-          onBusyChange={setUploading}
-          onReadyChange={setAttachmentIds}
-          requestHeaders={w.authHeaders}
-        />
+        {picker ? (
+          <picker.ReportFiles accept={accept} maxFiles={maxFiles} takeInitialFiles={() => queue.current.splice(0)}
+            onFilesEdited={() => setQueued(false)} onBusyChange={setUploading} onReadyChange={setAttachmentIds} />
+        ) : (
+          <div className="flex flex-col gap-2 rounded-control border border-dashed border-input p-3"
+            onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); collect(event.dataTransfer.files); }}>
+            <input ref={fileInput} type="file" accept={accept} multiple className="sr-only" tabIndex={-1} aria-hidden
+              onChange={event => { collect(event.target.files); event.target.value = ''; }} />
+            <Button variant="secondary" className="self-start" onClick={() => fileInput.current?.click()}>
+              <Paperclip className="size-4" aria-hidden />
+              {l['files.add']}
+            </Button>
+            <p className="text-sm text-muted-foreground">{l['files.hint']}</p>
+          </div>
+        )}
         {uploading && <p className="text-sm text-muted-foreground">{l['files.busy']}</p>}
         <Button type="submit" disabled={sending || uploading} aria-busy={sending || undefined}>
           {sending ? l['report.sending'] : l['report.submit']}

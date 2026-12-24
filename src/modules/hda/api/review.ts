@@ -1,13 +1,14 @@
 import 'server-only';
+import { searchText } from '@/db/search';
 import { runOfMessageTx } from '../core/runs';
 import { requireStaff } from './guards';
 import { REVIEW_ROLES } from '../roles';
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, notInArray, or, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { cleanUserText } from '@/modules/hdc/pref';
-import { aiAnswerMessage, aiMessagesOfRuns, lowRatedAiTickets, ticketsForAiReview } from '@/modules/hdt/api/ai-review';
+import { reviewTicketIds, aiAnswerMessage, aiMessagesOfRuns, lowRatedAiTickets, ticketsForAiReview } from '@/modules/hdt/api/ai-review';
 import { HdaError } from '../error';
 import { AI_FLAG_REASONS, AI_HANDOFF_REASONS, AI_REVIEW_RESULTS, AI_REVIEW_SAMPLE_DAYS, AI_REVIEW_SAMPLE_SIZE, type AiFlagReason, type AiHandoffReason, type AiReviewResult } from '../pref';
 import { aiRuns } from '../schema';
@@ -100,6 +101,7 @@ export type AiReviewRow = {
   runId: string;
   ticketId: string;
   number: number;
+  title: string;
   solutionId: string | null;
   /** Номер показанного решения из найденных этим вызовом. */
   solutionNumber: number | null;
@@ -122,16 +124,22 @@ export type AiReviewRow = {
 export const AI_REVIEW_LISTS = ['flagged', 'low_rated', 'sample'] as const;
 export type AiReviewList = (typeof AI_REVIEW_LISTS)[number];
 
+export const REVIEW_SCOPES = ['open','all','reviewed',...AI_REVIEW_RESULTS] as const;
+export type ReviewScope = (typeof REVIEW_SCOPES)[number];
+export type ReviewCounts = Record<'open' | AiReviewResult, number>;
+export const reviewCursor = z.string().refine(value => {
+  const parts = value.split(',');
+  return parts.length === 2 && z.iso.datetime().safeParse(parts[0]).success && z.uuid().safeParse(parts[1]).success;
+});
 const REVIEW_PAGE = 100;
 const reviewInput = z.strictObject({
+  q: z.string().trim().max(100).optional(),
   list: z.enum(AI_REVIEW_LISTS).default('flagged'),
-  /** open: только неразобранные (по умолчанию), all: все. */
-  scope: z.enum(['open', 'all']).default('open'),
+  scope: z.enum(REVIEW_SCOPES).default('open'),
+  reason: z.enum(AI_FLAG_REASONS).optional(),
+  decision: z.enum(['answer','clarify']).optional(),
   /** Курсор списка: время (отметки у отмеченных, вызова у остальных) и вызов последней строки прошлой страницы, "ISO,uuid". */
-  before: z
-    .string()
-    .regex(/^[0-9T:.\-]+Z,[0-9a-f-]{36}$/)
-    .optional(),
+  before: reviewCursor.optional(),
   limit: z.int().min(1).max(REVIEW_PAGE).optional(),
 });
 
@@ -140,17 +148,21 @@ const reviewInput = z.strictObject({
  * одном списке: отмеченный не попадает в оценки и выборку, ответ в обращении с низкой оценкой не попадает в выборку.
  * HDA1, часть Д (находка Б8): по умолчанию только неразобранные, от новых к старым.
  */
-export async function aiReviewList(ctx: StaffContext, input: unknown = {}): Promise<{ rows: AiReviewRow[]; nextBefore: string | null }> {
+export async function aiReviewList(ctx: StaffContext, input: unknown = {}): Promise<{ rows: AiReviewRow[]; nextBefore: string | null; totals: ReviewCounts }> {
   requireStaff(ctx);
   const parsedInput = reviewInput.safeParse(input);
   if (!parsedInput.success) throw new HdaError('invalid_input');
-  const { list, scope, before } = parsedInput.data;
+  const { list, scope, before, q, reason, decision } = parsedInput.data;
   const limit = parsedInput.data.limit ?? (list === 'sample' ? AI_REVIEW_SAMPLE_SIZE : REVIEW_PAGE);
-  const open = scope === 'open' ? isNull(aiRuns.reviewResult) : undefined;
+  const status = scope === 'open' ? isNull(aiRuns.reviewResult)
+    : scope === 'reviewed' ? isNotNull(aiRuns.reviewResult)
+    : scope === 'all' ? undefined : eq(aiRuns.reviewResult, scope);
   // Время курсора: отметка у отмеченных, вызов у остальных.
   const at = list === 'flagged' ? aiRuns.flaggedOn : aiRuns.createdOn;
   const [beforeOn, beforeRun] = before ? before.split(',') : [];
-  const after = beforeOn && beforeRun ? or(lt(at, new Date(beforeOn)), and(eq(at, new Date(beforeOn)), lt(aiRuns.runId, beforeRun))) : undefined;
+  // Сравнение на стороне PostgreSQL сохраняет микросекунды, в том числе для соседних ответов.
+  const after = beforeOn && beforeRun
+    ? sql`(${at}, ${aiRuns.runId}) < (${beforeOn}::timestamptz, ${beforeRun}::uuid)` : undefined;
   const lowIds = list === 'flagged' ? [] : await lowRatedAiTickets(ctx);
   const select = {
     runId: aiRuns.runId,
@@ -163,27 +175,42 @@ export async function aiReviewList(ctx: StaffContext, input: unknown = {}): Prom
     flagComment: aiRuns.flagComment,
     reviewResult: aiRuns.reviewResult,
     createdOn: aiRuns.createdOn,
-    flaggedOn: aiRuns.flaggedOn,
+    cursorAt: sql<string>`to_char(${at} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
   };
-  const where =
-    list === 'flagged'
-      ? and(isNotNull(aiRuns.flaggedBy), open, after)
-      : list === 'low_rated'
-        ? lowIds.length > 0
-          ? and(inArray(aiRuns.ticketId, lowIds), eq(aiRuns.decision, 'answer'), isNull(aiRuns.flaggedBy), open, after)
-          : null
-        : and(
-            eq(aiRuns.decision, 'answer'),
-            gte(aiRuns.createdOn, sql`now() - make_interval(days => ${AI_REVIEW_SAMPLE_DAYS})`),
-            isNull(aiRuns.flaggedBy),
-            lowIds.length > 0 ? notInArray(aiRuns.ticketId, lowIds) : undefined,
-            open,
-            after,
-          );
-  const rows = where === null ? [] : await withActor(ctx.actor, (tx) => tx.select(select).from(aiRuns).where(where).orderBy(desc(at), desc(aiRuns.runId)).limit(limit));
-  const last = rows.length === limit ? rows.at(-1) : undefined;
-  const lastAt = last ? (list === 'flagged' ? last.flaggedOn : last.createdOn) : null;
-  const nextBefore = last && lastAt ? `${lastAt.toISOString()},${last.runId}` : null;
+  const totals: ReviewCounts = {open:0, solution_fixed:0, threshold_raised:0, no_change:0};
+  if (list === 'low_rated' && lowIds.length === 0) return {rows:[], totals, nextBefore:null};
+  const group = list === 'flagged' ? isNotNull(aiRuns.flaggedBy) : and(
+    eq(aiRuns.decision, 'answer'),
+    isNull(aiRuns.flaggedBy),
+    list === 'low_rated' ? inArray(aiRuns.ticketId, lowIds) : and(
+      gte(aiRuns.createdOn, sql`now() - make_interval(days => ${AI_REVIEW_SAMPLE_DAYS})`),
+      lowIds.length ? notInArray(aiRuns.ticketId, lowIds) : undefined,
+    ),
+  );
+  // Считаем ответы, а не обращения. Фильтр итога и курсор не меняют основание процентов.
+  const match = and(
+    group,
+    sql`${aiRuns.ticketId} in (${reviewTicketIds(ctx)})`,
+    reason ? eq(aiRuns.flagReason, reason) : undefined,
+    decision ? eq(aiRuns.decision, decision) : undefined,
+    q ? or(
+      sql`${aiRuns.ticketId} in (${reviewTicketIds(ctx,q)})`,
+      searchText(aiRuns.flagComment,q), searchText(aiRuns.flagReason,q),
+    ) : undefined,
+  );
+  const batch = await withActor(ctx.actor, async tx => {
+    const groups = await tx.select({result:aiRuns.reviewResult, count:sql<number>`count(*)::int`})
+      .from(aiRuns).where(match).groupBy(aiRuns.reviewResult);
+    for (const row of groups) {
+      if (row.result === null) totals.open = row.count;
+      else if ((AI_REVIEW_RESULTS as readonly string[]).includes(row.result)) totals[row.result as AiReviewResult] = row.count;
+    }
+    return tx.select(select).from(aiRuns).where(and(match,status,after))
+      .orderBy(desc(at),desc(aiRuns.runId)).limit(limit+1);
+  });
+  const rows = batch.slice(0,limit);
+  const last = batch.length > limit ? rows.at(-1) : undefined;
+  const nextBefore = last?.cursorAt ? `${last.cursorAt},${last.runId}` : null;
   const ids = rows.flatMap((r) => (r.ticketId ? [r.ticketId] : []));
   const [facts, messages] = await Promise.all([
     ticketsForAiReview(ctx, ids),
@@ -192,17 +219,20 @@ export async function aiReviewList(ctx: StaffContext, input: unknown = {}): Prom
   const result = rows.flatMap((r): AiReviewRow[] => {
     const ticket = r.ticketId ? facts.get(r.ticketId) : undefined;
     if (!r.ticketId || !ticket) return [];
+    const message = messages.get(r.runId);
     return [
       {
         runId: r.runId,
         ticketId: r.ticketId,
         number: ticket.number,
+        title: ticket.title,
         solutionId: r.solutionId,
-        solutionNumber: r.found?.find((f) => f.articleId === r.solutionId)?.number ?? null,
+        solutionNumber: message?.solution && message.solution.id === r.solutionId ? message.solution.number
+          : r.found?.find((f) => f.articleId === r.solutionId)?.number ?? null,
         decision: r.decision === 'answer' || r.decision === 'clarify' ? r.decision : null,
         confidence: r.confidence === null ? null : Number(r.confidence),
         handoffReason: (AI_HANDOFF_REASONS as readonly string[]).includes(ticket.aiHandoffReason ?? '') ? (ticket.aiHandoffReason as AiHandoffReason) : null,
-        messageId: messages.get(r.runId) ?? null,
+        messageId: message?.messageId ?? null,
         flagReason: (AI_FLAG_REASONS as readonly string[]).includes(r.flagReason ?? '') ? (r.flagReason as AiFlagReason) : null,
         flagComment: r.flagComment,
         reviewResult: (AI_REVIEW_RESULTS as readonly string[]).includes(r.reviewResult ?? '') ? (r.reviewResult as AiReviewResult) : null,
@@ -211,7 +241,8 @@ export async function aiReviewList(ctx: StaffContext, input: unknown = {}): Prom
       },
     ];
   });
-  return { rows: result, nextBefore };
+  return { rows: result, nextBefore, totals };
 }
 
+export { REVIEW_ROLES };
 export { isHdaError } from '../error';

@@ -1,4 +1,5 @@
 import 'server-only';
+import { searchText } from '@/db/search';
 import { and, eq, inArray, isNotNull, notInArray, sql } from 'drizzle-orm';
 import type { ClientActor, StaffActor, SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
@@ -107,7 +108,7 @@ export async function searchKbAs(actor: SearchActor, input: KbSearchInput): Prom
   ]);
   // Организация без модулей и версии: выдача и поля прежние.
   const fit = smartup && (smartup.moduleIds.length > 0 || smartup.version) ? smartup : null;
-  const found = await withActor(actor, (tx) => hybridSearchTx(tx, { text, vector, locales, audiences, ...(words ? { words } : {}), ...(input.spaces ? { spaces: input.spaces } : {}) }));
+  const found = await withActor(actor, (tx) => hybridSearchTx(tx, { text, manual: !input.like, vector, locales, audiences, ...(words ? { words } : {}), ...(input.spaces ? { spaces: input.spaces } : {}) }));
   if (words) await noteDrops(actor, words, found);
 
   // Статья один раз: из её языков строка с большей оценкой, при равной язык, стоящий раньше в цепочке.
@@ -224,7 +225,8 @@ export async function suggestTitlesAs(actor: SearchActor, input: { prefix: strin
   // текст не меняет: сравнение то же, что раньше (строчные буквы, часть строки).
   // План HDK2, М24: сведённый заголовок хранится в title_key (миграция 0551): функция не считается на каждой строке.
   // Набранное сводится один раз на язык: у узбекского своей функцией, у русского и английского она текст не меняет.
-  const at = sql<number>`strpos(${kbSearchDocuments.titleKey}, case when ${kbSearchDocuments.locale} = 'uz' then lower(app.hdk_search_text('uz', ${prefix}::text)) else lower(${prefix}::text) end)`;
+  const direct = sql<number>`strpos(${kbSearchDocuments.titleKey}, case when ${kbSearchDocuments.locale} = 'uz' then lower(app.hdk_search_text('uz', ${prefix}::text)) else lower(${prefix}::text) end)`;
+  const at = sql<number>`case when ${direct} > 0 then ${direct} when ${searchText(kbPublished.title, prefix)} then 10000 else 0 end`;
   const rows = await withActor(actor, (tx) =>
     tx
       .select({

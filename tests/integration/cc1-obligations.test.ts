@@ -156,6 +156,10 @@ test('П17. Очередь перезвона использует срок об
     [ticketId],
   );
   const board = () => contactBoard(care, { orgId });
+  await pools.root.query("update hdt_tickets set first_response_due_on=now()-interval '1 minute' where ticket_id=$1", [ticketId]);
+  const waiting = await contactBoard(care, { status: 'overdue', search: '#' + f.tickets.aOrg.number });
+  expect(waiting.callbacks.map(c => c.ticketId)).toEqual([ticketId]);
+  expect((await contactBoard(care, { day: '2099-01-01' })).callbacks).toHaveLength(0);
   expect((await board()).callbacks.map((c) => c.ticketId)).toEqual([ticketId]);
   const caller = await contactCallChecks(care);
   const accountId = await channelAccount('pbx');

@@ -1,9 +1,11 @@
 'use server';
 
+import { deskParams } from './desk';
 import { refresh } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { campaignParams } from './campaigns';
 import { getLocale } from 'next-intl/server';
-import { requireStaffActor } from '@/modules/hdu/api';
+import { pageMembersForStaff, requireStaffActor } from '@/modules/hdu/api';
 import { exportContacts } from '@/modules/hdt/api/contact-report';
 import { taskCallAdapter } from '@/modules/hdh/api/calls';
 import { dialForTask, recoverDial } from '@/modules/hdt/api/contact-dial';
@@ -11,12 +13,19 @@ import { changeConsent } from '@/modules/hdt/api/contact-consent';
 import { reviewRecordingCheck } from '@/modules/hdh/api/contact-qa';
 import { saveReviewDraft, acknowledgeReview } from '@/modules/hdt/api/contact-quality';
 import { contactCallChecks, incomingContactsTx } from '@/modules/hdh/api/contact-calls';
-import { contactCommand, isHdtError, checks } from '@/modules/hdt/api/contacts';
+import { canChooseParticipant, contactCommand, isHdtError, checks } from '@/modules/hdt/api/contacts';
 import { signLab } from '@/modules/hdt/api/contact-lab';
 import { queueTraining, stageImport, finishImport, cancelContactJob } from '@/modules/hdt/api/contact-jobs';
 import { previewCampaign, changeCampaign } from '@/modules/hdt/api/contact-campaigns';
 import { reviewContact, QA_CRITERIA } from '@/modules/hdt/api/contact-quality';
 import { isHdrError } from '@/modules/hdr/api/contact-scripts';
+
+export async function findParticipants(orgId: string, query: string, after?: string) {
+  const ctx = await requireStaffActor();
+  if (typeof query !== 'string' || query.length > 100 || !(await canChooseParticipant(ctx, orgId))) return null;
+  const { members, next } = await pageMembersForStaff(ctx, orgId, { q: query, state: 'active', after, limit: 50 });
+  return { rows: members.map(({ userId, name }) => ({ id: userId, name })), next };
+}
 
 export async function exportReport(filters: unknown) {
   return exportContacts(await requireStaffActor(), filters);
@@ -268,6 +277,8 @@ export async function submitContact(data: FormData) {
       const result = await contactCommand(ctx, cmd, cmd.callId ? (await contactCallChecks(ctx)).answered : undefined);
       if (['start', 'insert', 'save', 'finish', 'transfer', 'changeScript', 'ended', 'reconcile'].includes(kind))
         target.set('id', result.id);
+      else if (['create', 'claim', 'assign', 'reschedule', 'attempt', 'setPerson', 'fulfil', 'cancel'].includes(kind))
+        target.set('taskId', kind === 'create' ? result.id : id);
       else target.set('orgId', orgId);
     }
   } catch (error) {
@@ -281,5 +292,14 @@ export async function submitContact(data: FormData) {
     refresh();
     return;
   }
-  redirect(base + '?' + target.toString());
+  if (target.get('view') === 'campaigns') {
+    const previous = new URLSearchParams(read('campaignBack').slice(0,2048));
+    const clean = campaignParams(k => previous.get(k) || undefined, Number(previous.get('listPage')));
+    for (const [key, value] of clean) target.set(key, value);
+  }
+  const back = deskParams(read('back'));
+  if (back.size && (target.has('id') || target.has('taskId'))) target.set('back', back.toString());
+  const review = ['ackReview', 'reviewDraft', 'review', 'dispute'].includes(kind);
+  if (review && read('page')) target.set('page', read('page'));
+  redirect(base + '?' + target.toString() + (review && back.get('view') !== 'review' ? '#quality' : ''));
 }

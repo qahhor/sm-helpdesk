@@ -106,6 +106,15 @@ export async function searchSettingsText(ctx: StaffContext): Promise<SearchSetti
   };
 }
 
+/** Предварительная проверка использует тот же разбор, что и запись. Значения клиенту не передаём. */
+export function checkSearchSetting(ctx: StaffContext, value: unknown): { ok: true } | { ok: false; line: number } {
+  requireAdmin(ctx);
+  const parsed = input.safeParse(value);
+  if (!parsed.success) throw new HdkError('invalid_input');
+  const result = parse(parsed.data.kind, parsed.data.text);
+  return result.ok ? { ok: true } : result;
+}
+
 /** Сохраняет один набор целиком. Неверная строка: номер строки, ничего не сохраняется. */
 export async function saveSearchSetting(ctx: StaffContext, value: unknown): Promise<{ ok: true } | { ok: false; line: number }> {
   requireAdmin(ctx);

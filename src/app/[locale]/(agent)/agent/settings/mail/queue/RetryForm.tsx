@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 
 // "Отправить снова" с подтверждением: отправка письма необратима, окно называет число выбранных писем. Флажки стоят в
@@ -12,6 +12,7 @@ export const RETRY_FORM = 'mail-queue-retry';
 
 export type RetryLabels = {
   intro: string;
+  selected: string;
   open: string;
   /** Заголовок окна по числу писем: titles[n] для n писем, от 0 до предела повтора. */
   titles: string[];
@@ -29,15 +30,30 @@ function selected(): number {
   return new Set([...boxes].map((box) => box.value)).size;
 }
 
-export function RetryForm({ action, labels }: { action: (form: FormData) => Promise<void>; labels: RetryLabels }) {
+export function RetryForm({ action, labels, fields }: { fields: Record<string, string>; action: (form: FormData) => Promise<void>; labels: RetryLabels }) {
   // null: окно ещё не открывалось (без скриптов число не посчитать, подтверждение остаётся).
   const [count, setCount] = useState<number | null>(null);
+  // Обе раскладки отображают один выбор даже после поворота экрана.
+  useEffect(() => {
+    const sync = (event: Event) => {
+      const source = event.target;
+      if (!(source instanceof HTMLInputElement) || source.name !== 'ids' || source.getAttribute('form') !== RETRY_FORM) return;
+      for (const input of document.querySelectorAll<HTMLInputElement>('input[name="ids"][form="mail-queue-retry"]')) {
+        if (input.value === source.value) input.checked = source.checked;
+      }
+      setCount(selected());
+    };
+    document.addEventListener('change', sync);
+    return () => document.removeEventListener('change', sync);
+  }, []);
   return (
-    <div className="flex flex-col items-start gap-2">
-      <p className="text-sm text-secondary-foreground">{labels.intro}</p>
+    <div className="tablet:sticky tablet:bottom-2 z-sticky flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-card p-3">
+      <p className="min-w-0 flex-1 basis-56 text-sm text-secondary-foreground">
+        {count ? <span aria-live="polite" className="font-semibold text-foreground">{labels.selected} {count}</span> : labels.intro}
+      </p>
       <ConfirmDialog
         action={action}
-        fields={{}}
+        fields={fields}
         formId={RETRY_FORM}
         tone="primary"
         triggerVariant="secondary"

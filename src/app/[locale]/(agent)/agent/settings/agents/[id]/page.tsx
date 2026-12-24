@@ -1,3 +1,8 @@
+import { ArrowLeft, History, ShieldCheck, Zap } from 'lucide-react';
+import { Link } from '@/i18n/navigation';
+import { buttonVariants } from '@/ui/components/button';
+import { FocusNotice } from '@/ui/components/FocusNotice';
+import { fromParams, href } from '../directory';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -47,7 +52,9 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
   const c = await getTranslations('common');
   const d = await getDates();
   const locale = await getLocale();
-  const here = `/agent/settings/agents/${token.tokenId}`;
+  const selection = fromParams(query);
+  const fields = { tokenId: token.tokenId, ...selection };
+  const here = href(selection, token.tokenId);
   const reauthHref = `/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}${here}`)}`;
   const [form, log] = await Promise.all([tokenFormProps('edit'), agentToolCalls(staff, { tokenId: token.tokenId, cursor })]);
   const time = (value: Date) => d.dateTime(value);
@@ -59,7 +66,7 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
         breadcrumbs={[
           { label: t('home.title'), href: '/agent' },
           { label: t('settings.title'), href: '/agent/settings' },
-          { label: a('title'), href: '/agent/settings/agents' },
+          { label: a('title'), href: href(selection) },
           { label: token.name },
         ]}
         breadcrumbsLabel={t('breadcrumbs')}
@@ -68,16 +75,16 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
           revoked ? undefined : (
             <ConfirmDialog
               action={revokeTokenAction}
-              fields={{ tokenId: token.tokenId }}
+              fields={fields}
               labels={{ open: a('revoke.open'), title: a('revoke.title', { name: token.name }), text: a('revoke.text'), confirm: a('revoke.confirm'), cancel: a('revoke.cancel'), close: a('revoke.close') }}
             />
           )
         }
       />
       <SettingsLayout {...await settingsNav('agents')}>
-        {done && DONE.has(done) && <Alert tone="success">{a(`done.${done}`)}</Alert>}
+        {done && DONE.has(done) && <FocusNotice dropParams={['done']}><Alert tone="success">{a(`done.${done}`)}</Alert></FocusNotice>}
         {error && ERRORS.has(error) && (
-          <Alert tone="danger">
+          <FocusNotice dropParams={['error']}><Alert tone="danger">
             {a(`errors.${error}`)}
             {error === 'stale_session' && (
               <>
@@ -87,33 +94,47 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
                 </a>
               </>
             )}
-          </Alert>
+          </Alert></FocusNotice>
         )}
-        <Card>
-          <CardContent className="flex flex-col gap-2 pt-4 text-sm">
+        <Card className="@container min-w-0">
+          <CardContent className="flex flex-col gap-4 pt-4 text-sm">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusLabel tone={STATE_TONES[token.state]}>{a(`states.${token.state}`)}</StatusLabel>
-              <span className="text-muted-foreground">{a('last4', { last4: token.last4 })}</span>
+              <StatusLabel tone={STATE_TONES[token.state]}>{a('states.' + token.state)}</StatusLabel>
+              {token.isEventParent && <StatusLabel tone="teal">{a('eventParent.mark')}</StatusLabel>}
+              <span className="text-secondary-foreground">{a('last4', { last4: token.last4 })}</span>
+              <Link href={href(selection)} className="ms-auto inline-flex min-h-control items-center gap-1 font-medium text-link hover:underline">
+                <ArrowLeft aria-hidden className="size-4" />{a('ui.back')}
+              </Link>
             </div>
-            <dl className="grid gap-x-6 gap-y-1 tablet:grid-cols-[max-content_1fr]">
-              <dt className="text-muted-foreground">{a('columns.expiresAt')}</dt>
-              <dd>{d.date(token.expiresAt)}</dd>
-              <dt className="text-muted-foreground">{a('columns.lastUsedAt')}</dt>
-              <dd>{token.lastUsedAt ? d.calendar(token.lastUsedAt) : a('never')}</dd>
-              <dt className="text-muted-foreground">{a('columns.calls')}</dt>
-              <dd className="tabular-nums">{a('callsOf', { calls: token.callsToday, limit: token.dailyLimit })}</dd>
-              {token.revokedAt && (
-                <>
-                  <dt className="text-muted-foreground">{a('revokedAt')}</dt>
-                  <dd>{time(token.revokedAt)}</dd>
-                </>
-              )}
+            <dl className="grid gap-3 wrap-anywhere @sm:grid-cols-2 @3xl:grid-cols-4">
+              {[
+                [a(revoked ? 'ui.previous' : 'columns.tools'), a('toolCounts', { read: token.readTools, write: token.writeTools })],
+                [a(token.revokedAt ? 'revokedAt' : 'columns.expiresAt'), time(token.revokedAt ?? token.expiresAt)],
+                [a('columns.lastUsedAt'), token.lastUsedAt ? time(token.lastUsedAt) : a('never')],
+                [a('columns.calls'), a('callsOf', { calls: token.callsToday, limit: token.dailyLimit })],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-xs text-secondary-foreground">{label}</dt>
+                  <dd className="mt-1 font-semibold tabular-nums">{value}</dd>
+                </div>
+              ))}
             </dl>
+            {token.state !== 'active' && <Alert live={false}>{a(revoked ? 'ui.revoked' : 'ui.expired')}</Alert>}
+            {token.state === 'active' && token.callsToday >= token.dailyLimit && <p className="font-semibold text-label-orange-fg">{a('ui.full')}</p>}
+            {revoked ? (
+              <div className="flex flex-wrap gap-1">{token.tools.map(tool => <StatusLabel key={tool} tone="gray" className="whitespace-normal">{a('tools.' + tool)}</StatusLabel>)}</div>
+            ) : (
+              <nav aria-label={a('ui.details')} className="flex flex-wrap gap-2 border-t border-border pt-3">
+                <a href="#access" className={buttonVariants({ variant: 'secondary' })}><ShieldCheck aria-hidden className="size-4" />{a('ui.change')}</a>
+                {token.state === 'active' && <a href="#events" className={buttonVariants({ variant: 'secondary' })}><Zap aria-hidden className="size-4" />{a('ui.events')}</a>}
+                <a href="#calls" className={buttonVariants({ variant: 'secondary' })}><History aria-hidden className="size-4" />{a('ui.log')}</a>
+              </nav>
+            )}
           </CardContent>
         </Card>
 
         {!revoked && (
-          <Card>
+          <Card id="access" className="@container min-w-0 scroll-mt-header">
             <CardHeader>
               <h2 className="text-base font-semibold">{a('form.editTitle')}</h2>
             </CardHeader>
@@ -123,9 +144,8 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
                 key={token.modifiedOn.toISOString()}
                 tokenId={token.tokenId}
                 defaults={{ name: token.name, tools: token.tools, allowedIps: token.allowedIps.join('\n'), expiresAt: token.expiresAt.toISOString().slice(0, 10), dailyLimit: String(token.dailyLimit) }}
-                readTools={form.readTools}
-                writeTools={form.writeTools}
-                labels={form.labels}
+                {...form}
+                selection={selection}
                 reauthHref={reauthHref}
                 tokenHref={`/${locale}/agent/settings/agents`}
               />
@@ -134,7 +154,7 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
         )}
 
         {token.state === 'active' && (
-          <Card>
+          <Card id="events" className="scroll-mt-header">
             <CardHeader>
               <h2 className="text-base font-semibold">{a('eventParent.title')}</h2>
             </CardHeader>
@@ -143,7 +163,7 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
               {/* Смена получателя событий агента с подтверждением (HDA1, часть Е, находка У12). */}
               <ConfirmDialog
                 action={eventParentAction}
-                fields={{ tokenId: token.tokenId, ...(token.isEventParent ? { clear: '1' } : {}) }}
+                fields={{ ...fields, ...(token.isEventParent ? { clear: '1' } : {}) }}
                 tone="primary"
                 triggerVariant="secondary"
                 testId="token-event-parent-open"
@@ -160,34 +180,35 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
           </Card>
         )}
 
-        <Card>
+        <Card id="calls" className="@container min-w-0 scroll-mt-header">
           <CardContent className="flex flex-col gap-3 pt-4">
-            <h2 className="text-lg font-semibold">{a('calls.title')}</h2>
+            <h2 className="text-base font-semibold">{a('calls.title')}</h2>
             <p className="text-sm text-secondary-foreground">{a('calls.intro')}</p>
             {log.items.length === 0 ? (
               <p className="text-sm text-muted-foreground">{a('calls.empty')}</p>
             ) : (
-              <div className="overflow-x-auto">
-                <Table aria-label={a('calls.title')}>
-                  <THead>
+              <div className="min-w-0">
+                <Table aria-label={a('calls.title')} className="block @3xl:table">
+                  <THead className="sr-only @3xl:not-sr-only @3xl:table-header-group">
                     <tr>
                       {(['time', 'tool', 'status', 'objects', 'duration'] as const).map((column) => (
                         <Th key={column}>{a(`calls.columns.${column}`)}</Th>
                       ))}
                     </tr>
                   </THead>
-                  <tbody>
+                  <tbody className="block @3xl:table-row-group">
                     {log.items.map((item) => (
-                      <Tr key={item.callId} data-agent-call={item.tool}>
-                        <Td className="whitespace-nowrap">{time(item.createdOn)}</Td>
-                        <Td>
+                      <Tr key={item.callId} data-agent-call={item.tool} className="grid grid-cols-1 gap-1 py-3 @sm:grid-cols-2 @3xl:table-row [&>td]:h-auto">
+                        <Td className="px-0 py-1 @3xl:p-3">{time(item.createdOn)}</Td>
+                        <Td className="min-w-0 px-0 py-1 @3xl:p-3">
                           <code className="wrap-anywhere font-mono">{item.tool}</code>
                           {item.isRun && <span className="block text-muted-foreground">{a('calls.run')}</span>}
                         </Td>
-                        <Td>
+                        <Td className="min-w-0 px-0 py-1 @3xl:p-3">
                           <StatusLabel tone={STATUS_TONES[item.status]}>{a(`calls.statuses.${item.status}`)}</StatusLabel>
                         </Td>
-                        <Td className="wrap-anywhere">
+                        <Td className="px-0 py-1 wrap-anywhere @3xl:p-3">
+                          <span className="me-1 text-secondary-foreground @3xl:hidden">{a('calls.columns.objects')}</span>
                           {item.objectRefs.length === 0
                             ? a('calls.noObjects')
                             : item.objectRefs.map((ref, index) => (
@@ -201,7 +222,7 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
                                 </span>
                               ))}
                         </Td>
-                        <Td className="whitespace-nowrap tabular-nums">{a('calls.ms', { ms: item.durationMs })}</Td>
+                        <Td className="px-0 py-1 tabular-nums @3xl:p-3">{a('calls.ms', { ms: item.durationMs })}</Td>
                       </Tr>
                     ))}
                   </tbody>
@@ -212,8 +233,8 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
             <Pagination
               label={a('calls.pages')}
               labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
-              {...(cursor ? { firstHref: here } : {})}
-              {...(log.nextCursor ? { nextHref: `${here}?cursor=${log.nextCursor}` } : {})}
+              {...(cursor ? { firstHref: here + '#calls' } : {})}
+              {...(log.nextCursor ? { nextHref: href(selection, token.tokenId, { cursor: log.nextCursor }) + '#calls' } : {})}
             />
           </CardContent>
         </Card>

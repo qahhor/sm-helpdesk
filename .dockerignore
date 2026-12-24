@@ -6,6 +6,16 @@
 node_modules
 tests
 docs
+!docs/brand/fonts/Montserrat/OFL.txt
+!docs/brand/fonts/Montserrat/Montserrat_600SemiBold.ttf
+!docs/brand/fonts/Montserrat/Montserrat_700Bold.ttf
+!docs/brand/logo/smartup-logo-dark-bg.png
+.full-run
+sbom
+.claude
+*.tsbuildinfo
+next-env.d.ts
+scripts/db/widget-demo.mjs
 test-results
 playwright-report
 .lighthouseci

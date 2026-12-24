@@ -87,3 +87,34 @@ test('сотрудник поддержки не видит ссылку "Ист
   await expect(main(page).getByRole('link', { name: 'История изменений' })).toHaveCount(0);
   await context.close();
 });
+
+test('вид автора, карточка события и история всех авторов на узком экране', async ({ page }) => {
+  const id = randomUUID();
+  await dbRows(`insert into hdc_audit_log (actor_type, actor_id, action, object_type, object_id, diff)
+    values ('staff', $1, 'server.updated', 'server', $2, '{"name":{"from":"West","to":"East"}}'),
+           ('system', null, 'server.added', 'server', $2, null)`, [randomUUID(), id]);
+  await page.goto('/ru/agent/settings/audit?object=' + id);
+  await page.locator('#audit-author').selectOption('staff');
+  await main(page).getByRole('button', { name: 'Показать', exact: true }).click();
+  const rows = main(page).locator('tbody tr');
+  await expect(rows).toHaveCount(1);
+  await expect(main(page).getByRole('link', { name: 'Выгрузить в CSV' })).toHaveAttribute('href', /source=staff/);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await rows.locator('summary').click();
+  await expect(rows.getByText('server.updated', { exact: true })).toBeVisible();
+  await expect(rows.getByText('Было', { exact: true })).toBeVisible();
+  await expect(rows.getByText('Стало', { exact: true })).toBeVisible();
+  await expect(rows).toContainText('West');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  expect(await seriousAxe(page)).toEqual([]);
+  await rows.getByRole('link', { name: id, exact: true }).click();
+  await expect(rows).toHaveCount(2);
+  expect(new URL(page.url()).searchParams.has('source')).toBe(false);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator('#audit-from').fill('2026-12-10');
+  await page.locator('#audit-to').fill('2026-12-01');
+  await main(page).getByRole('button', { name: 'Показать', exact: true }).click();
+  await expect(page.locator('#audit-period-error')).toBeVisible();
+  await expect(rows).toHaveCount(0);
+  await expect(main(page).getByRole('link', { name: 'Выгрузить в CSV' })).toHaveCount(0);
+});

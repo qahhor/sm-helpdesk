@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, asc, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
-import { containsText } from '@/db/contains';
+import { searchText } from '@/db/search';
 import type { Locale } from '@/i18n/locales';
 import { alias, type PgColumn } from 'drizzle-orm/pg-core';
 import type { IdeaStatus, IdeaTranslationStatus, StaffOrder } from '../pref';
@@ -30,7 +30,7 @@ export type StaffIdeaRow = {
 
 export type StaffListQuery =
   | { tab: 'moderation'; after: number | null }
-  | { tab: 'all'; order: StaffOrder; status: IdeaStatus | null; moduleId: string | null; orgIds: string[] | null; q: string | null; after: number | null; textIds?: string[] | null };
+  | { tab: 'all'; order: StaffOrder; status: IdeaStatus | null; moduleId: string | null; orgIds: string[] | null; q: string | null; after: number | null; textIds?: string[] | null; original?: boolean };
 
 /**
  * Список идей для сотрудника: "Модерация" от старых к новым, "Все" от новых к старым или по голосам, с фильтрами
@@ -59,7 +59,7 @@ export async function staffListTx(tx: Tx, query: StaffListQuery): Promise<{ rows
           // добавляется к прежнему поиску по части заголовка (план W6, задача 7).
           query.q
             ? or(
-                inArray(ideas.ideaId, tx.select({ id: ideaTranslations.ideaId }).from(ideaTranslations).where(containsText(ideaTranslations.title, query.q))),
+                inArray(ideas.ideaId, tx.select({ id: ideaTranslations.ideaId }).from(ideaTranslations).where(searchText(ideaTranslations.title, query.q, query.original ? 'literal' : 'text'))),
                 query.textIds && query.textIds.length > 0 ? inArray(ideas.ideaId, query.textIds) : undefined,
               )
             : undefined,

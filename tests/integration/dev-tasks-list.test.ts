@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'vitest';
 import { takeTicket } from '@/modules/hdt/api';
 import { createProblem } from '@/modules/hdp/api/problems';
-import { DEV_TASKS_PAGE, linkDevTaskToProblem, listDevTasks, sendToDevelopment, setDevTaskStatus } from '@/modules/hdw/api/dev-tasks';
+import { attachDevTask, readDevDesk, findDevSources, unlinkFromDevelopment, unlinkDevTaskFromProblem, DEV_TASKS_PAGE, linkDevTaskToProblem, listDevTasks, sendToDevelopment, setDevTaskStatus } from '@/modules/hdw/api/dev-tasks';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -40,6 +40,14 @@ test('открытые сверху, затем по времени измене
   expect(page.items[1]).toMatchObject({ externalId: 'DEV-1', status: 'todo', tickets: 2, ideas: 0, problems: 0, title: 'Задача DEV-1' });
   expect(page.items[2]).toMatchObject({ externalId: 'DEV-2', status: 'done', version: '5.12.3', tickets: 0, problems: 1 });
   expect(page.items[0]?.modifiedOn).toBeInstanceOf(Date);
+  expect((await listDevTasks(l2, { state: 'done', query: '5.12' })).items).toHaveLength(1);
+  expect((await listDevTasks(l2, { state: 'todo', scope: 'problems', tracker: 'manual' })).counts).toEqual({ todo: 0, in_progress: 1, done: 1, cancelled: 0 });
+  expect(refs((await listDevTasks(l2, { query: 'DEV-3 задача' })).items)).toEqual(['DEV-3']);
+  expect(refs((await listDevTasks(l2, { query: 'SUP-' + f.tickets.aOrg.number })).items)).toEqual(['DEV-1']);
+  expect(refs((await listDevTasks(l2, { query: 'kp-' + other })).items)).toEqual(['DEV-3']);
+  expect((await listDevTasks(l2, { scope: 'tickets', tracker: 'manual' })).items).toHaveLength(1);
+  expect((await listDevTasks(l2, { scope: 'none' })).items).toHaveLength(0);
+  expect((await listDevTasks(l2, { tracker: 'smartup' })).items).toHaveLength(0);
   // Читают все сотрудники, в том числе product; клиент нет.
   expect((await listDevTasks(staffCtx(await staffWithRole('product')), {})).items).toHaveLength(3);
   await expect(listDevTasks((await clientCtx(f.aUser)) as never, {})).rejects.toMatchObject({ code: 'forbidden' });
@@ -88,4 +96,34 @@ test('листание по курсору без потерь и повторо
   expect(seen.slice(closedFrom).every((ref) => Number(ref.slice(5)) % 4 === 0)).toBe(true);
   // Чужой или испорченный курсор: invalid_input, а не первая страница.
   await expect(listDevTasks(l2, { cursor: 'not-a-cursor' })).rejects.toMatchObject({ code: 'invalid_input' });
+});
+
+test('работа со связями из списка, проверка прав и отказ при устаревшем номере задачи', async () => {
+  const { number } = await createProblem(l2, { internalTitle: 'Обмен остатков' });
+  const { number: other } = await createProblem(l2, { internalTitle: 'Проверка отчёта' });
+  const source = { number: f.tickets.aOrg.number, kind: 'ticket' };
+  const { devTaskId } = await linkDevTaskToProblem(l2, { problemNumber: number, ...task('DEV-11') });
+  const second = await linkDevTaskToProblem(l2, { problemNumber: other, ...task('DEV-21') });
+  const q = { query: 'SUP-' + source.number };
+  await expect(findDevSources(staffCtx(f.l1), q)).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(attachDevTask(staffCtx(f.l1), { ...source, devTaskId })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(readDevDesk((await clientCtx(f.aUser)) as never, { devTaskId })).rejects.toMatchObject({ code: 'forbidden' });
+  expect(await findDevSources(l2, { query: 'остатков обмен' })).toContainEqual(expect.objectContaining({ kind: 'problem', number, linked: 'DEV-11' }));
+  await takeTicket(l2, source.number);
+  expect(await findDevSources(l2, q)).toContainEqual(expect.objectContaining({ ...source, linked: null, status: 'in_progress' }));
+  await attachDevTask(l2, { ...source, devTaskId });
+  await expect(attachDevTask(l2, { ...source, devTaskId: second.devTaskId })).rejects.toMatchObject({ code: 'already_linked' });
+  await expect(unlinkFromDevelopment(l2, { ticketNumber: source.number, devTaskId: second.devTaskId })).rejects.toMatchObject({ code: 'already_linked' });
+  await expect(unlinkDevTaskFromProblem(l2, { problemNumber: number, devTaskId: second.devTaskId })).rejects.toMatchObject({ code: 'already_linked' });
+  const detail = await readDevDesk(staffCtx(f.l1), { devTaskId });
+  expect(detail?.items).toEqual(expect.arrayContaining([
+    expect.objectContaining({ ...source, status: 'in_development' }),
+    expect.objectContaining({ kind: 'problem', number, title: 'Обмен остатков' }),
+  ]));
+  await unlinkDevTaskFromProblem(l2, { problemNumber: number, devTaskId });
+  await attachDevTask(l2, { kind: 'problem', number, devTaskId: second.devTaskId });
+  await setDevTaskStatus(l2, { devTaskId, status: 'done' });
+  await unlinkFromDevelopment(l2, { ticketNumber: source.number, devTaskId });
+  await expect(attachDevTask(l2, { ...source, devTaskId })).rejects.toMatchObject({ code: 'task_closed' });
+  expect((await listDevTasks(l2, { scope: 'none' })).items[0]?.devTaskId).toBe(devTaskId);
 });

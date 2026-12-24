@@ -1,6 +1,9 @@
 // Поиск шаблона ответа по "/" (FR-AG-06, UX-A-05). Чистые функции без зависимостей: их берут и модуль hdr
 // на сервере, и поле ответа агента в браузере.
 
+/** Код шаблона после "/": латинские буквы, цифры и дефис, с буквы или цифры, до 40 знаков (FR-AG-06). */
+export const SHORTCUT_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
 export type Searchable = { shortcut: string; title: string; isEnabled: boolean };
 
 /** Шаблоны для списка "/" (UX-A-05): только включённые; совпадение кода с начала, затем в коде, затем в названии. */
@@ -49,4 +52,11 @@ export function questionTrigger(text: string, caret: number): number | null {
   const at = caret - 1;
   if (at < 0 || text[at] !== '?') return null;
   return at === 0 || /\s/.test(text[at - 1] ?? '') ? at : null;
+}
+
+/** Текст шаблона на языке обращения; перевода нет: русский и отметка для агента (FR-AG-06). */
+export function renderTemplate(template: { body: Record<string, string | undefined> }, locale: string): { text: string; fallback: boolean } {
+  const own = template.body[locale];
+  if (own) return { text: own, fallback: false };
+  return { text: template.body.ru ?? '', fallback: true };
 }

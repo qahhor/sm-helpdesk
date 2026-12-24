@@ -128,3 +128,24 @@ test('HDW1 Ж: сотрудник ставит "Не назначать мне �
   await expect(main(page).getByRole('status')).toContainText('Отметка «Не назначать до» снята.');
   await expect(row().locator('[data-staff-away-label]')).toHaveCount(0);
 });
+
+test('реестр сотрудников сохраняет параметры при работе с доступом и отличает приглашения от учётных записей', async ({ page }) => {
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto('/ru/agent/settings/staff?byRole=agent_l1&scope=active');
+  const roster = main(page).locator('[data-staff-table]');
+  const row = roster.getByRole('row').filter({ hasText: staffAccount('l1').email });
+  await expect(row).toBeVisible();
+  await expect(roster).not.toContainText(staffAccount('l2').email);
+  await row.getByRole('button', { name: 'Управлять' }).click();
+  await page.locator('#field-staff-role').selectOption('admin');
+  await expect(page.locator('[data-role-preview]')).toContainText('Администратор портала управляет сотрудниками');
+  await saveRole(page).click();
+  await expect(main(page).locator('[data-role-confirm]')).toContainText(staffAccount('l1').email);
+  await main(page).getByRole('link', { name: 'Отмена' }).click();
+  await expect(page.locator('#staff-role-filter')).toHaveValue('agent_l1');
+  await expect(row).toBeVisible();
+  await main(page).locator('[data-scope="pending"]').click();
+  await expect(main(page).locator('[data-staff]')).toHaveCount(0);
+  await main(page).getByRole('link', { name: 'Сбросить фильтры' }).first().click();
+  await expect(roster).toContainText(staffAccount('l2').email);
+});

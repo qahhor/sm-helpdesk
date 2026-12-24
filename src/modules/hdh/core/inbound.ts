@@ -35,7 +35,7 @@ import { telegramReachable } from '@/modules/hdu/api/telegram';
 import { replyRole } from '@/modules/hdu/api/recipients';
 import type { ChannelAccount, ChannelAdapter, InboundEvent } from '../adapter';
 import { adapterFor } from '../adapters';
-import { type ChannelNotice, fileLostNote, menuCommandOf } from '../notice-text';
+import { type ChannelNotice, fileLostNote, type ForwardRecipient, menuCommandOf } from '../notice-text';
 import { storedPbxEvent } from '../pbx-events';
 import {
   ACTIVE_WITHIN_MS,
@@ -872,7 +872,10 @@ async function draftNotice(ctx: Ctx, sender: Sender, anchor: string, text: strin
     try {
       const found = await suggestForClient({ actor: client }, { text: cut(text.trim(), SUGGEST_QUERY_MAX), sessionId: anchor, locale: localeOf(sender) });
       const best = found.items[0];
-      if (best) return { notice: 'suggest', anchor, number: best.number, title: best.title };
+      if (best && sender.state !== 'guest') return {
+        notice: 'suggest', anchor, number: best.number, title: best.title,
+        recipient: { userId: client.userId, orgId: client.orgId, role: client.orgRole, verified: sender.state },
+      };
     } catch (error) {
       // Подсказка не нашлась (сбой поиска): вопрос о влиянии, обращение не теряется.
       logEvent('warn', 'channel.suggest_failed', { accountId: ctx.account.accountId, error: error instanceof Error ? error.name : 'error' });
@@ -1358,13 +1361,15 @@ async function groupConnect(ctx: Ctx): Promise<InboundResult> {
 /**
  * anchor: строка пересланного сообщения. list: строка, которая показала текущий список вариантов; её несут кнопки.
  * Новый поиск даёт новый list: кнопки прежнего списка не применяются к новому (проверка C1, К1).
+ * При перепривязке Telegram, смене роли или отсутствии исходного сотрудника продолжать выбор нельзя.
  */
-type ForwardState = { anchor: string; list: string; options: ForwardOption[]; until: string };
+type ForwardState = { recipient: ForwardRecipient; anchor: string; list: string; options: ForwardOption[]; until: string };
 const FORWARD_RE = new RegExp(`^${FORWARD_PREFIX}([0-4]|g):([0-9a-f-]{36})$`);
 
-const forwardOf = (thread: Thread): ForwardState | null => {
+const forwardOf = (thread: Thread, staff: StaffContext): ForwardState | null => {
   const value = (thread.settings as { forward?: ForwardState }).forward;
-  return value && typeof value.anchor === 'string' && typeof value.list === 'string' && Array.isArray(value.options) && Date.parse(value.until) > Date.now() ? value : null;
+  if (value?.recipient?.userId !== staff.actor.userId || value.recipient.role !== staff.actor.staffRole) return null;
+  return typeof value.anchor === 'string' && typeof value.list === 'string' && Array.isArray(value.options) && Date.parse(value.until) > Date.now() ? value : null;
 };
 
 async function setForwardTx(tx: Tx, threadId: string, state: ForwardState | null): Promise<void> {
@@ -1392,7 +1397,8 @@ async function runStaff(ctx: Ctx, staff: StaffContext): Promise<InboundResult> {
     if (!text) return finish(ctx, 'command', [{ notice: 'forward_empty' }], lang);
     const author = ctx.ev.forwarded.externalUserId;
     const options = author ? await forwardOptionsOfTelegram(staff, author) : [];
-    const state: ForwardState = { anchor: ctx.row.inboundId, list: ctx.row.inboundId, options, until: new Date(Date.now() + FORWARD_WAIT_MS).toISOString() };
+    const recipient = { userId: staff.actor.userId, role: staff.actor.staffRole };
+    const state: ForwardState = { recipient, anchor: ctx.row.inboundId, list: ctx.row.inboundId, options, until: new Date(Date.now() + FORWARD_WAIT_MS).toISOString() };
     const wrote = await withActor(ctx.system, async (tx) => {
       const locked = (await tx.select({ processedOn: channelInbound.processedOn, result: channelInbound.result }).from(channelInbound).where(eq(channelInbound.inboundId, ctx.row.inboundId)).limit(1).for('update'))[0];
       if (!locked || locked.processedOn || locked.result !== null) return false;
@@ -1404,28 +1410,29 @@ async function runStaff(ctx: Ctx, staff: StaffContext): Promise<InboundResult> {
     if (wrote) await wakeOutbox();
     return 'awaiting_choice';
   }
-  const pending = forwardOf(ctx.thread);
+  const pending = forwardOf(ctx.thread, staff);
   if (pending && ctx.ev.kind === 'text' && ctx.ev.text?.trim()) {
     const options = await searchForwardOptions(staff, ctx.ev.text);
     const anchorRow = (await withActor(ctx.system, (tx) => tx.select().from(channelInbound).where(eq(channelInbound.inboundId, pending.anchor)).limit(1)))[0];
     const guest = Boolean(anchorRow && ctx.adapter.parse(anchorRow.raw)[0]?.forwarded?.externalUserId);
     const state: ForwardState = { ...pending, list: ctx.row.inboundId, options };
     await withActor(ctx.system, (tx) => setForwardTx(tx, ctx.thread.threadId, state));
-    return finish(ctx, 'command', [options.length > 0 ? forwardNotice(state, guest, null) : { notice: 'forward_nothing', anchor: state.list, guest }], lang);
+    return finish(ctx, 'command', [options.length > 0 ? forwardNotice(state, guest, null) : { notice: 'forward_nothing', recipient: state.recipient, anchor: state.list, guest }], lang);
   }
   return finish(ctx, 'command', [{ notice: 'staff_help' }], lang);
 }
 
 function forwardNotice(state: ForwardState, guest: boolean, name: string | null): ChannelNotice {
-  if (state.options.length === 0) return { notice: 'forward_search', anchor: state.list, guest, ...(name ? { name } : {}) };
-  return { notice: 'forward_choose', anchor: state.list, guest, options: state.options.map((o) => ({ person: o.person, org: o.org })) };
+  const { recipient } = state;
+  if (state.options.length === 0) return { notice: 'forward_search', recipient, anchor: state.list, guest, ...(name ? { name } : {}) };
+  return { notice: 'forward_choose', recipient, anchor: state.list, guest, options: state.options.map((o) => ({ person: o.person, org: o.org })) };
 }
 
 /** Кнопка выбора клиента для пересланного сообщения. */
 async function runForwardChoice(ctx: Ctx, staff: StaffContext, data: string): Promise<InboundResult> {
   const lang = staffLocale(ctx.ev);
   const match = FORWARD_RE.exec(data);
-  const pending = forwardOf(ctx.thread);
+  const pending = forwardOf(ctx.thread, staff);
   if (!match || !pending || pending.list !== match[2]) return finish(ctx, 'button', [{ notice: 'forward_expired' }], lang);
   const anchorRow = (await withActor(ctx.system, (tx) => tx.select().from(channelInbound).where(eq(channelInbound.inboundId, pending.anchor)).limit(1)))[0];
   const forwarded = anchorRow && anchorRow.result === 'awaiting_choice' && !anchorRow.processedOn ? ctx.adapter.parse(anchorRow.raw)[0] : undefined;
@@ -1465,7 +1472,7 @@ async function runForwardChoice(ctx: Ctx, staff: StaffContext, data: string): Pr
       },
     );
     if (createdNumber === null) return finish(ctx, 'button', [{ notice: 'forward_expired' }], lang);
-    return done(createdId, [{ notice: 'forward_created_guest', number: createdNumber }]);
+    return done(createdId, [{ notice: 'forward_created_guest', recipient: pending.recipient, number: createdNumber }]);
   }
   const option = pending.options[Number(match[1])];
   if (!option) return finish(ctx, 'button', [{ notice: 'forward_expired' }], lang);
@@ -1477,7 +1484,7 @@ async function runForwardChoice(ctx: Ctx, staff: StaffContext, data: string): Pr
   try {
     const created = await createTicketForClient(staff, { orgId: option.orgId, authorId: option.userId, description: text, type: 'question', impact: 'minor', locale: lang.locale, intakeChannel: 'telegram' });
     // Строка события отмечается без ссылки на обращение: номер обращения бот сообщает сотруднику.
-    return done(null, [{ notice: 'forward_created', number: created.number, person: option.person }], 'message');
+    return done(null, [{ notice: 'forward_created', recipient: pending.recipient, number: created.number, person: option.person }], 'message');
   } catch (error) {
     if (!isHdtError(error)) {
       // Сбой не по правилам обращений (база, сеть): отметка пересланного снимается, повтор задачи кнопки создаст

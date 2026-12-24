@@ -1,13 +1,260 @@
 import { type Browser, expect, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
-import { blockThirdPartyCookies, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
+import { blockThirdPartyCookies, HUB, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
 import { fillSummary } from './helpers/kb';
 
 // "Мои обращения" в панели виджета (план M6, задача 6; FR-WG-06, решение 13): переход из "Сообщить" без потери
 // токена (раскладка с токеном не пересоздаётся), переписка без внутренних заметок, ответ из панели.
 
 test.beforeEach(blockThirdPartyCookies);
+
+const stubToken = (org: string, mobile: boolean) =>
+  'a.' + Buffer.from(JSON.stringify({ sub: 'u', org, srv: 's', plt: mobile ? 'android' : 'web' })).toString('base64url') + '.b';
+const row = (number: number, title: string) => ({ number, title, status: 'new', modifiedOn: '2026-01-01T00:00:00Z' });
+
+test('SRCH1-final: после отзыва членства поиск по справке убирает карточку, превью и счётчики', async ({ page }) => {
+  const persona = widgetPersona();
+  await page.route('**/api/embed/tickets', route => route.fulfill({ json: { items: [row(11, 'Прежнее обращение')] } }));
+  await page.route('**/api/embed/replies', route => route.fulfill({ json: { count: 1, number: 11, text: 'Ответ' } }));
+  await page.route('**/api/embed/whats-new?count=1', route => route.fulfill({ json: { unread: 2 } }));
+  await openHost(page, { key: await useMockContextKeys(), persona });
+  await page.evaluate(() => {
+    window.addEventListener('message', event => {
+      if (event.data?.type === 'reply-preview') document.body.dataset.previewCount = String(event.data.count);
+      if (event.data?.type === 'unread-releases') document.body.dataset.releaseCount = String(event.data.count);
+    });
+  });
+  await page.getByRole('button', { name: 'Помощь' }).click();
+  await page.getByRole('menuitem', { name: 'Справка' }).click();
+  const frame = await widgetFrame(page, '/ru/embed/help');
+  const card = frame.locator('[data-home-ticket="11"]');
+  const search = frame.getByLabel('Поиск по справке');
+  const host = page.locator('body');
+  await expect(card).toContainText('Прежнее обращение');
+  await expect(host).toHaveAttribute('data-preview-count', '1');
+  await expect(host).toHaveAttribute('data-release-count', '2');
+
+  // Локальный отказ операции без признака потери доступа не завершает сессию.
+  await page.route('**/api/embed/help?*q=local', route => route.fulfill({ status: 403, json: { code: 'forbidden' } }));
+  await search.fill('local');
+  await expect(frame.getByRole('alert')).toBeVisible();
+  await expect(card).toBeVisible();
+  await expect(frame.getByRole('button', { name: /\(2\)/ })).toBeVisible();
+
+  const rows = await dbRows(
+    `update hdu_memberships m set state = 'passive' from auth.account a
+       where a."accountId" = $1 and m.user_id = a."userId" and m.state = 'active' returning 1`,
+    [persona.sub],
+  );
+  expect(rows).toHaveLength(1);
+  const reply = page.waitForResponse(response => response.url().includes('/api/embed/help?') && new URL(response.url()).searchParams.get('q') === 'чек');
+  await search.fill('чек');
+  expect((await reply).status()).toBe(403);
+  await expect(frame.locator('[data-widget-status="denied"]')).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(frame.getByRole('button', { name: /\(2\)/ })).toHaveCount(0);
+  await expect(host).toHaveAttribute('data-preview-count', '0');
+  await expect(host).toHaveAttribute('data-release-count', '0');
+});
+
+test('SRCH1-final: отказ сессии при запросе ссылки на загрузку закрывает форму', async ({ page }) => {
+  await page.route('**/api/uploads/presign', route => route.fulfill({ status: 403, headers: { 'X-Hub-Embed-Session': 'denied' } }));
+  await openHost(page, { key: await useMockContextKeys(), persona: widgetPersona() });
+  await page.evaluate(() => (window as unknown as { SmartupHub: { open(): void } }).SmartupHub.open());
+  const frame = await widgetFrame(page, '/ru/embed/report');
+  const description = frame.getByLabel('Что вы делали перед ошибкой?');
+  await description.fill('Отчёт по кассе');
+  await frame.locator('input[type="file"]').setInputFiles({ name: 'test.txt', mimeType: 'text/plain', buffer: Buffer.from('test') });
+  await expect(frame.locator('[data-widget-status="denied"]')).toBeVisible();
+  await expect(description).toHaveCount(0);
+});
+
+test('SRCH1-final: отказ сессии при открытии потока чата убирает переписку в приложении', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'страница приложения');
+  const gate = Promise.withResolvers<void>();
+  const embedToken = stubToken('one', true);
+  await page.route('**/api/embed/session', route => route.fulfill({ json: { embedToken, expiresIn: 900, chatEnabled: true } }));
+  await page.route(/\/api\/embed\/(whats-new|unread)\b/, route => route.fulfill({ json: { unread: 2 } }));
+  await page.route('**/api/chat/messages*', route => route.fulfill({ json: { ticket: { number: 11 } } }));
+  await page.route('**/api/embed/tickets/11?*', route => route.fulfill({
+    json: { ...row(11, 'Прежний чат'), description: 'Обращение из приложения', createdOn: '2026-01-01T00:00:00Z', attachments: [], messages: [], can: {}, turn: 'support' },
+  }));
+  let streams = 0;
+  await page.route('**/api/stream?*', async route => {
+    if (route.request().headers().accept !== 'text/event-stream') return route.fulfill({ status: 503 });
+    expect(route.request().headers().authorization).toBe('Bearer ' + embedToken);
+    streams++;
+    await gate.promise;
+    await route.fulfill({ status: 403, headers: { 'X-Hub-Embed-Session': 'denied' } });
+  });
+  const ticket = page.getByTestId('widget-ticket');
+  try {
+    await page.goto('/ru/m/report?mode=chat#ctx=start');
+    await expect(ticket).toContainText('Прежний чат');
+    await expect.poll(() => streams).toBe(1);
+  } finally {
+    gate.resolve();
+  }
+  await expect(page.locator('[data-widget-status="denied"]')).toBeVisible();
+  await expect(ticket).toHaveCount(0);
+});
+
+for (const after401 of [false, true]) {
+  test('SRCH1-R7: фрейм скрывает данные ' + (after401 ? 'сразу после 401 и повторяет запрос один раз' : 'в срок без ответа на продление'), async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'проверка фрейма');
+    await page.clock.install();
+    const resume = Promise.withResolvers<void>();
+    let exchanges = 0;
+    let pages = 0;
+    await page.route('**/api/embed/session', async route => {
+      exchanges++;
+      if (exchanges > 1) await resume.promise;
+      await route.fulfill({ json: { embedToken: stubToken('one', false), expiresIn: 90, chatEnabled: false } });
+    });
+    await page.route('**/api/embed/whats-new?count=1', route => route.fulfill({ json: { unread: exchanges > 1 ? 5 : 2 } }));
+    await page.route('**/api/embed/replies', route => route.fulfill({ json: { count: 1, number: 11, text: 'Ответ' } }));
+    await page.route(/\/api\/embed\/tickets(?:\?|$)/, route => {
+      pages++;
+      if (pages === 2) return route.fulfill({ status: 401 });
+      return route.fulfill({ json: { items: [row(10 + pages, pages === 1 ? 'Первая строка' : 'После продления')], nextCursor: pages === 1 ? 'old' : null } });
+    });
+    await openHost(page, { key: await useMockContextKeys(), persona: widgetPersona() });
+    await page.evaluate(() => {
+      window.addEventListener('message', event => {
+        if (event.data?.type === 'reply-preview') document.body.dataset.previewCount = String(event.data.count);
+        if (event.data?.type === 'unread-releases') document.body.dataset.releaseCount = String(event.data.count);
+      });
+    });
+    await page.getByRole('button', { name: 'Помощь' }).click();
+    await page.getByRole('menuitem', { name: 'Мои обращения' }).click();
+    const frame = await widgetFrame(page, '/ru/embed/tickets');
+    const list = frame.getByTestId('widget-tickets');
+    await expect(list).toContainText('Первая строка');
+    await expect(page.locator('body')).toHaveAttribute('data-preview-count', '1');
+    await expect(page.locator('body')).toHaveAttribute('data-release-count', '2');
+    try {
+      if (after401) await list.getByRole('button', { name: 'Показать ещё' }).click();
+      else await page.clock.fastForward(32_000);
+      await expect.poll(() => exchanges).toBe(2);
+      if (!after401) {
+        await expect(list).toBeVisible();
+        await page.clock.fastForward(60_000);
+        await expect(frame.locator('[data-widget-status="expired"]')).toBeVisible();
+      }
+      await expect(list).toBeHidden();
+      await expect(page.locator('body')).toHaveAttribute('data-preview-count', '0');
+      await expect(page.locator('body')).toHaveAttribute('data-release-count', '0');
+    } finally {
+      resume.resolve();
+    }
+    if (after401) {
+      await expect(list).toContainText('После продления');
+      await expect(list).toContainText('Первая строка');
+      await expect(page.locator('body')).toHaveAttribute('data-release-count', '5');
+      await expect(frame.getByRole('button', { name: /\(5\)/ })).toBeVisible();
+      expect(pages).toBe(3);
+    }
+  });
+}
+
+test('SRCH1-R7: приложение не показывает промежуточный контекст и скрывает прежний до окончания обмена', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'страница приложения');
+  const pending = new Map(['start', 'second', 'third'].map(key => [key, Promise.withResolvers<void>()]));
+  const exchanges: string[] = [];
+  const accessed: string[] = [];
+  await page.route('**/api/embed/session', async route => {
+    const key = route.request().postDataJSON().contextToken as string;
+    exchanges.push(key);
+    await pending.get(key)!.promise;
+    await route.fulfill({ json: { embedToken: stubToken(key, true), expiresIn: 900, chatEnabled: false } });
+  });
+  await page.route(/\/api\/embed\/(tickets|whats-new|unread)\b/, route => {
+    const key = [...pending.keys()].find(org => route.request().headers().authorization === 'Bearer ' + stubToken(org, true))!;
+    accessed.push(key);
+    return route.fulfill({ json: { unread: 1, items: [row(11, 'Список ' + key)], nextCursor: null } });
+  });
+  const change = async (key: string) => {
+    await page.evaluate(next => { location.hash = 'ctx=' + next; }, key);
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
+  };
+  const list = page.getByTestId('widget-tickets');
+  try {
+    await page.goto('/ru/m/report?mode=ticket#ctx=start');
+    await expect.poll(() => exchanges).toEqual(['start']);
+    await change('second');
+    pending.get('start')!.resolve();
+    await expect.poll(() => exchanges).toEqual(['start', 'second']);
+    await expect(page.locator('[data-widget-status="waiting"]')).toBeVisible();
+    pending.get('second')!.resolve();
+    await expect(list).toContainText('Список second');
+    expect(accessed).not.toContain('start');
+    await change('third');
+    await expect.poll(() => exchanges.at(-1)).toBe('third');
+    await expect(list).toHaveCount(0);
+    pending.get('third')!.resolve();
+    await expect(list).toContainText('Список third');
+  } finally {
+    for (const gate of pending.values()) gate.resolve();
+  }
+});
+
+test('SRCH1: смена организации сбрасывает список, курсор и позднюю страницу, отзыв доступа скрывает строки', async ({ page }, info) => {
+  const mobile = info.project.name === 'phone';
+  const first = stubToken('one', mobile);
+  const second = stubToken('two', mobile);
+  const late = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const requests: (string | null)[] = [];
+  await page.route('**/api/embed/session', route => route.fulfill({
+    json: { embedToken: route.request().postDataJSON().contextToken === 'switch' ? second : first, expiresIn: 900, chatEnabled: false },
+  }));
+  await page.route('**/api/embed/whats-new?count=1', route => route.fulfill({
+    json: { unread: route.request().headers().authorization === 'Bearer ' + second ? 3 : 7 },
+  }));
+  await page.route('**/api/embed/replies', route => route.fulfill({ json: { count: 0, number: null, text: null } }));
+  await page.route('**/api/embed/unread', route => route.fulfill({ json: { unread: 0 } }));
+  await page.route(/\/api\/embed\/tickets(?:\?|$)/, async route => {
+    const cursor = new URL(route.request().url()).searchParams.get('cursor');
+    if (route.request().headers().authorization === 'Bearer ' + second) {
+      requests.push(cursor);
+      return cursor ? route.fulfill({ status: 403, headers: { 'X-Hub-Embed-Session': 'denied' } }) : route.fulfill({ json: { items: [row(12, 'Новая организация')], nextCursor: 'new' } });
+    }
+    if (!cursor) return route.fulfill({ json: { items: [row(10, 'Прежняя организация')], nextCursor: 'old' } });
+    started.resolve();
+    await late.promise;
+    return route.fulfill({ json: { items: [row(11, 'Опоздавшая строка')], nextCursor: 'old-next' } });
+  });
+
+  if (mobile) await page.goto('/ru/m/report?mode=ticket#ctx=start');
+  else {
+    await openHost(page, { key: await useMockContextKeys(), persona: widgetPersona() });
+    await page.getByRole('button', { name: 'Помощь' }).click();
+    await page.getByRole('menuitem', { name: 'Мои обращения' }).click();
+  }
+  const frame = mobile ? page.mainFrame() : await widgetFrame(page, '/ru/embed/tickets');
+  const list = frame.getByTestId('widget-tickets');
+  const more = list.getByRole('button', { name: 'Показать ещё' });
+  await expect(list).toContainText('Прежняя организация');
+  await expect(frame.getByRole('button', { name: /\(7\)/ })).toBeVisible();
+  await more.click();
+  await started.promise;
+  try {
+    if (mobile) await page.evaluate(() => { location.hash = 'ctx=switch'; });
+    else await (await frame.frameElement()).evaluate((el, hub) =>
+      (el as HTMLIFrameElement).contentWindow!.postMessage({ hub: 1, type: 'token', token: 'switch' }, hub), HUB);
+    await expect(list).toContainText('Новая организация');
+    await expect(frame.getByRole('button', { name: /\(3\)/ })).toBeVisible();
+    await expect(frame.getByRole('button', { name: /\(7\)/ })).toHaveCount(0);
+  } finally {
+    late.resolve();
+  }
+  await expect(list).not.toContainText(/Прежняя организация|Опоздавшая строка/);
+  await more.click();
+  await expect(frame.locator('[data-widget-status="denied"]')).toBeVisible();
+  await expect(list).toHaveCount(0);
+  expect(requests).toEqual([null, 'new']);
+});
 
 test('после отправки: мои обращения, страница обращения с ответом поддержки, без внутренней заметки', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'экран один на всех ширинах, телефон проверяет /m/report');

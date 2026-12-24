@@ -1,5 +1,6 @@
 'use client';
 
+import { FindInView } from '@/ui/components/FindInView';
 import { type FormEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Locale } from '@/i18n/locales';
 import type { VisitorView } from '@/modules/hdh/api/visitor';
@@ -188,7 +189,11 @@ export function SiteChat({
     (path: string, init: RequestInit = {}) => fetch(path, { ...init, cache: 'no-store', headers: { ...(init.headers as Record<string, string> | undefined), authorization: `Visitor ${token ?? ''}` } }),
     [token],
   );
-  const streamHeaders = useCallback((): Record<string, string> => ({ authorization: `Visitor ${readToken() ?? ''}` }), []);
+  const streamRequest = useCallback((url: string, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    headers.set('authorization', `Visitor ${readToken() ?? ''}`);
+    return fetch(url, { ...init, headers });
+  }, []);
 
   // Чтение состояния без побочных действий; применяет его apply (в обработчике ответа, не в теле эффекта).
   type Fetched = { kind: 'view'; view: VisitorView } | { kind: 'gone' } | { kind: 'failed' };
@@ -270,7 +275,7 @@ export function SiteChat({
       if (signal !== 'presence' && signal !== 'typing') void load();
     },
     null,
-    streamHeaders,
+    streamRequest,
   );
   const typing = useChatTyping(request, view?.state === 'staff');
   const [text, setText] = useState('');
@@ -445,6 +450,7 @@ export function SiteChat({
       <ChatHeader title={labels.title} reply={reply} />
       <ChatGameLayout gameMessages={gameMessages(view?.chat?.messages ?? [])} replyFieldId="site-chat-text">
       <div className={BODY}>
+      {Boolean(view?.turns?.length || view?.chat?.messages?.length) && <FindInView adjacent />}
       <ol className="flex flex-col gap-3" aria-label={labels.title} role="log" aria-live="polite">
         {(view?.turns ?? []).map((turn, index) => {
           if (turn.kind === 'rating') return null;
@@ -543,7 +549,7 @@ export function SiteChat({
           <p className="text-sm font-semibold" data-testid="site-chat-number">
             {fill(labels.handedOff, { number: String(number) })}
           </p>
-          <ChatBar number={number} labels={barLabels} locale={locale} timeZone={timeZone} request={request} headers={streamHeaders} />
+          <ChatBar number={number} labels={barLabels} locale={locale} timeZone={timeZone} request={request} streamRequest={streamRequest} />
         </>
       )}
       {state === 'closed' && (

@@ -29,14 +29,19 @@ test('администратор выпускает токен: значение
   expect(await seriousAxe(page)).toEqual([]);
 
   // Неверный адрес: форма не принимает, введённое остаётся.
+  await main(page).getByRole('link', { name: 'Подключить' }).click();
   const form = page.locator('#issue');
   await form.getByLabel('Имя').fill(name);
   await form.getByRole('checkbox', { name: /search_tickets/ }).check();
   await form.getByRole('checkbox', { name: /add_internal_note/ }).check();
+  await form.locator('[data-tool-search]').fill('search_tickets');
+  await expect(form.getByRole('checkbox', { name: /add_internal_note/ })).toBeHidden();
   await form.getByLabel('Разрешённые адреса').fill('example.com');
   await form.getByRole('button', { name: 'Выпустить токен' }).click();
   await expect(main(page).getByRole('alert').first()).toContainText('Проверьте поля');
   await expect(form.getByLabel('Имя')).toHaveValue(name);
+  await expect(form.locator('[name=tools]:checked')).toHaveCount(2);
+  await expect(form.locator('[data-tool-search]')).toHaveValue('search_tickets');
   expect(await dbRows(`select 1 from hda_agent_tokens where name = $1`, [name])).toEqual([]);
 
   await form.getByLabel('Разрешённые адреса').fill('10.0.3.12\n2001:db8:1:2::/64');
@@ -57,6 +62,8 @@ test('администратор выпускает токен: значение
 
   // После перезагрузки значения нет ни на странице, ни в списке; в списке имя, число инструментов и окончание.
   await page.reload();
+  await expect(main(page).locator('[data-agent-token]')).toHaveCount(0);
+  await main(page).getByRole('link', { name: 'К списку' }).click();
   expect(await page.content()).not.toContain(value);
   const row = main(page).locator(`tr[data-agent-token-row="${name}"]`);
   await expect(row).toContainText('чтение 1, запись 1');
@@ -65,7 +72,7 @@ test('администратор выпускает токен: значение
   await expect(row).toContainText('0 из 2000');
 
   // Страница токена: правка, журнал вызовов, отзыв с подтверждением.
-  await row.getByRole('link', { name }).click();
+  await row.getByRole('link', { name, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/agent/settings/agents/${stored?.token_id}$`));
   await expect(main(page)).toContainText('Вызовов пока нет.');
   expect(await page.content()).not.toContain(value);
@@ -75,6 +82,11 @@ test('администратор выпускает токен: значение
   }
   expect(await seriousAxe(page)).toEqual([]);
 
+  const edit = main(page).locator('#access');
+  await edit.getByRole('checkbox', { name: /add_internal_note/ }).uncheck();
+  await edit.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(main(page)).toContainText('Токен сохранён');
+  await expect(edit.getByRole('checkbox', { name: /add_internal_note/ })).not.toBeChecked();
   await main(page).getByRole('button', { name: 'Отозвать токен' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText(`Отозвать токен ${name}?`);
@@ -85,5 +97,5 @@ test('администратор выпускает токен: значение
   const [revoked] = await dbRows<{ revoked: boolean }>(`select revoked_at is not null as revoked from hda_agent_tokens where token_id = $1`, [stored?.token_id]);
   expect(revoked?.revoked).toBe(true);
   const audit = await dbRows<{ action: string }>(`select action from hdc_audit_log where object_id = $1 order by created_on`, [stored?.token_id]);
-  expect(audit.map((r) => r.action)).toEqual(['agent.token_issued', 'agent.token_revoked']);
+  expect(audit.map((r) => r.action)).toEqual(['agent.token_issued', 'agent.token_changed', 'agent.token_revoked']);
 });

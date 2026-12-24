@@ -78,6 +78,24 @@ test('карточка клиента из обращения и из карто
   await expect(calls).toContainText(`SUP-${number}`);
   expect(await fits(page)).toBe(true);
 
+  const memberUrl = page.url();
+  const tickets = page.getByTestId('person-tickets');
+  await tickets.getByRole('searchbox').fill('zzzz-no-match');
+  await expect(tickets.locator('[data-ticket-source]')).toHaveCount(0);
+  await tickets.getByRole('searchbox').fill('SUP-' + number);
+  await expect(tickets.locator('[data-ticket-source]')).toHaveCount(1);
+  await page.locator('[data-tab="calls"]').click();
+  await page.locator('[data-filter="linked"]').click();
+  await expect(page.getByTestId('person-calls')).toContainText('SUP-' + number);
+  expect(await fits(page)).toBe(true);
+  await page.goto(memberUrl + '?tab=history&person=00000000-0000-7000-8000-000000000000');
+  const history = page.locator('[data-history-feed]');
+  await expect(history).toContainText('SUP-' + number);
+  await expect(page.locator('select[name="person"]')).toHaveCount(0);
+  await page.getByTestId('person-new-ticket').click();
+  await expect(page.locator('select[name="authorId"]')).toHaveValue(ticket!.author_id);
+  await page.goto(memberUrl);
+
   // Тёмная тема: карточка читается, страница не шире окна.
   await context.addCookies([{ name: 'hub_theme', value: 'dark', url: baseURL as string }]);
   await page.reload();
@@ -116,6 +134,10 @@ test('роль вне линий поддержки видит карточку 
   const page = await context.newPage();
   await page.goto(`/ru/agent/organizations/${row!.org_id}/members/${row!.user_id}`);
   await expect(page.getByTestId('person-channels')).toBeVisible();
+  await expect(page.getByTestId('person-calls')).toHaveCount(0);
+  await expect(page.locator('[data-tab="calls"]')).toHaveCount(0);
+  await expect(page.getByTestId('person-new-ticket')).toHaveCount(0);
+  await page.goto(page.url() + '?tab=calls');
   await expect(page.getByTestId('person-calls')).toHaveCount(0);
   const missing = await page.goto(`/ru/agent/organizations/${row!.org_id}/members/00000000-0000-7000-8000-000000000000`);
   expect(missing?.status()).toBe(404);

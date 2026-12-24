@@ -2,6 +2,8 @@
 
 import type { DetectedType } from '@/modules/hdc/api';
 import { searchable } from '@/modules/hdc/pref';
+import { mentionName, mentionWord, type MentionPick, TEAM_MENTIONS } from '@/lib/mentions';
+import { HdtError } from './error';
 import { ACCEPTED_TYPES, ALLOWED_FILES, ENCRYPTED_OFFICE_SIGNATURE, MAX_FILE_BYTES, MAX_VIDEO_BYTES, MIME_ALIASES, type RejectReason, type ScanStatus, TIMELINE_MAX } from './pref';
 
 // Тема из описания нужна и форме в браузере (подстановка при вводе): общая функция лежит в src/lib/subject.ts.
@@ -81,58 +83,47 @@ export function clientScanLabel(file: { scanStatus: ScanStatus; rejectReason: Re
 export const isEncryptedOffice = (mime: string, detected: DetectedType): boolean =>
   detected === 'ole' && mime.startsWith('application/vnd.openxmlformats-officedocument.');
 
-const LETTER = /[\p{L}\p{N}_]/u;
-
-/**
- * Упоминание линии во внутренней заметке (CR-10 разбора Crisp, решение 0530): "@L2" зовёт всех действующих сотрудников
- * роли. Русские слова и английские коды, регистр не важен. В текстах интерфейса по-русски "L1" и "L2" не пишут
- * (проверка слов), поэтому подсказка называет "@Вторая линия", а "@L2" работает для привычки. Администратора отдельно не зовут: это не линия.
- */
-const TEAM_MENTIONS: Readonly<Record<string, string>> = {
-  l1: 'agent_l1',
-  'первая линия': 'agent_l1',
-  l2: 'agent_l2',
-  'вторая линия': 'agent_l2',
-  care: 'care',
-  забота: 'care',
-  product: 'product',
-  продукт: 'product',
-  sales: 'sales',
-  продажи: 'sales',
-};
-
 /**
  * Кого упомянули во внутренней заметке (UX-A-05): "@" в начале слова и полное имя сотрудника, или одно имя,
  * если такое имя у сотрудников одно, или линия из TEAM_MENTIONS (все сотрудники роли, если роль в списке есть).
  * Регистр не важен, после имени не должно идти буквы. Порядок первого упоминания, без повторов.
  */
-export function findMentions(body: string, people: readonly { userId: string; name: string; role?: string }[]): string[] {
-  const firstNames = new Map<string, number>();
+export function findMentions(body: string, people: readonly { userId: string; name: string; role?: string }[], picks: readonly MentionPick[] = []): string[] {
+  const selected = new Map(picks.map((pick) => [pick.index, pick]));
+  const byId = new Map(people.map((person) => [person.userId, mentionName(person.name)]));
+  const names = new Map<string, string[]>();
   for (const person of people) {
-    const first = person.name.trim().split(/\s+/)[0]?.toLocaleLowerCase('ru') ?? '';
-    if (first) firstNames.set(first, (firstNames.get(first) ?? 0) + 1);
+    const full = mentionName(person.name).toLocaleLowerCase('ru');
+    const first = full.split(' ')[0];
+    if (!first) continue;
+    // Неоднозначный вариант тоже участвует в поиске, иначе сработает более короткое имя.
+    for (const name of new Set([full, first])) names.set(name, names.has(name) ? [] : [person.userId]);
   }
-  // Длинные варианты первыми: "@Азиз Рахимов" не должно совпасть с "Азиз".
-  const variants = people
-    .flatMap((person) => {
-      const full = person.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru');
-      const first = full.split(' ')[0] ?? '';
-      return [{ userIds: [person.userId], text: full }, ...(first !== full && firstNames.get(first) === 1 ? [{ userIds: [person.userId], text: first }] : [])];
-    })
-    .concat(
-      Object.entries(TEAM_MENTIONS).map(([text, role]) => ({ userIds: people.filter((person) => person.role === role).map((person) => person.userId), text })),
-    )
-    .filter((variant) => variant.text.length > 0)
-    .sort((a, b) => b.text.length - a.text.length);
-  const lower = body.toLocaleLowerCase('ru');
-  const found: string[] = [];
-  for (let at = lower.indexOf('@'); at !== -1; at = lower.indexOf('@', at + 1)) {
-    if (at > 0 && LETTER.test(lower[at - 1] ?? '')) continue;
-    const rest = lower.slice(at + 1).replace(/^(\S+)\s+/, (_, word: string) => `${word} `);
-    const hit = variants.find((variant) => rest.startsWith(variant.text) && !LETTER.test(rest[variant.text.length] ?? ''));
-    for (const userId of hit?.userIds ?? []) if (!found.includes(userId)) found.push(userId);
+  for (const [name, role] of Object.entries(TEAM_MENTIONS)) {
+    names.set(name, people.filter((person) => person.role === role).map((person) => person.userId));
   }
-  return found;
+  const variants = [...names.keys()].sort((a, b) => b.length - a.length);
+  const found = new Set<string>();
+  let index = 0;
+  let verified = 0;
+  for (const { index: at } of body.matchAll(/@/g)) {
+    const pick = selected.get(index++);
+    if (mentionWord.test(body[at - 1] ?? '')) continue;
+    if (pick) {
+      const name = byId.get(pick.userId);
+      if (name && !name.includes('@') && name.length === pick.length && body.startsWith(name, at + 1) && !mentionWord.test(body[at + 1 + name.length] ?? '')) {
+        verified++;
+        found.add(pick.userId);
+      }
+      // При переименовании или уходе сотрудника нельзя перенаправить упоминание оставшемуся тёзке.
+      continue;
+    }
+    const rest = body.slice(at + 1).toLocaleLowerCase('ru').replace(/^(\S+)\s+/, '$1 ');
+    const hit = variants.find((name) => rest.startsWith(name) && !mentionWord.test(rest[name.length] ?? ''));
+    if (hit) for (const userId of names.get(hit) ?? []) found.add(userId);
+  }
+  if (verified !== picks.length) throw new HdtError('invalid_input', { fields: ['mentionPicks'] });
+  return [...found];
 }
 
 /** Срок "взять в работу" для второй линии, рабочих минут (FR-LINE-06): из настройки по приоритету, иначе срок первого ответа. */

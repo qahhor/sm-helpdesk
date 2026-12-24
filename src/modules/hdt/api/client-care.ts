@@ -1,4 +1,5 @@
 import 'server-only';
+import { searchRank } from '@/lib/search';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor, type SystemActor } from '@/db/with-actor';
@@ -118,6 +119,7 @@ export async function changeCare(ctx: StaffContext, input: unknown, now = new Da
 }
 
 const queryInput = z.strictObject({
+  q: z.string().trim().max(100).optional(),
   mine: z.boolean().optional(),
   risk: z.boolean().optional(),
   overdue: z.boolean().optional(),
@@ -125,7 +127,7 @@ const queryInput = z.strictObject({
   orgId: z.uuid().optional(),
   before: z.uuid().optional(),
   category: z.enum(['A', 'B', 'C', 'D']).optional(),
-  ownerId: z.uuid().optional(),
+  ownerId: z.union([z.uuid(), z.literal('free')]).optional(),
   signal: z.enum([...CLIENT_FLAGS, ...activityKinds, 'leaving', 'problem', 'other']).optional(),
 });
 
@@ -135,14 +137,19 @@ export async function careBoard(ctx: StaffContext, input: unknown, now = new Dat
   const q = parseInput(queryInput, input);
   const result = await withActor(ctx.actor, async (tx) => {
     const orgs = await careOrgsTx(tx, ids);
+    // Ищем только внутри разрешённого пилота, до курсора и подсчёта архивных дел.
+    const needle = q.q?.toLowerCase();
     const selected = orgs.filter(
-      (o) => (!q.orgId || o.orgId === q.orgId) && (!q.category || o.category === q.category),
+      (o) => (!q.orgId || o.orgId === q.orgId) && (!q.category || o.category === q.category) &&
+        (!needle || searchRank(o.name,needle,'name') !== null || o.externalCompanyId?.toLowerCase().includes(needle)),
     );
     const byId = new Map(selected.map((o) => [o.orgId, o]));
     const filter = and(
       inArray(careCases.orgId, [...byId.keys()]),
       q.status ? eq(careCases.status, q.status) : isNull(careCases.closedOn),
-      q.mine ? eq(careCases.ownerId, ctx.actor.userId) : q.ownerId ? eq(careCases.ownerId, q.ownerId) : undefined,
+      q.mine ? (q.status === 'closed' ? eq(careCases.ownerId, ctx.actor.userId) : undefined)
+        : q.ownerId === 'free' ? isNull(careCases.ownerId)
+        : q.ownerId ? eq(careCases.ownerId, q.ownerId) : undefined,
       q.overdue || q.risk ? isNull(careCases.closedOn) : undefined,
       q.signal
         ? inArray(
@@ -182,7 +189,7 @@ export async function careBoard(ctx: StaffContext, input: unknown, now = new Dat
         ),
       );
     // Для действующего пилота в выборке все открытые дела (до 20). Архив остаётся постраничным.
-    const rows = items
+    const scope = items
       .slice(0, 50)
       .map((row) => {
         const org = byId.get(row.orgId)!;
@@ -193,13 +200,19 @@ export async function careBoard(ctx: StaffContext, input: unknown, now = new Dat
           ...row,
           category: org.category,
           name: org.name,
+          company: org.externalCompanyId,
           signals: [...new Set(row.closedOn ? list.map((s) => s.kind) : active)],
           risk,
           high: org.category === 'A' || !!risk,
           ...careTiming(row, now),
         };
-      })
-      .filter((row) => (!q.risk || row.risk) && (!q.overdue || row.overdue));
+      });
+    const counts = q.status === 'closed' ? null : {
+      mine: scope.filter(row => row.ownerId === ctx.actor.userId).length,
+      risk: scope.filter(row => row.risk).length,
+      overdue: scope.filter(row => row.overdue).length,
+    };
+    const rows = scope.filter((row) => (!q.mine || row.ownerId === ctx.actor.userId) && (!q.risk || row.risk) && (!q.overdue || row.overdue));
     if (q.status !== 'closed')
       rows.sort(
         (a, b) =>
@@ -212,6 +225,7 @@ export async function careBoard(ctx: StaffContext, input: unknown, now = new Dat
     return {
       orgs,
       rows,
+      counts,
       total: q.status === 'closed' ? (total?.n ?? 0) : rows.length,
       next: items.length > 50 ? rows.at(-1)?.caseId : null,
     };

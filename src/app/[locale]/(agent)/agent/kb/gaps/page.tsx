@@ -1,4 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { SearchField } from '@/ui/components/SearchField';
+import { listQuery } from '@/lib/list-search';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -33,6 +35,7 @@ const ERRORS = ['forbidden', 'not_found', 'invalid_input', 'conflict'];
 type Query = { source?: string; module?: string; period?: string; status?: string; done?: string; error?: string };
 
 export default async function KbGapsPage({ searchParams }: { searchParams: Promise<Query> }) {
+  const find = listQuery(await searchParams);
   const query = await searchParams;
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
@@ -55,7 +58,7 @@ export default async function KbGapsPage({ searchParams }: { searchParams: Promi
   const period = (GAP_PERIODS as readonly number[]).includes(Number(query.period)) ? (Number(query.period) as GapPeriod) : 30;
   const status = (GAP_STATUSES as readonly string[]).includes(query.status ?? '') ? (query.status as GapStatus) : 'open';
   const [rows, modules] = await Promise.all([
-    listGaps(staff, { ...(source ? { source } : {}), ...(moduleId ? { moduleId } : {}), periodDays: period, status }),
+    listGaps(staff, { q:find, ...(source ? { source } : {}), ...(moduleId ? { moduleId } : {}), periodDays: period, status }),
     listActiveModules(staff.actor, locale),
   ]);
   const moduleName = new Map(modules.map((m) => [m.moduleId, m.name]));
@@ -70,6 +73,7 @@ export default async function KbGapsPage({ searchParams }: { searchParams: Promi
     <>
       {header}
       <SectionNav {...await kbSectionNav(staff, 'gaps')}>
+        <SearchField q={find} name="find" />
       <div className="flex flex-col gap-4" data-testid="kb-gaps">
         <p className="max-w-prose text-secondary-foreground">{g('intro')}</p>
         {DONE.includes(query.done ?? '') && <Alert tone="success">{g(`done.${query.done}`)}</Alert>}

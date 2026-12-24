@@ -4,13 +4,16 @@ import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { enqueue, wakeAutomation } from '@/modules/hdc/api';
+import { assistantSolution } from '@/modules/hdk/api/assistant';
+import { isListedType } from '@/modules/hdk/pref';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
+import { replyRole } from '@/modules/hdu/api/recipients';
 import { assistantEligible, triageEligible } from '@/modules/hda/api/eligibility';
 import { activateAiTx, type FirstLineTicket, firstLineTicketTx, handoffTx, postAiMessageTx, postAiNoticeTx, silentAssistantTx, type ThenHandoff } from '../core/ai';
 import type { AiNoticeMail } from '../core/notify';
 import { HdtError } from '../error';
 import { AI_HANDOFF_REASONS, type AiHandoffReason, type AiPayload } from '../pref';
-import { ticketEvents, tickets } from '../schema';
+import { ticketEvents, ticketMessages, tickets } from '../schema';
 import { withActorForTicket } from '../core/notice-identity';
 import { tryAssignLiveChat } from './availability';
 import { requireSystem } from '../guard';
@@ -72,6 +75,55 @@ const answerPayload = z.discriminatedUnion('kind', [
   }),
 ]);
 
+function answerText(solutionTitle: string, lines: string[]) {
+  return { solutionTitle: solutionTitle.slice(0, 200), lines: lines.slice(0, 30).map((line) => line.slice(0, 500)) };
+}
+
+const clarifyTitle = (title: string) => title.replace(/\s+/gu, ' ').trim().slice(0, 200);
+
+/** Письмо и диалог берут текст из очереди. Проверяем его по исходному сообщению и нынешней копии от имени автора. */
+export async function canDeliverAiAnswer(
+  actor: SystemActor,
+  input: { ticketId?: string | null; messageId?: string | null; userId?: string; payload: Record<string, unknown> },
+): Promise<boolean> {
+  requireSystem(actor);
+  const { ticketId, messageId, userId, payload } = input;
+  if (!ticketId || !messageId) return false;
+  const [source] = await withActor(actor, (tx) =>
+    tx.select({ answer: ticketMessages.aiPayload, authorId: tickets.authorId, orgId: tickets.orgId })
+      .from(ticketMessages)
+      .innerJoin(tickets, eq(tickets.ticketId, ticketMessages.ticketId))
+      .where(and(eq(ticketMessages.messageId, messageId), eq(tickets.ticketId, ticketId), eq(ticketMessages.authorType, 'ai'), eq(ticketMessages.isInternal, false)))
+      .limit(1),
+  );
+  if (!source || (userId !== undefined && source.authorId !== userId)) return false;
+  const parsed = answerPayload.safeParse(source.answer);
+  if (!parsed.success) return false;
+  const orgRole = await replyRole(source.authorId, source.orgId);
+  if (!orgRole) return false;
+  const author = { type: 'client', userId: source.authorId, orgId: source.orgId, orgRole } as const;
+  const { locale } = parsed.data;
+  if (parsed.data.kind === 'clarify') {
+    const titles = payload.clarify;
+    if (userId !== undefined || !Array.isArray(titles) || titles.length !== 2) return false;
+    for (const [i, option] of parsed.data.options.entries()) {
+      const current = await assistantSolution(author, { number: option.articleNumber, locale });
+      if (!current?.invariantsOk || current.articleId !== option.articleId || clarifyTitle(current.title) !== titles[i]) return false;
+    }
+    return true;
+  }
+  const { articleId, articleNumber } = parsed.data;
+  const current = await assistantSolution(author, { number: articleNumber, locale });
+  if (!current?.invariantsOk || current.articleId !== articleId) return false;
+  const linked = isListedType(current.type);
+  if (userId !== undefined) {
+    if (payload.solutionUrl !== (linked ? `/help/a/${articleNumber}` : undefined)) return false;
+  } else if (payload.clarify || payload.linked !== linked || payload.articleNumber !== articleNumber) return false;
+  const expected = answerText(current.title, current.fullText.split('\n'));
+  const lines = payload.lines;
+  return expected.solutionTitle === payload.solutionTitle && Array.isArray(lines) && lines.length === expected.lines.length && expected.lines.every((line, i) => line === lines[i]);
+}
+
 /** Ответ решением или вопрос помощника (решения 9, 15). Возвращает идентификатор сообщения. */
 export async function postAiMessage(
   actor: SystemActor,
@@ -101,9 +153,9 @@ export async function postAiMessage(
       ...(input.expectReplyCount !== undefined ? { expectReplyCount: input.expectReplyCount } : {}),
       ...(input.expectLastClientMessageId !== undefined ? { expectLastClientMessageId: input.expectLastClientMessageId === null ? null : uuid.parse(input.expectLastClientMessageId) } : {}),
       ...(input.mail
-        ? { mail: { solutionTitle: input.mail.solutionTitle.slice(0, 200), lines: input.mail.lines.slice(0, 30).map((l) => l.slice(0, 500)), ...(input.mail.linked === false ? { linked: false } : {}) } }
+        ? { mail: { ...answerText(input.mail.solutionTitle, input.mail.lines), ...(input.mail.linked === false ? { linked: false } : {}) } }
         : {}),
-      ...(input.payload.kind === 'clarify' && input.clarifyTitles?.length === 2 ? { clarifyTitles: input.clarifyTitles.map((title) => title.replace(/\s+/gu, ' ').trim().slice(0, 200)) } : {}),
+      ...(input.payload.kind === 'clarify' && input.clarifyTitles?.length === 2 ? { clarifyTitles: input.clarifyTitles.map(clarifyTitle) } : {}),
       ...(thenHandoff ? { thenHandoff } : {}),
     }),
   );

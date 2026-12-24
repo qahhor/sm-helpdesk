@@ -1,4 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { SearchField } from '@/ui/components/SearchField';
+import { filterList, listQuery } from '@/lib/list-search';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getClientDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -22,17 +24,20 @@ export const generateMetadata = localizedTitle('client.problems.page.title');
 // организаций. Без кеша: данные читаются при каждом открытии от имени клиента.
 
 export default async function ProblemsPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const find = listQuery(await searchParams);
   const client = await requireClientActor();
   const raw = await getLocale();
   const locale = isLocale(raw) ? raw : 'ru';
   const t = await getTranslations('client.problems');
   const d = await getClientDates();
-  const items = await listPublicProblems(client, { locale });
+  const unfilteredItems = await listPublicProblems(client, { locale });
+  const items = filterList(unfilteredItems, find, (row) => [row.number, row.publicTitle, row.publicBody, row.workaround]);
   // Нажатие не удалось (предел, проблема уже исправлена): одна понятная строка, без кода ошибки.
   const failed = Boolean(firstParam((await searchParams).error));
   return (
     <>
       <PageTitle>{t('page.title')}</PageTitle>
+        <SearchField q={find} name="find" total={items.length} />
       <p className="text-secondary-foreground">{t('page.intro')}</p>
       {failed && <Alert tone="danger">{t('page.affectedFailed')}</Alert>}
       {items.length === 0 ? (

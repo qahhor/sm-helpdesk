@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { AgentMark } from '@/ui/components/AgentMark';
 import { Button } from '@/ui/components/button';
@@ -12,7 +12,7 @@ import { transferAction } from './routing-actions';
 import { DialogActionForm } from './TicketActionForm';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { TRANSFER_OPEN } from './transfer-event';
-import { Checkbox } from '@/ui/components/checkbox';
+import { GuideSteps } from './TicketPlaybook';
 
 // Передача на вторую линию (FR-LINE-03, 8.12): окно поверх обращения, три обязательных поля, без них кнопка
 // неактивна. Памятка первой линии для модуля и типа с флажками (FR-LINE-10), срок перед клиентом не меняется
@@ -24,7 +24,6 @@ export type TransferLabels = {
   title: string;
   reason: string;
   reasonHint: string;
-  playbook: string | null;
   noPlaybook: string;
   playbooksLink: string;
   checked: string;
@@ -42,17 +41,15 @@ export type TransferLabels = {
 type Props = {
   number: number;
   reasons: { value: string; label: string }[];
-  items: string[];
+  hasGuide: boolean;
   labels: TransferLabels;
   /** Последняя записка второй линии AI-сотрудника: только показ, поля передачи она не заполняет. */
   agentMemo?: string | null;
-  /** Опубликованный регламент вместо памятки (KB-54, веха K4): ссылка на статью; флажки из его пунктов в items. */
-  regulation?: ReactNode;
   /** Короткая подпись кнопки в шапке обращения ("Передать"); полное название labels.open остаётся её именем. */
   triggerLabel?: string;
 };
 
-export function TransferDialog({ number, reasons, items, labels, agentMemo, regulation, triggerLabel }: Props) {
+export function TransferDialog({ number, reasons, hasGuide, labels, agentMemo, triggerLabel }: Props) {
   const [reason, setReason] = useState('');
   const [checked, setChecked] = useState('');
   const [needed, setNeeded] = useState('');
@@ -70,8 +67,8 @@ export function TransferDialog({ number, reasons, items, labels, agentMemo, regu
           {triggerLabel ?? labels.open}
         </Button>
       </DialogTrigger>
-      <DialogContent closeLabel={labels.close}>
-        <DialogTitle>{labels.title}</DialogTitle>
+      <DialogContent closeLabel={labels.close} className="gap-3 p-4 tablet:p-5">
+        <DialogTitle className="pe-10">{labels.title}</DialogTitle>
         {agentMemo && (
           <section className="flex flex-col gap-1 rounded-control border border-border bg-card-soft p-3 text-sm" data-agent-memo="">
             <p className="flex flex-wrap items-center gap-2 font-medium">
@@ -95,26 +92,21 @@ export function TransferDialog({ number, reasons, items, labels, agentMemo, regu
               ))}
             </Select>
           </div>
-          <fieldset className="flex flex-col gap-1">
-            <legend className="mb-1 text-sm font-medium">{labels.playbook ?? labels.noPlaybook}</legend>
-            {regulation}
-            {items.map((item) => (
-              <label key={item} className="inline-flex min-h-control items-center gap-3 text-sm">
-                <Checkbox name="checklist" value={item} />
-                {item}
-              </label>
-            ))}
-            <Link href="/agent/playbooks" className="text-sm text-link underline-offset-2 hover:underline">
-              {labels.playbooksLink}
-            </Link>
-          </fieldset>
+          {hasGuide ? <GuideSteps transfer /> : (
+            <div className="flex flex-wrap gap-2 text-sm">
+              <span>{labels.noPlaybook}</span>
+              <Link href="/agent/playbooks" target="_blank" rel="noopener" className="text-link underline-offset-2 hover:underline">
+                {labels.playbooksLink}
+              </Link>
+            </div>
+          )}
           <div className="flex flex-col gap-1">
             <Label htmlFor="transfer-checked">{labels.checked}</Label>
-            <Textarea id="transfer-checked" name="checked" required maxLength={2000} value={checked} onChange={(event) => setChecked(event.target.value)} />
+            <Textarea className="min-h-20" id="transfer-checked" name="checked" required maxLength={2000} value={checked} onChange={(event) => setChecked(event.target.value)} />
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor="transfer-needed">{labels.needed}</Label>
-            <Textarea id="transfer-needed" name="needed" required maxLength={2000} value={needed} onChange={(event) => setNeeded(event.target.value)} />
+            <Textarea className="min-h-20" id="transfer-needed" name="needed" required maxLength={2000} value={needed} onChange={(event) => setNeeded(event.target.value)} />
           </div>
           <DialogDescription>{labels.deadline}</DialogDescription>
           <div className="flex flex-wrap justify-end gap-2">

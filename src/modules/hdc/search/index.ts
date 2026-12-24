@@ -6,6 +6,7 @@ import { env, parseSearchWriteEnv } from '@/env';
 import { logEvent } from '@/lib/log';
 import { consumeRateLimit } from '../rate-limit';
 import { rateLimits } from '../schema';
+import { readBatch } from './batch';
 import { createPostgresReader } from './postgres';
 import { type ParentSearchKeys, type ScopeOptions, type SearchActor, scopeFor } from './scoped-key';
 import { createStubSearch, type StubSearch } from './stub';
@@ -81,15 +82,22 @@ export async function searchAs(
   actor: SearchActor,
   purpose: SearchPurpose,
   searches: readonly SearchSpec[],
-  opts: { timeoutMs: number } & ScopeOptions,
+  opts: { timeoutMs: number; preview?: boolean } & ScopeOptions,
 ): Promise<SearchIds | SearchFallback> {
+  // Проверяем исходную строку до свёртки, в том числе общий запрос палитры.
+  if (searches.some(({q}) => /@|:\/\/|(?:^|\s)\+?\d(?:[() .-]*\d){6,}(?:$|\s)/u.test(q))) return {kind:'fallback',reason:'disabled'};
   const reader = getSearchReader();
   if (reader.name === 'postgres') return { kind: 'fallback', reason: 'disabled' };
   const keys = keysOverride ?? parentKeys();
   if (!keys.client || !keys.staff) return { kind: 'fallback', reason: 'no_key' };
   const started = performance.now();
-  const result = await reader.searchIds(scopeFor(actor, purpose, keys, new Date(), { ...(opts.spaceIds ? { spaceIds: opts.spaceIds } : {}) }), searches, { timeoutMs: opts.timeoutMs });
-  if (result.kind === 'fallback') {
+  const scope = scopeFor(actor, purpose, keys, new Date(), {
+    ...(opts.spaceIds ? { spaceIds: opts.spaceIds } : {}),
+    extendedIndex: purpose === 'tickets' && actor.type === 'client' && env.SEARCH_EXTENDED_INDEX === 'on',
+  });
+  const result = await readBatch(reader, scope, searches, opts.timeoutMs);
+  // Оценка 15.4 проверяет реальный путь отката без событий и счётчиков рабочего поиска.
+  if (result.kind === 'fallback' && !opts.preview) {
     // Открытый выключатель уже сосчитан сбоями, которые его открыли: ни записи счётчика в базу, ни строки журнала на
     // каждый поиск (иначе откат стоил бы лишней транзакции, решение 14: "не больше прежнего плюс 2 мс").
     if (result.reason === 'breaker_open') return result;
@@ -123,7 +131,7 @@ export async function searchCounters(actor: SystemActor = SYSTEM, now: Date = ne
 export { foldText } from './fold';
 export { HIDDEN_IDEA_STATUSES, isScopedKey, type ScopeOptions, type SearchActor, scopeFor } from './scoped-key';
 export { createStubSearch, type StubSearch } from './stub';
-export { COLLECTION_SCHEMAS, localeField, localizedFields, STOPWORD_SETS, TEXT_LIMITS } from './collections';
+export { COLLECTION_SCHEMAS, localeField, localizedFields, STOPWORD_SETS, TEXT_LIMITS, ticketOrgVisibility } from './collections';
 export { filterValues } from './typesense';
 export { FOLD_WEIGHT, mergeRanked, type RankedList, RRF_K, SEARCH_TIMEOUT_MS } from './rank';
 export * from './types';

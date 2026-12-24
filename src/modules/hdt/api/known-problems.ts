@@ -5,6 +5,7 @@ import 'server-only';
 
 export {
   lockProblemTicketTx,
+  linkableProblemTicketsTx,
   ownProblemTicketTx,
   type ProblemLinkVia,
   problemOpenTicketsTx,

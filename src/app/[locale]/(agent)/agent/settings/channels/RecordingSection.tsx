@@ -25,6 +25,8 @@ export async function RecordingSection({ staff, done, error }: { staff: StaffCon
         initial={{ done, error }}
         labels={{
           title: t('title'),
+          policy: c('ui.policy'),
+          storage: c('ui.storage'),
           text: t('text'),
           stateLine: `${t('stateRecording', { state: t(settings.recording ? 'on' : 'off') })} ${t('stateTranscription', { state: t(settings.transcription ? 'on' : 'off') })}`,
           warning: t('warning'),

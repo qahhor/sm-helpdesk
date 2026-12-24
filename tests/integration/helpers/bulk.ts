@@ -1,7 +1,8 @@
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { getAuthPool } from '@/db/auth-client';
 import { getAppPool } from '@/db/client';
 import type { Actor } from '@/db/with-actor';
+import { exampleSolution } from '../../fixtures/srch1-examples';
 import { asActor, pools } from './db';
 
 // Нагрузочный набор и планы запросов (аудит 23.11.2026, находки O7 и P4; план W1, задача 1).
@@ -94,31 +95,84 @@ export async function captureQueries<T>(fn: () => Promise<T>, opts: { identity?:
   }
 }
 
+type QueryCounter = (event?: 'pool_timeout') => void;
+export type ConnectionMark = { pool: 'app' | 'auth'; connection: number; started: number; pid?: number };
+type PoolTiming = (stage: 'poolWait' | 'connectionHeld', ms: number, mark?: ConnectionMark) => void;
+type SqlTiming = (stage: 'sql' | 'missWrite' | 'missInsert' | 'transaction', ms: number, mark?: ConnectionMark) => void;
+
 /** Пул отдаёт клиента с обёрткой над query: текст и параметры уходят в список. Возвращает отмену обёртки. */
-function wrapPool(pool: Pool, queries: Captured[]): () => void {
-  const original = pool.connect.bind(pool);
+function wrapPool(pool: Pool, queries: Captured[] | QueryCounter, timing?: PoolTiming, sqlTiming?: SqlTiming,
+  name: ConnectionMark['pool'] = 'app'): () => void {
+  // Один клиент выдаётся тысячи раз за замер. Сохраняем именно исходные методы,
+  // иначе при возврате в пул на них каждый раз остаётся ещё одна обёртка bind.
+  const original: () => Promise<PoolClient> = pool.connect;
+  let next = 0;
   (pool as unknown as { connect: unknown }).connect = async () => {
-    const client = await original();
-    const query = client.query.bind(client) as (...args: unknown[]) => unknown;
+    const started = timing || sqlTiming ? performance.now() : 0;
+    // Номер попытки выдачи в этом пуле. Один backend может обслужить много клиентов.
+    const mark: ConnectionMark | undefined = sqlTiming ? { pool: name, connection: ++next, started } : undefined;
+    const client = await original.call(pool).catch((error: unknown) => {
+      timing?.('poolWait', performance.now() - started, mark);
+      // Внутри поиска ошибка может быть обработана. Запоминаем её до повторного выброса.
+      if (typeof queries === 'function' && error instanceof Error && /timeout|timed out/i.test(error.name + error.message)) {
+        queries('pool_timeout');
+      }
+      throw error;
+    });
+    const connected = timing ? performance.now() : 0;
+    const pid = (client as PoolClient & { processID?: number }).processID;
+    if (mark && pid !== undefined) mark.pid = pid;
+    timing?.('poolWait', connected - started, mark);
+    const query = client.query;
     (client as unknown as { query: unknown }).query = (...args: unknown[]) => {
       const first = args[0] as string | { text: string; values?: unknown[] };
       const text = typeof first === 'string' ? first : first.text;
       const second = Array.isArray(args[1]) ? (args[1] as unknown[]) : undefined;
       const values = typeof first === 'string' ? (second ?? []) : (first.values ?? second ?? []);
-      if (!/^\s*(begin|commit|rollback)/i.test(text) && !text.includes('set_config(')) queries.push({ text, values });
-      return query(...args);
+      const transaction = /^\s*(begin|commit|rollback)/i.test(text) || text.includes('set_config(');
+      if (!transaction) {
+        if (typeof queries === 'function') queries();
+        else queries.push({ text, values });
+      }
+      if (!sqlTiming) return Reflect.apply(query, client, args);
+      // Не передаём в профиль текст, параметры и ответ. Сохраняем исходный Promise.
+      const stage = transaction ? 'transaction'
+        : /\binsert\s+into\s+"?hdk_suggest_misses\b/i.test(text) ? 'missInsert'
+        : /\b(update|delete from)\s+"?hdk_suggest_misses\b/i.test(text) ? 'missWrite' : 'sql';
+      const begin = performance.now();
+      const done = () => sqlTiming(stage, performance.now() - begin, mark && { ...mark, started: begin });
+      let result;
+      try {
+        result = Reflect.apply(query, client, args);
+      } catch (error) {
+        done();
+        throw error;
+      }
+      if (result instanceof Promise) void result.then(done, done);
+      return result;
     };
-    const release = client.release.bind(client);
+    const release = client.release;
     (client as unknown as { release: unknown }).release = (...args: unknown[]) => {
-      (client as unknown as { query: unknown }).query = query;
-      (client as unknown as { release: unknown }).release = release;
-      return (release as (...a: unknown[]) => unknown)(...args);
+      timing?.('connectionHeld', performance.now() - connected, mark && { ...mark, started: connected });
+      client.query = query;
+      client.release = release;
+      return Reflect.apply(release, client, args);
     };
     return client;
   };
   return () => {
     (pool as unknown as { connect: unknown }).connect = original;
   };
+}
+
+/** Счётчик профиля для обоих пулов. Не удерживает в памяти тексты и параметры запросов. */
+export async function countQueriesDuring<T>(fn: () => Promise<T>, count: QueryCounter, timing?: PoolTiming, sqlTiming?: SqlTiming): Promise<T> {
+  const restore = [wrapPool(getAppPool(), count, timing, sqlTiming), wrapPool(getAuthPool(), count, timing, sqlTiming, 'auth')];
+  try {
+    return await fn();
+  } finally {
+    for (const undo of restore) undo();
+  }
 }
 
 /**
@@ -242,13 +296,9 @@ export async function maxAppConnections<T>(fn: () => Promise<T>): Promise<{ resu
  * находили разные решения.
  */
 export async function seedBulkSolutions(count: number, vectorOf: (text: string) => number[]): Promise<void> {
-  const subjects = ['заказ', 'накладная', 'отчёт', 'касса', 'склад', 'возврат', 'оплата', 'договор', 'прайс', 'маршрут', 'визит', 'остаток', 'акт сверки', 'счёт', 'бонус'];
-  const problems = ['не сохраняется', 'не проводится', 'печатается пустым', 'выдаёт ошибку', 'не загружается', 'показывает старые данные', 'зависает', 'не отправляется'];
-  const reasons = ['закрыт период', 'нет прав у роли', 'не хватает остатка', 'не заполнен склад', 'устарел курс валюты', 'нет связи с сервером', 'не указан договор'];
   const rows: { title: string; body: string; locale: string }[] = [];
   for (let i = 0; i < count; i++) {
-    const title = `${subjects[i % subjects.length]} ${problems[(i * 7) % problems.length]}: ${reasons[(i * 3) % reasons.length]} (${i})`;
-    const body = `При работе ${subjects[i % subjects.length]} ${problems[(i * 7) % problems.length]}. Причина: ${reasons[(i * 3) % reasons.length]}. Откройте настройки и проверьте раздел ${subjects[(i + 3) % subjects.length]}.`;
+    const { title, body } = exampleSolution(i);
     for (const locale of ['ru', 'uz', 'en']) rows.push({ title, body, locale });
   }
   const client = await pools.root.connect();

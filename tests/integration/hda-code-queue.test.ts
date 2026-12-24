@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { setLogSinkForTests } from '@/lib/log';
 import { handleMcpRequest } from '@/modules/hda/api/agent';
@@ -42,6 +43,26 @@ const version = async (ctx: Parameters<typeof codeEntryCard>[0], key: string) =>
 
 const audit = async (action: string, objectId?: string) =>
   (await pools.root.query(`select actor_id, diff from hdc_audit_log where action = $1 ${objectId ? 'and object_id = $2' : ''} order by created_on`, objectId ? [action, objectId] : [action])).rows;
+
+test('p038. Поиск модулей до отсечения 500, без удалённых строк и технических ключей JSON', async () => {
+  const { l2, l1, report } = await scanned();
+  const id = 's6' + randomUUID().slice(0, 8);
+  const codes = (q: string) => listModuleNotes(l2, { q }).then(notes => notes.map(note => note.moduleCode));
+  await pools.root.query(`insert into hda_code_module_notes (scan_id, module_code, repository, name, scan_digest, status, screens)
+    select scan_id, $1 || '-' || lpad(n::text, 3, '0'), $1, jsonb_build_object('ru', case when n >= 501 then 'Расчёты' else 'Склад' end),
+      repeat('a', 64), case when n = 502 then 'removed' else 'draft' end, '[{"code":"ops902","name":{"ru":"Выплаты"}}]'
+    from hda_code_scans cross join generate_series(1, 502) n where repository = $2`, [id, report.repository]);
+  try {
+    expect(await codes(id + ' Расчёты')).toEqual([id + '-501']);
+    expect(await codes(id + '-501 Выплаты')).toEqual([id + '-501']);
+    expect(await codes(id + '-501 ops902')).toEqual([id + '-501']);
+    expect(await codes(id + '-502')).toEqual([]);
+    expect(await codes(id + ' ru')).toEqual([]);
+    await expect(listModuleNotes(l1, { q: id })).rejects.toMatchObject({ code: 'forbidden' });
+  } finally {
+    await pools.root.query('delete from hda_code_module_notes where repository = $1', [id]);
+  }
+});
 
 test('очередь видят agent_l2, care, admin; новые выделены; первая линия и product получают forbidden', async () => {
   const { report, l2, care, admin, l1, product } = await scanned();
@@ -159,4 +180,22 @@ test('поиск в каталоге по ключу и коду ошибки (H
   }
   expect((await listCodeEntries(l2, { status: 'all', q: 'нет-такого-ключа-нигде' })).items).toEqual([]);
   await expect(listCodeEntries(l2, { q: 'x'.repeat(201) })).rejects.toMatchObject({ code: 'invalid_input' });
+});
+
+test('поиск по словам из разных полей и языков, отбор и числа по всем статусам', async () => {
+  const { report, l2 } = await scanned();
+  const entry = report.errors[0]!;
+  const key = entry.key;
+  const input = { module: entry.module, kind: entry.kind, change: 'new', q: key + ' WAREHOUSE меньше контроле' };
+  const list = await listCodeEntries(l2, input);
+  expect(list.items.map(item => item.key)).toEqual([key]);
+  expect(list.items[0]!.templates.ru).toBe(entry.messageTemplates.ru);
+  expect(list.modules).toContain(entry.module);
+  await approveCodeEntry(l2, { key, version: await version(l2, key) });
+  const drafts = await listCodeEntries(l2, input);
+  expect(drafts.items).toHaveLength(0);
+  expect(drafts.counts).toMatchObject({ draft: 0, approved: 1, all: 1 });
+  for (const other of [{ kind: 'setting' }, { module: 'missing' }, { change: 'same' }, { q: key + ' %' }]) {
+    expect((await listCodeEntries(l2, { ...input, status: 'all', ...other })).counts.all).toBe(0);
+  }
 });

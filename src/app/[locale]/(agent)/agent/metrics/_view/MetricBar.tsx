@@ -1,6 +1,8 @@
 import { cn } from '@/ui/cn';
 
 const colors = {
+  teal: '[&::-webkit-progress-value]:bg-label-teal-fg [&::-moz-progress-bar]:bg-label-teal-fg',
+  purple: '[&::-webkit-progress-value]:bg-label-purple-fg [&::-moz-progress-bar]:bg-label-purple-fg',
   primary: '[&::-webkit-progress-value]:bg-primary [&::-moz-progress-bar]:bg-primary',
   secondary: '[&::-webkit-progress-value]:bg-secondary-foreground [&::-moz-progress-bar]:bg-secondary-foreground',
   warning: '[&::-webkit-progress-value]:bg-warning [&::-moz-progress-bar]:bg-warning',

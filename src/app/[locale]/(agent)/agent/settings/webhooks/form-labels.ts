@@ -17,6 +17,7 @@ export async function webhookFormProps(mode: 'new' | 'edit'): Promise<{ labels: 
   return {
     events: WEBHOOK_EVENTS.map((value) => ({ value, label: r(`events.${value}`) })),
     labels: {
+      editor: w.raw('editor'),
       nameMax: WEBHOOK_NAME_MAX,
       urlMax: WEBHOOK_URL_MAX,
       name: w('form.name'),

@@ -56,10 +56,11 @@ export async function linkTicketTx(
 }
 
 /** Отвязать обращение (решение 9). Не привязано: false. Отвязка закрытого обращения разрешена: это исправление ошибки. */
-export async function unlinkTicketTx(tx: Tx, actor: StaffActor | SystemActor, key: { number: number } | { ticketId: string }): Promise<boolean> {
+export async function unlinkTicketTx(tx: Tx, actor: StaffActor | SystemActor, key: { number: number } | { ticketId: string }, expectedNumber?: number): Promise<boolean> {
   const ticket = await lockProblemTicketTx(tx, key);
   if (!ticket.knownProblemId) return false;
   const problem = await requireProblemTx(tx, { problemId: ticket.knownProblemId }, { lock: true });
+  if (expectedNumber !== undefined && problem.number !== expectedNumber) throw new HdpError('already_linked');
   await setTicketProblemTx(tx, actor, ticket, { problemId: null, problemNumber: problem.number, via: 'manual' });
   await recountProblemTx(tx, problem.problemId);
   await writeAudit(tx, { action: 'ticket.problem_unlinked', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff: { problemNumber: problem.number } });

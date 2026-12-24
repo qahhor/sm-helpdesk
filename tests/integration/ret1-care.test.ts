@@ -406,6 +406,12 @@ test('RET1 К10. Архив больше 200 дел, постраничный п
      from generate_series(1,205)`,
     [orgId],
   );
+  const [org] = (await careBoard(care, { orgId })).orgs.filter(o => o.orgId === orgId);
+  expect(org).toBeDefined();
+  const found = await careBoard(care, { q: org!.name.toLowerCase(), orgId, status: 'closed' });
+  expect(found.total).toBe(205);
+  expect(found.counts).toBeNull();
+  expect((await careBoard(care, { q: 'unknown-' + randomUUID(), status: 'closed' })).total).toBe(0);
   const ids = new Set<string>();
   let before: string | undefined;
   for (const size of [50, 50, 50, 50, 5]) {
@@ -419,6 +425,10 @@ test('RET1 К10. Архив больше 200 дел, постраничный п
   expect(ids.size).toBe(205);
   const active = await openCare(care, manual(orgId), now);
   expect(ids.has(active.previousCaseId!)).toBe(true);
+  const free = await careBoard(care, { ownerId: 'free', orgId }, at(now, 25));
+  expect(free.rows.map(row => row.caseId)).toEqual([active.caseId]);
+  expect(free.counts).toEqual({ mine: 0, overdue: 1, risk: 1 });
+  expect((await careBoard(care, { mine: true, orgId }, at(now, 25))).total).toBe(0);
   expect((await careBoard(care, { overdue: true }, at(now, 24))).total).toBe(0);
   expect((await careBoard(care, { overdue: true, signal: 'leaving' }, at(now, 25))).total).toBe(1);
   await configureCare(admin, { enabled: false, ownerId: null });

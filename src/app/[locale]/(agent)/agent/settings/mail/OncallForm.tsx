@@ -1,70 +1,95 @@
-import { getTranslations } from 'next-intl/server';
-import type { OncallView } from '@/modules/hdn/api/mail-settings';
+'use client';
 
-import { Card, CardContent } from '@/ui/components/card';
+import { useActionState, useState } from 'react';
+import { Mail, Send } from 'lucide-react';
+import type { OncallView } from '@/modules/hdn/api/mail-settings';
+import { Card } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
-import { oncallTestAction, saveOncallAction } from './actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { StatusLabel } from '@/ui/components/StatusLabel';
+import { oncallTestAction, saveOncallAction } from './actions';
+import { FormFailure } from './FormFailure';
+import { splitEmails } from './editor';
 
-// Дежурные (решение 8): адреса для писем о P1, бот (основной или отдельный с токеном), номер чата, проверочное сообщение.
-// Токен на экран не возвращается: после сохранения поле пустое и подписано "токен сохранён".
+type Props = {
+  oncall: OncallView;
+  mainLabel: string;
+  reauth: string;
+  labels: Record<'title' | 'intro' | 'emails' | 'emailsHint' | 'chat' | 'chatHint' | 'bot' | 'botOwn' | 'token' | 'tokenSaved' | 'tokenHint' |
+    'save' | 'test' | 'draft' | 'configured' | 'off' | 'savedOnly' | 'missingChat' | 'saveFirst', string>;
+};
 
-export async function OncallForm({ oncall, mainBot }: { oncall: OncallView; mainBot: string | null }) {
-  const t = await getTranslations('agent.settings.mail.oncall');
+export function OncallForm({ oncall, mainLabel, reauth, labels: l }: Props) {
+  const [failure, save, pending] = useActionState(saveOncallAction, null);
+  const [emails, setEmails] = useState(oncall.emails.join('\n'));
+  const [chat, setChat] = useState(oncall.chatId ?? '');
+  const [own, setOwn] = useState(oncall.bot === 'own');
+  const [newToken, setNewToken] = useState(false);
+  const dirty = newToken || chat !== (oncall.chatId ?? '') || own !== (oncall.bot === 'own') || emails !== oncall.emails.join('\n');
   return (
-    <section aria-labelledby="mail-oncall" className="flex flex-col gap-3">
-      <h2 id="mail-oncall" className="text-lg font-semibold">
-        {t('title')}
-      </h2>
-      <p className="text-secondary-foreground">{t('intro')}</p>
-      <Card>
-        <CardContent className="flex flex-col gap-4 pt-6">
-          <form action={saveOncallAction} className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="oncall-emails">{t('emails')}</Label>
-              <Textarea id="oncall-emails" name="emails" rows={3} defaultValue={oncall.emails.join('\n')} aria-describedby="oncall-emails-hint" />
-              <p id="oncall-emails-hint" className="text-sm text-secondary-foreground">
-                {t('emailsHint')}
-              </p>
+    <Card asChild className="@container min-w-0 p-4">
+      <section aria-labelledby="mail-oncall">
+        <h2 id="mail-oncall" className="font-semibold">{l.title}</h2>
+        <p className="mt-1 text-sm text-secondary-foreground">{l.intro}</p>
+        <form data-mail-duty="" action={save}
+          onReset={event => {
+            // После отказа сохраняем выбор бота. Из введённых значений очищаем только секрет.
+            event.preventDefault();
+            const token = event.currentTarget.querySelector<HTMLInputElement>('#oncall-token');
+            if (token) token.value = '';
+            setNewToken(false);
+          }} className="mt-4 flex flex-col gap-4">
+          <div className="grid min-w-0 grid-cols-1 gap-5 @2xl:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="oncall-emails" className="flex items-center gap-2"><Mail aria-hidden className="size-4 text-link" />{l.emails}</Label>
+                <span className="shrink-0 text-xs tabular-nums">{splitEmails(emails).length} / 20</span>
+              </div>
+              <Textarea id="oncall-emails" name="emails" rows={5} value={emails} onChange={e => setEmails(e.target.value)}
+                placeholder="duty@example.com" aria-describedby="oncall-emails-hint" />
+              <p id="oncall-emails-hint" className="text-sm text-secondary-foreground">{l.emailsHint}</p>
             </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="oncall-chat">{t('chat')}</Label>
-              <Input id="oncall-chat" name="chatId" defaultValue={oncall.chatId ?? ''} maxLength={40} aria-describedby="oncall-chat-hint" />
-              <p id="oncall-chat-hint" className="text-sm text-secondary-foreground">
-                {t('chatHint')}
-              </p>
+            <div className="flex min-w-0 flex-col gap-2">
+              <Label htmlFor="oncall-chat" className="flex items-center gap-2"><Send aria-hidden className="size-4 text-link" />{l.chat}</Label>
+              <Input id="oncall-chat" name="chatId" value={chat} onChange={e => setChat(e.target.value)} maxLength={40}
+                placeholder="@smartup_duty" aria-describedby="oncall-chat-hint" />
+              <p id="oncall-chat-hint" className="text-sm text-secondary-foreground">{l.chatHint}</p>
+              <fieldset className="mt-1 min-w-0 text-sm">
+                <legend className="font-medium">{l.bot}</legend>
+                <label className="flex min-h-control items-center gap-2 wrap-anywhere">
+                  <input id="oncall-bot-main" type="radio" name="bot" value="main" checked={!own}
+                    onChange={() => { setOwn(false); setNewToken(false); }} className="size-4 shrink-0 accent-primary" />
+                  {mainLabel}
+                </label>
+                <label className="flex min-h-control items-center gap-2">
+                  <input id="oncall-bot-own" type="radio" name="bot" value="own" checked={own} onChange={() => setOwn(true)} className="size-4 shrink-0 accent-primary" />
+                  {l.botOwn}
+                </label>
+              </fieldset>
+              {own && (
+                <>
+                  <Label htmlFor="oncall-token">{l.token}</Label>
+                  <Input id="oncall-token" name="botToken" type="password" autoComplete="off" maxLength={250} required={!oncall.botTokenSaved}
+                    onChange={e => setNewToken(!!e.target.value)} aria-describedby="oncall-token-hint" />
+                  <p id="oncall-token-hint" className="text-sm text-secondary-foreground">{oncall.botTokenSaved ? l.tokenSaved : l.tokenHint}</p>
+                </>
+              )}
             </div>
-            <fieldset className="flex flex-col gap-2">
-              <legend className="text-sm font-medium">{t('bot')}</legend>
-              <label htmlFor="oncall-bot-main" className="flex items-center gap-2 text-sm">
-                <input id="oncall-bot-main" type="radio" name="bot" value="main" defaultChecked={oncall.bot === 'main'} className="size-4 accent-primary" />
-                {mainBot ? t('botMainName', { name: `@${mainBot}` }) : t('botMain')}
-              </label>
-              <label htmlFor="oncall-bot-own" className="flex items-center gap-2 text-sm">
-                <input id="oncall-bot-own" type="radio" name="bot" value="own" defaultChecked={oncall.bot === 'own'} className="size-4 accent-primary" />
-                {t('botOwn')}
-              </label>
-            </fieldset>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="oncall-token">{t('token')}</Label>
-              <Input id="oncall-token" name="botToken" type="password" autoComplete="off" maxLength={250} aria-describedby="oncall-token-hint" />
-              <p id="oncall-token-hint" className="text-sm text-secondary-foreground">
-                {oncall.botTokenSaved ? t('tokenSaved') : t('tokenHint')}
-              </p>
-            </div>
-            <SubmitButton className="self-start">
-              {t('save')}
-            </SubmitButton>
-          </form>
-          <form action={oncallTestAction} className="border-t border-border pt-3">
-            <SubmitButton variant="secondary">
-              {t('test')}
-            </SubmitButton>
-          </form>
-        </CardContent>
-      </Card>
-    </section>
+          </div>
+          <FormFailure failure={failure} reauth={reauth} />
+          <SubmitButton className="self-start">{l.save}</SubmitButton>
+        </form>
+        <form action={oncallTestAction} className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+          <div className="flex min-w-0 flex-1 basis-56 flex-col items-start gap-2">
+            <StatusLabel tone={dirty ? 'orange' : oncall.chatId ? 'blue' : 'gray'} className="whitespace-normal">{dirty ? l.draft : oncall.chatId ? l.configured : l.off}</StatusLabel>
+            <p className="text-sm text-secondary-foreground">{dirty ? l.saveFirst : oncall.chatId ? l.savedOnly : l.missingChat}</p>
+          </div>
+          <SubmitButton variant="secondary" disabled={!oncall.chatId || dirty || pending}
+            className="h-auto min-h-control max-w-full whitespace-normal py-2">{l.test}</SubmitButton>
+        </form>
+      </section>
+    </Card>
   );
 }

@@ -1,8 +1,10 @@
 import 'server-only';
+import { layoutVariants } from '@/lib/search';
+import { searchText } from '@/db/search';
 import { sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
-import { SEARCH_LIST_LIMIT, SEMANTIC_CANDIDATES, SEMANTIC_MAX_DISTANCE, TRIGRAM_MIN_SIMILARITY } from '../pref';
+import { SEARCH_LIST_LIMIT, SEMANTIC_CANDIDATES, SEMANTIC_MAX_DISTANCE, SEMANTIC_STRONG_DISTANCE, TRIGRAM_MIN_SIMILARITY, UNLISTED_TYPES } from '../pref';
 import type { ArticleType, KbAudience, SearchKind } from '../pref';
 
 // Модуль hdk, слой core: гибридный поиск решений (ТЗ 11.6, FR-SOL-08; план M5, задача 10, решение 17). Три списка:
@@ -38,6 +40,8 @@ export type SearchHit = {
 
 export type SearchQuery = {
   text: string;
+  /** Варианты в ручной выдаче справки. Автоматический ответ использует исходные условия уверенности. */
+  manual?: boolean;
   /** Вектор запроса; null: сервис векторов недоступен, смыслового списка нет (решение 5). */
   vector: readonly number[] | null;
   locales: readonly Locale[];
@@ -48,6 +52,10 @@ export type SearchQuery = {
    * part не задан (идеи, документы до вехи K4): часть 0.
    */
   words?: readonly { refId: string; locale: Locale; allWords: boolean; part?: number }[];
+  /** Подсказка формы или виджета: исключить скрытые виды до LIMIT и проверить пустой ответ индекса. */
+  clientSuggestion?: boolean;
+  /** Исключить скрытые виды до ограничения списков даже при уже найденной точной сигнатуре. */
+  listedOnly?: boolean;
   /**
    * Отдельные справки (EXT1-4d, решение 0347): only: только строки этих пространств (поиск справки партнёров, чат сайта
    * с выбранной справкой); except: без строк этих пространств (общая открытая справка). Не задано: как раньше.
@@ -73,97 +81,194 @@ function spaceFilter(alias: 'd' | 'v', spaces: SearchQuery['spaces']) {
  * сравнивают запрос с заголовком статьи и читают только части 0.
  */
 function hybridCte(query: SearchQuery, kind: SearchKind) {
+  const text = query.manual && !query.words ? [query.text, ...layoutVariants(query.text)].join(' ') : query.text;
   const vector = query.vector ? `[${query.vector.join(',')}]` : null;
+  const confirm = kind === 'article' && query.clientSuggestion === true && !query.manual;
+  const listed = confirm || (kind === 'article' && query.listedOnly === true);
+  const filterTitles = (!query.words || confirm) && !query.manual && TRIGRAM_MIN_SIMILARITY >= 0.5;
   // Триграммы: более короткая из двух строк (запрос или заголовок) ищется как часть более длинной (word_similarity).
   // Конфигурации языков записаны прямо: так же, как app.hdk_text_config у триггера миграции 0074.
+  // Предел смыслового списка читаем из q во время выполнения. Под RLS число видимых
+  // документов зависит от актора. При подстановке 300 на этапе планирования оценка
+  // в 306 строк вместо 21 300 приводила к полной сортировке вместо обхода HNSW.
   return sql`
     with q as (
       select
-        nullif(replace(plainto_tsquery('pg_catalog.russian', ${query.text})::text, ' & ', ' | '), '')::tsquery as ru_any,
-        nullif(replace(plainto_tsquery('pg_catalog.english', ${query.text})::text, ' & ', ' | '), '')::tsquery as en_any,
-        nullif(replace(plainto_tsquery('pg_catalog.simple', app.hdk_search_text('uz', ${query.text}))::text, ' & ', ' | '), '')::tsquery as uz_any,
+        ${SEMANTIC_CANDIDATES}::int as candidates,
+        nullif(replace(plainto_tsquery('pg_catalog.russian', ${text})::text, ' & ', ' | '), '')::tsquery as ru_any,
+        nullif(replace(plainto_tsquery('pg_catalog.english', ${text})::text, ' & ', ' | '), '')::tsquery as en_any,
+        nullif(replace(plainto_tsquery('pg_catalog.simple', app.hdk_search_text('uz', ${text}))::text, ' & ', ' | '), '')::tsquery as uz_any,
         plainto_tsquery('pg_catalog.russian', ${query.text}) as ru_all,
         plainto_tsquery('pg_catalog.english', ${query.text}) as en_all,
         plainto_tsquery('pg_catalog.simple', app.hdk_search_text('uz', ${query.text})) as uz_all,
-        app.hdk_search_text('uz', ${query.text}) as uz_text
+        lower(app.hdk_search_text('uz', ${query.text})) as uz_text
     ),
-    -- Векторы в docs не берутся: docs читается четырежды и копируется во временный файл, а вектор нужен только
-    -- смысловому списку, он читает те же строки индекса с теми же условиями сам (замер подготовки M9, задача 4).
-    docs as (
-      select d.search_document_id as id, d.ref_id, d.locale, d.part, d.module_id, d.audience, d.published_id, d.title, d.tsv,
+    -- Векторы нужны только смысловому списку. При готовом списке слов из Typesense
+    -- разрешаем искать его короткий набор ключей без копирования всего индекса в docs.
+    docs as ${query.words ? sql`not materialized` : sql``} (
+      select d.search_document_id as id, d.ref_id, d.locale, d.part, d.module_id, d.audience, d.published_id, d.title_key, d.tsv,
+             ${filterTitles ? sql`d.title_mask, d.title_trigrams,` : sql``}
              case d.locale when 'ru' then q.ru_any when 'en' then q.en_any else q.uz_any end as any_words,
              case d.locale when 'ru' then q.ru_all when 'en' then q.en_all else q.uz_all end as all_words
         from hdk_search_documents d, q
        where d.kind = ${kind} and d.audience = any(${sql.param(query.audiences)}::text[]) and d.locale = any(${sql.param(query.locales)}::text[])${spaceFilter('d', query.spaces)}
+         ${listed ? sql`and d.article_type <> all(${sql.param(UNLISTED_TYPES)}::text[])` : sql``}
     ),
-    ${query.words ? wordsLists(query.words) : sqlLists(query.text)},
     vec as (
       select id, ref_id, locale, part, row_number() over (order by dist, id) as r, dist
         from (select distinct on (s.ref_id, s.locale) s.id, s.ref_id, s.locale, s.part, s.dist
                 from (select v.search_document_id as id, v.ref_id, v.locale, v.part, v.embedding <=> ${vector}::vector as dist
                         from hdk_search_documents v
                        where v.kind = ${kind} and v.audience = any(${sql.param(query.audiences)}::text[]) and v.locale = any(${sql.param(query.locales)}::text[])${spaceFilter('v', query.spaces)}
-                         and ${vector}::text is not null and v.embedding is not null
+                         ${listed ? sql`and v.article_type <> all(${sql.param(UNLISTED_TYPES)}::text[])` : sql``}
+                         and ${vector !== null}::boolean and v.embedding is not null
                        -- План HDK2, М3: ближайшие строки по индексу HNSW (hdk_search_documents_i5), затем лучшая часть
                        -- статьи. Прежний запрос считал расстояние до каждой строки нужных языков и аудиторий.
-                       order by v.embedding <=> ${vector}::vector
-                       limit ${SEMANTIC_CANDIDATES}) s
+                       order by dist
+                       limit (select candidates from q)) s
                where s.dist < ${SEMANTIC_MAX_DISTANCE}
                order by s.ref_id, s.locale, s.dist, s.part) best
        order by r
        limit ${SEARCH_LIST_LIMIT}
     ),
-    hits as (select ref_id, locale from fts union select ref_id, locale from trg union select ref_id, locale from vec)`;
+    ${query.words ? wordsLists(query.words, confirm ? query.text : undefined, filterTitles) : sqlLists(kind, query.text, filterTitles, query.manual)},
+    hits as (
+      select ref_id, locale from fts union select ref_id, locale from trg union select ref_id, locale from vec
+      -- Вытесненный перевод не получает голос, но остаётся в проверке изоляции noteSolutionDrops.
+      ${confirm && query.words ? sql`union select ref_id, locale from indexed` : sql``}
+    )`;
 }
 
-/** Полнотекстовый и триграммный списки SQL (ТЗ 11.6): путь без Typesense. */
-function sqlLists(text: string) {
-  // Узбекские заголовки сравниваются с запросом после app.hdk_search_text (план IMP1, решение 3): кириллица, старая и
-  // новая латиница сводятся в одно. Индекс триграмм по заголовку этот список и раньше не читал: word_similarity
-  // считается для каждой части 0 из docs, отобранных по виду, аудитории и языку. Сведение заголовка добавляет
-  // вызов функции только на строках узбекского языка, план запроса не меняется.
-  return sql`fts as (
-      select id, ref_id, locale, part, row_number() over (order by rank desc, id) as r, every_word
-        from (select distinct on (ref_id, locale) id, ref_id, locale, part, ts_rank(tsv, any_words) as rank,
+/** Полнотекстовый и триграммный списки SQL (ТЗ 11.6). */
+function sqlLists(kind: SearchKind, text: string, filterTitles: boolean, manual = false) {
+  const corrected = manual ? sql`case when ${searchText(sql`t`, text)} then 0.7 else 0 end` : sql`0`;
+  // У идеи только часть 0, уникальная на языке (ограничения c8 и u2 миграции 0200).
+  // Для статьи нужно сначала выбрать лучшую часть каждого перевода.
+  const byPart = kind === 'article';
+  // title_key уже содержит lower(app.hdk_search_text(locale, title)) (миграция 0551).
+  // Даже если все остальные триграммы короткой строки совпадут, больше половины
+  // отсутствующих не позволят достичь 0,5. Коллизии маски только уменьшают число
+  // доказанных пропусков. Для очень длинных строк не полагаемся на точность real.
+  const titles = filterTitles ? sql`
+    with lookup as materialized (
+      select uz, qt, app.hdk_trgm_mask(qt) as mask, cardinality(show_trgm(qt)) as n
+        from q cross join lateral (values (false, lower(${text}::text)), (true, q.uz_text)) v(uz, qt)
+    )
+    select d.id, d.ref_id, d.locale, d.title_key as t, v.qt
+      from docs d join lookup v on (d.locale = 'uz') = v.uz
+     where d.part = 0
+       and case when char_length(d.title_key) >= char_length(v.qt)
+             then v.n > 1000000 or 2 * bit_count(v.mask & ~d.title_mask) <= v.n
+             else d.title_trigrams > 1000000 or 2 * bit_count(d.title_mask & ~v.mask) <= d.title_trigrams end`
+    : sql`select d.id, d.ref_id, d.locale, d.title_key as t,
+                           case when d.locale = 'uz' then q.uz_text else lower(${text}::text) end as qt
+                      from docs d, q
+                     where d.part = 0`;
+  const similarity = sql`greatest(${corrected}, case when char_length(t) >= char_length(qt) then word_similarity(qt, t) else word_similarity(t, qt) end)`;
+  // Обычная подсказка может встречать тот же заголовок у нескольких статей и переводов.
+  // Считаем сходство один раз на пару под RLS. Храним все ключи вместе с парой,
+  // чтобы не соединять оценки с заголовками вложенным циклом. До LIMIT возвращаем
+  // каждую исходную строку, включая переводы с одинаковым заголовком.
+  const trigramRows = byPart && !manual ? sql`
+          with titles as (${titles}),
+               scores as materialized (
+                 select array_agg(row(id, ref_id, locale::text)) as members, ${similarity} as sim
+                   from titles group by t, qt
+               )
+          select m.id, m.ref_id, m.locale, scores.sim
+            from scores cross join lateral unnest(scores.members) as m(id uuid, ref_id uuid, locale text)`
+    // Без материализации PostgreSQL может перенести word_similarity в соединение
+    // с lookup и проверить все заголовки идей до отсева по маске.
+    : filterTitles ? sql`
+          with idea_titles as materialized (${titles})
+          select id, ref_id, locale, ${similarity} as sim from idea_titles`
+    : sql`select id, ref_id, locale, ${similarity} as sim from (${titles}) u`;
+  // Ограничиваем оба списка до нумерации в том же порядке, включая разрешение равенства по id.
+  return sql`fts_top as (
+      select *
+        from (select ${byPart ? sql`distinct on (ref_id, locale)` : sql``} id, ref_id, locale, part, ts_rank(tsv, any_words) as rank,
                      numnode(all_words) >= 3 and tsv @@ all_words as every_word
                 from docs
                where any_words is not null and tsv @@ any_words
-               order by ref_id, locale, (numnode(all_words) >= 3 and tsv @@ all_words) desc, ts_rank(tsv, any_words) desc, part) best
-       order by r
+               ${byPart ? sql`order by ref_id, locale, (numnode(all_words) >= 3 and tsv @@ all_words) desc, ts_rank(tsv, any_words) desc, part` : sql``}) best
+       order by rank desc, id
+       limit ${SEARCH_LIST_LIMIT}
+    ),
+    fts as (
+      select id, ref_id, locale, part, row_number() over (order by rank desc, id) as r, every_word from fts_top
+    ),
+    trg_top as (
+      select *
+        from (${trigramRows}) s
+       where sim >= ${TRIGRAM_MIN_SIMILARITY}
+       order by sim desc, id
        limit ${SEARCH_LIST_LIMIT}
     ),
     trg as (
-      select id, ref_id, locale, row_number() over (order by sim desc, id) as r
-        from (select id, ref_id, locale,
-                     case when char_length(t) >= char_length(qt) then word_similarity(qt, t) else word_similarity(t, qt) end as sim
-                from (select d.id, d.ref_id, d.locale,
-                             case when d.locale = 'uz' then app.hdk_search_text('uz', d.title) else d.title end as t,
-                             case when d.locale = 'uz' then q.uz_text else ${text}::text end as qt
-                        from docs d, q
-                       where d.part = 0) u) s
-       where sim >= ${TRIGRAM_MIN_SIMILARITY}
-       order by r
-       limit ${SEARCH_LIST_LIMIT}
+      select id, ref_id, locale, row_number() over (order by sim desc, id) as r from trg_top
     )`;
 }
 
 /**
  * Список слов из Typesense вместо fts и trg (план W6, решение 6): место документа в списке Typesense, строки индекса
- * берутся из docs, то есть под тем же отбором аудитории и языка и под RLS актора. Триграммный список пуст: опечатки и
- * начало слова уже учёл Typesense. Части, которой в индексе базы уже нет, в списке не будет.
+ * берутся из docs, то есть под тем же отбором аудитории и языка и под RLS актора. Только для клиентской подсказки
+ * без уверенных совпадений добавляем подтверждение заголовком. Отозванные части отбрасываются до ранжирования.
  */
-function wordsLists(words: NonNullable<SearchQuery['words']>) {
+function wordsLists(words: NonNullable<SearchQuery['words']>, confirmText: string | undefined, filterTitles: boolean) {
   const top = words.slice(0, SEARCH_LIST_LIMIT);
-  return sql`ts as (
+  const indexed = sql`ts as (
       select * from unnest(${sql.param(top.map((w) => w.refId))}::uuid[], ${sql.param(top.map((w) => w.locale))}::text[], ${sql.param(top.map((w) => w.part ?? 0))}::int[], ${sql.param(top.map((w) => w.allWords))}::boolean[])
         with ordinality as t(ref_id, locale, part, every_word, r)
     ),
-    fts as (
+    indexed as (
       select distinct on (d.ref_id, d.locale) d.id, d.ref_id, d.locale, d.part, ts.r, ts.every_word
         from ts join docs d on d.ref_id = ts.ref_id and d.locale = ts.locale and d.part = ts.part
        order by d.ref_id, d.locale, ts.r
-    ),
+    )`;
+  if (confirmText === undefined) return sql`${indexed},
+    fts as (select * from indexed),
     trg as (select null::uuid as id, null::uuid as ref_id, null::text as locale, null::bigint as r where false)`;
+
+  // До дополнения у индекса два списка. Как в isConfident, достаточно двух совпадений,
+  // всех слов или сильного вектора. В таком случае не читаем документы для проверки.
+  // Вложенные списки SQL имеют прежние пределы и дают только пересечение по переводу.
+  // Сохраняем позиции индекса. Резервируем ровно по месту для каждой недостающей пары,
+  // вытесняя с конца только неподтверждённые переводы, когда свободных мест не хватает.
+  return sql`${indexed},
+    pairs as (
+      with docs as materialized (
+        select * from docs where not exists (
+          select 1
+            from indexed full join vec using (ref_id, locale)
+            join docs d using (ref_id, locale)
+            join hdk_published p on p.published_id = d.published_id
+           where d.part = 0 and p.type <> all(${sql.param(UNLISTED_TYPES)}::text[])
+             and (indexed.every_word or vec.dist <= ${SEMANTIC_STRONG_DISTANCE}
+                  or (indexed.id is not null and vec.id is not null))
+        )
+      ),
+      ${sqlLists('article', confirmText, filterTitles)}
+      select fts.*, trg.id as title_id, trg.r as title_rank from fts join trg using (ref_id, locale)
+    ),
+    additions as (
+      select p.*, row_number() over (order by p.r) as pos from pairs p
+       where not exists (select 1 from indexed i where i.ref_id = p.ref_id and i.locale = p.locale)
+    ),
+    kept as (
+      select i.* from indexed i left join pairs p using (ref_id, locale)
+       order by (p.id is not null) desc, i.r
+       limit (${SEARCH_LIST_LIMIT} - (select count(*) from additions))
+    ),
+    slots as (
+      select r, row_number() over (order by r) as pos from generate_series(1, ${SEARCH_LIST_LIMIT}::int) s(r)
+       where not exists (select 1 from kept k where k.r = s.r)
+    ),
+    fts as (
+      select * from kept
+      union all
+      select a.id, a.ref_id, a.locale, a.part, s.r, a.every_word from additions a join slots s using (pos)
+    ),
+    trg as (select title_id as id, ref_id, locale, title_rank as r from pairs)`;
 }
 
 /** Очки и признаки уверенности документа по трём спискам (RRF). */
@@ -198,8 +303,19 @@ async function semanticScanTx(tx: Tx, query: Pick<SearchQuery, 'vector'>): Promi
   if (query.vector) await tx.execute(sql`select set_config('hnsw.iterative_scan', 'relaxed_order', true)`);
 }
 
-export async function hybridSearchTx(tx: Tx, query: SearchQuery): Promise<SearchHit[]> {
+/** Диагностика SRCH1. Порядок строк совпадает с SearchHit, в обычном запросе этих полей нет. */
+export type SearchSources = {
+  wordRank: number | null; wordPart: number | null; trigramRank: number | null;
+  vectorRank: number | null; vectorPart: number | null;
+  /** Исходное место и часть перевода в индексе до дополнения клиентской подсказки. */
+  indexRank?: number | null; indexPart?: number | null;
+};
+const sourceColumns = sql`, fts.r::int as word_rank, fts.part as word_part, trg.r::int as trigram_rank,
+                            vec.r::int as vector_rank, vec.part as vector_part`;
+
+export async function hybridSearchTx(tx: Tx, query: SearchQuery, sources?: SearchSources[]): Promise<SearchHit[]> {
   await semanticScanTx(tx, query);
+  const traceIndex = sources && query.words && query.clientSuggestion && !query.manual;
   const result = await tx.execute<{
     article_id: string;
     locale: Locale;
@@ -216,14 +332,28 @@ export async function hybridSearchTx(tx: Tx, query: SearchQuery): Promise<Search
     part: number;
     heading: string | null;
     block_ids: string[];
+    word_rank: number | null;
+    word_part: number | null;
+    trigram_rank: number | null;
+    vector_rank: number | null;
+    vector_part: number | null;
+    index_rank: number | null;
+    index_part: number | null;
   }>(sql`${hybridCte(query, 'article')}
     select d.ref_id as article_id, d.locale, d.module_id, d.audience, p.article_number, p.slug, p.title, p.type as article_type,
-           b.part, b.heading, b.block_ids, ${scoreColumns}
+           b.part, b.heading, b.block_ids, ${scoreColumns}${sources ? sourceColumns : sql``}
+           ${traceIndex ? sql`, i.r::int as index_rank, i.part as index_part` : sql``}
       from hits h
       join docs d on d.ref_id = h.ref_id and d.locale = h.locale and d.part = 0
       join hdk_published p on p.published_id = d.published_id
       ${scoreJoins}
+      ${traceIndex ? sql`left join indexed i on i.ref_id = h.ref_id and i.locale = h.locale` : sql``}
       join hdk_search_documents b on b.search_document_id = ${bestPart}`);
+  if (sources) for (const row of result.rows) sources.push({
+    wordRank: row.word_rank, wordPart: row.word_part, trigramRank: row.trigram_rank,
+    vectorRank: row.vector_rank, vectorPart: row.vector_part,
+    ...(traceIndex ? { indexRank: row.index_rank, indexPart: row.index_part } : {}),
+  });
   return result.rows.map((row) => ({
     articleId: row.article_id,
     locale: row.locale,

@@ -81,7 +81,9 @@ function searchParams(spec: SearchSpec): Record<string, unknown> {
     synonym_num_typos: 0,
     demote_synonym_match: true,
     per_page: Math.min(250, Math.max(1, spec.perPage)),
-    page: 1,
+    min_len_1typo: 4,
+    min_len_2typo: 8,
+    page: Math.max(1, spec.page ?? 1),
     include_fields: 'id',
     highlight_fields: 'none',
     use_cache: false,
@@ -113,6 +115,12 @@ export type TypesenseConfig = { url: string; fetch?: typeof fetch; breaker?: Bre
 /** Одна общая точка состояния выключателя на процесс. */
 const processBreaker = createBreaker();
 
+function checkScope(scope: ScopedKey, searches: readonly SearchSpec[]) {
+  // Ключ без области и поиск вне области ключа это ошибка кода, а не сбой Typesense.
+  if (!isScopedKey(scope)) throw new Error('Поиск: ключ без области не принимается');
+  for (const spec of searches) if (!scope.collections.includes(spec.collection)) throw new Error('Поиск: коллекция вне области ключа');
+}
+
 export function createTypesenseReader(cfg: TypesenseConfig): SearchReader & { breaker: Breaker } {
   const endpoint = `${cfg.url.replace(/\/+$/, '')}/multi_search`;
   const send = cfg.fetch ?? fetch;
@@ -124,10 +132,13 @@ export function createTypesenseReader(cfg: TypesenseConfig): SearchReader & { br
   return {
     name: 'typesense',
     breaker,
+    blocked(scope, searches) {
+      if (!breaker.isOpen()) return false;
+      checkScope(scope, searches);
+      return true;
+    },
     async searchIds(scope: ScopedKey, searches: readonly SearchSpec[], opts: { timeoutMs: number }): Promise<SearchIds | SearchFallback> {
-      // Ключ без области и поиск вне области ключа это ошибка кода, а не сбой Typesense: бросается, а не откатывается.
-      if (!isScopedKey(scope)) throw new Error('Поиск: ключ без области не принимается');
-      for (const spec of searches) if (!scope.collections.includes(spec.collection)) throw new Error('Поиск: коллекция вне области ключа');
+      checkScope(scope, searches);
       if (searches.length === 0) return { kind: 'ids', results: [] };
       if (breaker.isOpen()) return { kind: 'fallback', reason: 'breaker_open' };
       const signal = AbortSignal.timeout(opts.timeoutMs);

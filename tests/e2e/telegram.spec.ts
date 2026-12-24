@@ -66,7 +66,7 @@ test('отвязка в настройках убирает привязку, б
 
 test('страница входа показывает путь через бота', async ({ page }) => {
   await page.goto('/ru/login');
-  await expect(page.getByRole('link', { name: /бота/ })).toHaveAttribute('href', 'https://t.me/smartup_hub_dev_bot');
+  await expect(page.getByRole('link', { name: /Войти через Telegram/ })).toHaveAttribute('href', 'https://t.me/smartup_hub_dev_bot');
 });
 
 test('страница входа из бота и раздел Telegram на 360 px без прокрутки и без нарушений доступности', async ({ page }) => {

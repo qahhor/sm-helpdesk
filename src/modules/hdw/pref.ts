@@ -138,4 +138,6 @@ export const DEV_TASK_VERSION_MAX = 60;
 /** Строк на странице списка задач разработки (HDW1, часть Е). */
 export const DEV_TASKS_PAGE = 50;
 /** Самая длинная строка поиска по номеру задачи. */
-export const DEV_TASK_QUERY_MAX = 60;
+export const DEV_TASK_QUERY_MAX = DEV_TASK_REF_MAX;
+export const DEV_TASK_STATES = ['all', 'open', 'closed', ...DEV_TASK_STATUSES] as const;
+export const DEV_TASK_SCOPES = ['tickets', 'problems', 'ideas', 'none'] as const;

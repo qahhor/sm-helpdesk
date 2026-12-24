@@ -56,11 +56,11 @@ export function Choice({
   );
 }
 
-export function Note({ label }: { label: string }) {
+export function Note({ label, placeholder }: { label: string; placeholder?: string }) {
   return (
     <Label className="grid w-full gap-1">
       {label}
-      <Textarea className="min-h-20 max-h-48" name="note" required rows={2} maxLength={500} />
+      <Textarea className="min-h-20 max-h-48" name="note" placeholder={placeholder} required rows={2} maxLength={500} />
     </Label>
   );
 }

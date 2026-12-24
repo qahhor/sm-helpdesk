@@ -10,7 +10,8 @@ import { HdpError, isHdpError } from '../error';
 import { parseInput } from '../input';
 import { isActiveProblem, PROBLEM_NUMBER_MAX } from '../pref';
 import { problemRef } from '../util';
-import { lockProblemTicketTx } from '@/modules/hdt/api/known-problems';
+import { orgFacts } from '@/modules/hdu/api/orgs';
+import { linkableProblemTicketsTx, lockProblemTicketTx } from '@/modules/hdt/api/known-problems';
 
 // Модуль hdp, слой api: привязка обращений к известной проблеме (ТЗ FR-KP-04, 13, FR-AG-20, UX-A-10; план M5c,
 // задача 3, решения 3, 8-10, 12). Вручную и массово привязывает любой сотрудник, который ведёт обращения (не product);
@@ -24,14 +25,32 @@ const SYSTEM: SystemActor = { type: 'system', job: 'problems.link' };
 const ticketNumber = z.number().int().positive().max(999_999_999_999);
 const problemNumber = z.number().int().positive().max(PROBLEM_NUMBER_MAX);
 const linkInput = z.strictObject({ ticketNumber, problemNumber });
-const unlinkInput = z.strictObject({ ticketNumber });
+const unlinkInput = z.strictObject({ ticketNumber, problemNumber: problemNumber.optional() });
 /** Массовая привязка (решение 10): до 100 обращений; больше: отказ too_many целиком. */
 const BULK_MAX = 100;
 // Предел в схеме, до удаления повторов: тело запроса не может быть сколь угодно длинным списком.
 const bulkInput = z.strictObject({ numbers: z.array(ticketNumber).min(1).max(BULK_MAX), problemNumber });
 
+export function canLinkProblem(ctx: StaffContext): boolean {
+  return ctx.actor.type === 'staff' && STAFF_WRITE_ROLES.includes(ctx.actor.staffRole);
+}
+
 function requireLinker(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || !STAFF_WRITE_ROLES.includes(ctx.actor.staffRole)) throw new HdpError('forbidden');
+  if (!canLinkProblem(ctx)) throw new HdpError('forbidden');
+}
+
+const lookupInput = z.strictObject({ number: problemNumber, q: z.string().trim().min(1).max(200) });
+
+export async function problemLinkOptions(ctx: StaffContext, input: unknown) {
+  requireLinker(ctx);
+  const { number, q } = parseInput(lookupInput, input);
+  const rows = await withActor(ctx.actor, async (tx) => {
+    const problem = await requireProblemTx(tx, { number });
+    if (problem.status === 'closed' || problem.status === 'draft') return [];
+    return linkableProblemTicketsTx(tx, q);
+  });
+  const names = new Map((await orgFacts(ctx.actor, [...new Set(rows.map((row) => row.orgId))])).map((org) => [org.orgId, org.name]));
+  return rows.map(({ orgId, ...row }) => ({ ...row, orgName: names.get(orgId) ?? '' }));
 }
 
 /** Привязать обращение к проблеме вручную (блок "Известная проблема" в обращении). */
@@ -48,7 +67,7 @@ export async function linkTicketToProblem(ctx: StaffContext, input: unknown): Pr
 export async function unlinkTicket(ctx: StaffContext, input: unknown): Promise<{ unlinked: boolean }> {
   requireLinker(ctx);
   const data = parseInput(unlinkInput, input);
-  return { unlinked: await withActor(ctx.actor, (tx) => unlinkTicketTx(tx, ctx.actor, { number: data.ticketNumber }).catch(notFoundAsHdp)) };
+  return { unlinked: await withActor(ctx.actor, (tx) => unlinkTicketTx(tx, ctx.actor, { number: data.ticketNumber }, data.problemNumber).catch(notFoundAsHdp)) };
 }
 
 export type BulkLinkResult = { done: number[]; refused: { number: number; code: string }[] };

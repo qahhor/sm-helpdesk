@@ -1,9 +1,9 @@
 import 'server-only';
-import { and, asc, eq, inArray, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
-import { type KbAudience, READER_TYPES, type ReaderType } from '../pref';
+import { CLIENT_AUDIENCES, type KbAudience, READER_TYPES, type ReaderType } from '../pref';
 import { kbPublished, kbSections, kbSectionTranslations, kbSpaces, kbSpaceTranslations } from '../schema';
 
 // Модуль hdk, слой core: чтение справки (веха K3; задача 0 даёт сигнатуры и типы, поток А пишет тела, задача А1).
@@ -493,8 +493,20 @@ export async function exportCopiesTx(tx: Tx, target: 'article' | 'section', numb
   return copies.length ? { title: title ?? copies[0]!.title, copies, paths } : null;
 }
 
-/** Статья блока "Популярное" главной открытой справки. */
+/** Карточка для "Популярного" открытой справки и последних публикаций в кабинете. */
 export type ReaderPopularCard = { number: number; slug: string; title: string; summary: string; locale: Locale };
+
+/** Последняя публикация на любом доступном языке задаёт порядок, язык страницы задаёт копию. */
+export async function latestClientArticlesTx(tx: Tx, locale: Locale): Promise<ReaderPopularCard[]> {
+  const recent = await tx
+    .select({ id: kbPublished.articleId })
+    .from(kbPublished)
+    .where(and(readerType(), inArray(kbPublished.audience, [...CLIENT_AUDIENCES])))
+    .groupBy(kbPublished.articleId)
+    .orderBy(desc(sql`max(${kbPublished.publishedOn})`), desc(kbPublished.articleId))
+    .limit(4);
+  return publishedCardsTx(tx, recent.map((row) => row.id), locale);
+}
 
 /**
  * Порядок "Популярного" главной открытой справки (план KB1, решение 7; миграция 0306): до 6 идентификаторов статей с
@@ -511,7 +523,7 @@ export async function publicPopularIdsTx(tx: Tx, scope: { spaces: readonly strin
  * Карточки "Популярного" в порядке ids: копия на языке страницы или по цепочке языков. Текст только из hdk_published
  * под актором транзакции: политики отдают посетителю копии для всех, статья без видимой копии выпадает.
  */
-export async function publicPopularTx(tx: Tx, ids: readonly string[], locale: Locale): Promise<ReaderPopularCard[]> {
+export async function publishedCardsTx(tx: Tx, ids: readonly string[], locale: Locale): Promise<ReaderPopularCard[]> {
   if (ids.length === 0) return [];
   const result = await tx.execute<ReaderPopularCard>(sql`
     select p.article_number::float8 as number, p.slug, p.title, p.summary, p.locale
@@ -525,3 +537,5 @@ export async function publicPopularTx(tx: Tx, ids: readonly string[], locale: Lo
   `);
   return result.rows.map((row) => ({ number: Number(row.number), slug: row.slug, title: row.title, summary: row.summary, locale: row.locale }));
 }
+
+export { publishedCardsTx as publicPopularTx };

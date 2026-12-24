@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test as anyTest } from 'vitest';
@@ -16,11 +17,16 @@ const SCRIPT = join(process.cwd(), 'scripts/ops/deploy.sh');
 const OLD_ID = `sha256:${'a'.repeat(64)}`;
 const NEW_ID = `sha256:${'b'.repeat(64)}`;
 const OLDEST_ID = `sha256:${'d'.repeat(64)}`;
-const REBUILT_ID = `sha256:${'e'.repeat(64)}`;
+
 
 type Opts = {
-  buildFails?: boolean;
+  staleReplica?: boolean;
+  staleWorker?: boolean;
+  invalidGate?: boolean;
+  loadFails?: boolean;
+  wrongId?: boolean;
   migrateFails?: boolean;
+  unreadableAfter?: boolean;
   bumpPgboss?: boolean;
   badReady?: string[];
   composeChanged?: boolean;
@@ -40,6 +46,23 @@ function sandbox(opts: Opts = {}) {
   writeFileSync(join(root, 'Caddyfile'), 'caddy v1\n');
   writeFileSync(join(src, 'compose.prod.yaml'), opts.composeChanged ? 'services: {} # v2\n' : 'services: {} # v1\n');
   writeFileSync(join(src, 'Caddyfile'), 'caddy v1\n');
+  for (const dir of [root, src]) {
+    mkdirSync(join(dir, 'docker/kb-export'), { recursive: true });
+    writeFileSync(join(dir, 'docker/kb-export/Caddyfile.gate'), 'gate v1\n');
+  }
+  mkdirSync(join(root, 'trusted'));
+  for (const [tag, image] of [['v1.0.0', OLD_ID], ['v1.1.0', NEW_ID], ['v0.9.0', OLDEST_ID]] as const) {
+    const dir = join(root, 'bundles', tag);
+    mkdirSync(join(dir, 'docker/kb-export'), { recursive: true });
+    const commit = opts.tagOrder ? String(opts.tagOrder.indexOf(tag) + 1).padStart(40, '0') : 'c'.repeat(40);
+    const lines = [`RDY1 ${tag} ${commit} ${commit} ${image} linux/amd64 0600_srch1_title_mask.sql`];
+    for (const file of ['image.tar', 'sbom.spdx.json', 'compose.prod.yaml', 'Caddyfile', 'docker/kb-export/Caddyfile.gate']) {
+      const body = file === 'image.tar' ? image : file === 'sbom.spdx.json' ? '{"spdxVersion":"SPDX-2.3"}' : readFileSync(join(tag === 'v1.1.0' ? src : root, file), 'utf8');
+      writeFileSync(join(dir, file), body);
+      lines.push(createHash('sha256').update(body).digest('hex') + '  ' + file);
+    }
+    writeFileSync(join(root, 'trusted', tag + '.manifest'), lines.join('\n') + '\n');
+  }
   writeFileSync(join(root, 'pgboss-version'), '46\n');
   writeFileSync(join(root, 'running'), `${OLD_ID}\n`);
   writeFileSync(join(releases, 'current'), `v1.0.0 ${OLD_ID} 46\n`);
@@ -62,20 +85,30 @@ case "$*" in
   *"show refs/tags/v0.9.0:Caddyfile"*) echo 'caddy v1';;
   *"show refs/tags/v1.0.0:compose.prod.yaml"*) echo 'services: {} # v1';;
   *"show refs/tags/v1.0.0:Caddyfile"*) echo 'caddy v1';;
+  *"show refs/tags/"*":docker/kb-export/Caddyfile.gate"*) echo 'gate v1';;
   *"show refs/tags/v1.1.0:"*) last="\${@: -1}"; cat "${src}/\${last#*:}";;
 esac`,
   );
   stub(
     'docker',
     `case "$*" in
-  build*) echo "docker $*" >> "${log}"; ${opts.buildFails ? 'exit 1' : 'exit 0'};;
-  "image inspect --format {{.Id}} smartup-hub:v1.1.0") echo ${NEW_ID};;
-  "image inspect --format {{.Id}} smartup-hub:v0.9.0") echo ${REBUILT_ID};;
+  build*) echo "docker $*" >> "${log}"; exit 1;;
+  "image load"*) echo "load $(cat "\${@: -1}")" >> "${log}"; ${opts.loadFails ? 'exit 1' : 'exit 0'};;
+  "image inspect --format"*) echo "${opts.wrongId ? 'wrong' : '${@: -1}'} linux/amd64";;
   "image inspect"*) for id in ${(opts.missingImages ?? []).join(' ')}; do [ "\${@: -1}" = "$id" ] && exit 1; done; exit 0;;
-  *"exec -T postgres psql"*) cat "${root}/pgboss-version";;
-  *"run --rm -T migrate"*) echo "migrate HUB_IMAGE=$HUB_IMAGE" >> "${log}"; ${opts.bumpPgboss ? `echo 47 > "${root}/pgboss-version";` : ''} ${opts.migrateFails ? 'exit 1' : 'exit 0'};;
-  *" up -d"*) echo "up HUB_IMAGE=$HUB_IMAGE \${*##*up -d}" >> "${log}"; echo "$HUB_IMAGE" > "${root}/running";;
+  *"exec -T postgres psql"*) ${opts.unreadableAfter ? `if grep -q '^migrate ' "${log}"; then exit 1; fi;` : ''} cat "${root}/pgboss-version";;
+  *"-T migrate"*) echo "migration-config $*" >> "${log}"; echo "migrate HUB_IMAGE=$HUB_IMAGE" >> "${log}"; ${opts.bumpPgboss ? `echo 47 > "${root}/pgboss-version";` : ''} ${opts.migrateFails ? 'exit 1' : 'exit 0'};;
+  *" up -d"*) echo "profiles \${COMPOSE_PROFILES:-}" >> "${log}"; echo "up HUB_IMAGE=$HUB_IMAGE \${*##*up -d}" >> "${log}"; echo "$HUB_IMAGE" > "${root}/running";;
+  *"exec -T caddy cat"*) cat "${root}/Caddyfile";;
+  *"exec -T export-gate cat"*) cat "${root}/docker/kb-export/Caddyfile.gate";;
+  *"Caddyfile.gate"*"caddy validate"*) ${opts.invalidGate ? 'exit 1' : 'exit 0'};;
+  *"--profile replica ps -q web2"*) if [ "\${COMPOSE_PROFILES:-}" = replica ]; then echo cid-web2; fi;;
+  *"ps -q web2"*) echo cid-web2;;
+  *"ps -q worker"*) echo cid-worker;;
   *"ps -q web"*) echo cid-web;;
+  "inspect --format {{.Image}} cid-web2") ${opts.staleReplica ? `echo ${OLD_ID}` : `cat "${root}/running"`};;
+  "inspect --format {{.Image}} cid-worker") cat "${root}/running";;
+  "exec cid-worker node scripts/worker-healthcheck.mjs") ${opts.staleWorker ? `[ "$(cat "${root}/running")" != "${NEW_ID}" ]` : 'exit 0'};;
   "inspect --format {{.Image}} cid-web") cat "${root}/running";;
   *) echo "docker $*" >> "${log}";;
 esac`,
@@ -101,16 +134,21 @@ esac`,
   return { root, run, read, calls };
 }
 
-test('выкладка тега: сборка, миграции новым образом, перезапуск по идентификатору, /api/ready, запись выпуска', () => {
+test('выкладка тега: загрузка, миграции новым образом, перезапуск по идентификатору, /api/ready, запись выпуска', () => {
   const box = sandbox();
   const result = box.run(['deploy', 'v1.1.0']);
   expect(result.status, result.stderr).toBe(0);
   const calls = box.calls();
   const at = (prefix: string) => calls.findIndex((line) => line.startsWith(prefix));
   expect(at('git -C')).toBeGreaterThan(-1);
-  expect(calls.find((line) => line.startsWith('docker build'))).toContain('--tag smartup-hub:v1.1.0');
+  expect(at('docker build')).toBe(-1);
+  expect(at(`load ${NEW_ID}`)).toBeGreaterThan(-1);
   // Миграции идут раньше перезапуска и тем же новым образом, перезапуск только web и worker.
-  expect(at(`migrate HUB_IMAGE=${NEW_ID}`)).toBeGreaterThan(at('docker build'));
+  expect(at(`migrate HUB_IMAGE=${NEW_ID}`)).toBeGreaterThan(at('load '));
+  const command = calls.find((line) => line.startsWith('migration-config '));
+  expect(command).toContain(`--project-directory ${box.root}`);
+  expect(command).not.toContain(`-f ${box.root}/compose.prod.yaml`);
+  expect(command).toContain('--profile tools run --rm --no-deps -T migrate');
   expect(at(`up HUB_IMAGE=${NEW_ID}`)).toBeGreaterThan(at('migrate'));
   expect(calls.find((line) => line.startsWith('up '))).toMatch(/web worker$/);
   expect(box.read('releases/current').trim()).toBe(`v1.1.0 ${NEW_ID} 46`);
@@ -133,8 +171,8 @@ test('тег не по образцу и выкладка без записан�
   expect(box.calls()).toEqual([]);
 });
 
-test('сбой сборки или миграций: работающие службы не трогаются, выпуск не меняется', () => {
-  for (const opts of [{ buildFails: true }, { migrateFails: true }]) {
+test('сбой загрузки или миграций: работающие службы не трогаются, выпуск не меняется', () => {
+  for (const opts of [{ loadFails: true }, { migrateFails: true }]) {
     const box = sandbox(opts);
     const result = box.run(['deploy', 'v1.1.0']);
     expect(result.status, JSON.stringify(opts)).not.toBe(0);
@@ -161,14 +199,16 @@ test('схема pg-boss изменилась и новый образ не по
   expect(box.calls().filter((line) => line.startsWith('up '))).toHaveLength(1);
   expect(result.stderr).toContain('0183');
   expect(result.stderr).toContain('docs/runbooks/rollback.md');
-  // Записан тот выпуск, что работает: rollback откажет до плана отката pg-boss, после него вернёт прежний образ.
-  expect(box.read('releases/current').trim()).toBe(`v1.1.0 ${NEW_ID} 47`);
-  expect(box.read('releases/previous').trim()).toBe(`v1.0.0 ${OLD_ID} 46`);
+  // Неготовый выпуск не заменяет последний проверенный даже при смене схемы.
+  expect(box.read('releases/current').trim()).toBe(`v1.0.0 ${OLD_ID} 46`);
+  expect(box.read('releases/unready').trim()).toBe(`v1.1.0 ${NEW_ID} 47`);
+  expect(box.run(['deploy', 'v1.1.0']).status).toBe(2);
   expect(box.run(['rollback']).status).toBe(2);
   writeFileSync(join(box.root, 'pgboss-version'), '46\n');
   const back = box.run(['rollback']);
   expect(back.status, back.stderr).toBe(0);
   expect(box.read('running').trim()).toBe(OLD_ID);
+  expect(box.read('releases/unready')).toBe('');
 });
 
 test('изменился compose.prod.yaml: файл копируется и пересоздаются все службы', () => {
@@ -288,18 +328,19 @@ test('названный выпуск не ответил на /api/ready: во�
   expect(result.stderr).toContain('раздел 5');
 });
 
-test('образа названного выпуска на сервере нет: тег собирается заново, миграции не запускаются', () => {
+test('образа названного выпуска на сервере нет: загружается проверенный архив, миграции не запускаются', () => {
   const box = sandbox({ missingImages: [OLDEST_ID] });
   threeReleases(box);
   const result = box.run(['rollback', 'v0.9.0']);
   expect(result.status, result.stderr).toBe(0);
   const calls = box.calls();
-  expect(calls.find((line) => line.startsWith('docker build'))).toContain('--tag smartup-hub:v0.9.0');
+  expect(calls.some((line) => line.startsWith('docker build'))).toBe(false);
+  expect(calls).toContain(`load ${OLDEST_ID}`);
   expect(calls.some((line) => line.startsWith('migrate'))).toBe(false);
-  expect(box.read('releases/current').trim()).toBe(`v0.9.0 ${REBUILT_ID} 46`);
+  expect(box.read('releases/current').trim()).toBe(`v0.9.0 ${OLDEST_ID} 46`);
 });
 
-test('выкладка тега старее текущего отказывает до сборки и называет rollback <тег>', () => {
+test('выкладка тега старее текущего отказывает до загрузки и называет rollback <тег>', () => {
   const box = sandbox({ tagOrder: ['v0.9.0', 'v1.0.0', 'v1.1.0'] });
   threeReleases(box);
   const result = box.run(['deploy', 'v0.9.0']);
@@ -313,4 +354,118 @@ test('выкладка тега старее текущего отказывае
   const forward = sandbox({ tagOrder: ['v0.9.0', 'v1.0.0', 'v1.1.0'] });
   const ok = forward.run(['deploy', 'v1.1.0']);
   expect(ok.status, ok.stderr).toBe(0);
+});
+
+test('общий ответ не скрывает прежнюю реплику или остановившийся worker', () => {
+  for (const opts of [{ staleReplica: true }, { staleWorker: true }]) {
+    const box = sandbox(opts);
+    expect(box.run(['deploy', 'v1.1.0'], { COMPOSE_PROFILES: 'replica' }).status).not.toBe(0);
+    expect(box.read('releases/current')).toContain(OLD_ID);
+  }
+});
+
+test('некорректный шлюз останавливает выпуск до миграций', () => {
+  const box = sandbox({ invalidGate: true });
+  expect(box.run(['deploy', 'v1.1.0']).status).not.toBe(0);
+  expect(box.calls().some((call) => call.startsWith('migrate'))).toBe(false);
+  expect(box.read('releases/current')).toContain(OLD_ID);
+});
+
+test('профиль второй копии из deploy.env передан в Compose при смене настройки', () => {
+  const box = sandbox({ composeChanged: true });
+  writeFileSync(join(box.root, 'deploy.env'), 'COMPOSE_PROFILES=replica\n');
+  const result = box.run(['deploy', 'v1.1.0']);
+  expect(result.status, result.stderr).toBe(0);
+  expect(box.calls()).toContain('profiles replica');
+});
+
+test('до миграций требуется доступный образ возврата и исходный комплект конфигурации', () => {
+  const missing = sandbox({ missingImages: [OLD_ID] });
+  const changed = sandbox();
+  writeFileSync(join(changed.root, 'Caddyfile'), 'manual edit\n');
+  for (const box of [missing, changed]) {
+    expect(box.run(['deploy', 'v1.1.0']).status).not.toBe(0);
+    expect(box.calls().some((line) => line.startsWith('migrate'))).toBe(false);
+  }
+});
+
+test('испорченный комплект или чужой ID останавливает выкладку до миграций', () => {
+  for (const target of ['image.tar', 'sbom.spdx.json', 'docker/kb-export/Caddyfile.gate', 'trusted', 'wrongId']) {
+    const box = sandbox({ wrongId: target === 'wrongId' });
+    if (target !== 'wrongId') {
+      const path = target === 'trusted' ? 'trusted/v1.1.0.manifest' : 'bundles/v1.1.0/' + target;
+      writeFileSync(join(box.root, path), 'changed');
+    }
+    expect(box.run(['deploy', 'v1.1.0']).status, target).not.toBe(0);
+    expect(box.calls().some((line) => /^(up |migrate |docker build)/.test(line))).toBe(false);
+    if (target !== 'wrongId') expect(box.calls().some((line) => line.startsWith('load '))).toBe(false);
+    expect(box.read('releases/current')).toContain(OLD_ID);
+  }
+});
+
+test('первый запуск устанавливает только проверенные файлы и не перезаписывает действующий выпуск', () => {
+  const box = sandbox({ composeChanged: true });
+  expect(box.run(['prepare', 'v1.1.0']).status).not.toBe(0);
+  unlinkSync(join(box.root, 'releases/current'));
+  expect(box.run(['prepare', 'v1.1.0']).status).not.toBe(0);
+  expect(box.read('compose.prod.yaml')).toContain('# v1');
+  for (const file of ['Caddyfile', 'compose.prod.yaml', 'docker/kb-export/Caddyfile.gate']) unlinkSync(join(box.root, file));
+  const result = box.run(['prepare', 'v1.1.0']);
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout.trim()).toBe(`HUB_IMAGE=${NEW_ID}`);
+  expect(box.read('compose.prod.yaml')).toContain('# v2');
+  expect(box.read('docker/kb-export/Caddyfile.gate')).toBe('gate v1\n');
+  expect(box.read('releases/current')).toBe('');
+  expect(box.calls().some((line) => /^(migrate|up )/.test(line))).toBe(false);
+});
+
+test('record не перезаписывает уже зарегистрированный выпуск', () => {
+  const box = sandbox();
+  writeFileSync(join(box.root, 'running'), NEW_ID + '\n');
+  expect(box.run(['record', 'v1.1.0', NEW_ID]).status).not.toBe(0);
+  expect(box.read('releases/current')).toContain(OLD_ID);
+});
+
+test('обычный откат восстанавливает отсутствующий образ из проверенного комплекта', () => {
+  const box = sandbox({ missingImages: [OLD_ID] });
+  writeFileSync(join(box.root, 'releases/current'), `v1.1.0 ${NEW_ID} 46\n`);
+  writeFileSync(join(box.root, 'releases/previous'), `v1.0.0 ${OLD_ID} 46\n`);
+  const result = box.run(['rollback']);
+  expect(result.status, result.stderr).toBe(0);
+  expect(box.calls()).toContain(`load ${OLD_ID}`);
+  expect(box.calls().some((line) => line.startsWith('migrate'))).toBe(false);
+});
+
+test('после ошибки мигратора новая или неизвестная схема блокирует выкладку до вмешательства DBA', () => {
+  for (const opts of [{ bumpPgboss: true, migrateFails: true }, { unreadableAfter: true }]) {
+    const box = sandbox(opts);
+    const failed = box.run(['deploy', 'v1.1.0']);
+    expect(failed.status, failed.stderr).toBe(2);
+    expect(box.read('releases/current').trim()).toBe(`v1.0.0 ${OLD_ID} 46`);
+    expect(box.read('releases/unready').trim()).toBe(`v1.1.0 ${NEW_ID} ${opts.bumpPgboss ? '47' : 'unknown'}`);
+    expect(box.run(['deploy', 'v1.1.0']).status).toBe(2);
+    expect(box.calls().filter(line => line.startsWith('migrate '))).toHaveLength(1);
+    expect(box.calls().some(line => line.startsWith('up '))).toBe(false);
+  }
+});
+
+test('остановка до миграций, если схема уже расходится с записью текущего выпуска', () => {
+  const box = sandbox();
+  writeFileSync(join(box.root, 'pgboss-version'), '47\n');
+  expect(box.run(['deploy', 'v1.1.0']).status).toBe(2);
+  expect(box.calls().some(line => line.startsWith('migrate '))).toBe(false);
+});
+
+test('после заполнения окружения первичная проверка требует готовых конфигураций обоих прокси', () => {
+  for (const invalidGate of [false, true]) {
+    const box = sandbox({ invalidGate });
+    unlinkSync(join(box.root, 'releases/current'));
+    expect(box.run(['prepare', 'v1.0.0']).status).toBe(0);
+    const check = box.run(['preflight', 'v1.0.0', OLD_ID]);
+    expect(check.status, check.stderr).toBe(invalidGate ? 1 : 0);
+    expect(box.run(['preflight', 'v1.0.0', NEW_ID]).status).not.toBe(0);
+    writeFileSync(join(box.root, 'Caddyfile'), 'manual');
+    expect(box.run(['preflight', 'v1.0.0', OLD_ID]).status).not.toBe(0);
+    expect(box.calls().some(line => /^(migrate|up )/.test(line))).toBe(false);
+  }
 });

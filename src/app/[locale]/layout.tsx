@@ -8,6 +8,7 @@ import { StyleNonce } from '@/security/StyleNonce';
 import { ErrorTextsProvider } from '@/ui/errors/ErrorScreen';
 import { ThemeApply } from '@/ui/theme/ThemeApply';
 import { ThemeScript } from '@/ui/theme/ThemeScript';
+import { SearchProvider } from '@/ui/components/SearchField';
 import '../globals.css';
 
 // Корневая раскладка: язык берётся из первого отрезка адреса.
@@ -33,6 +34,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<'/[
   // Одноразовый код запроса для политики CSP. Его ставит src/proxy.ts.
   const nonce = (await headers()).get('x-nonce') ?? undefined;
   const t = await getTranslations('common.error');
+  const s = await getTranslations('quickSearch');
 
   return (
     // Класс dark ставит скрипт темы до отрисовки, поэтому разметка сервера и браузера здесь различается.
@@ -48,7 +50,15 @@ export default async function LocaleLayout({ children, params }: LayoutProps<'/[
             и сами сообщения в браузер не отправляются. Клиентскому экрану, которому нужны переводы,
             поставщик сообщений подключается на его странице с нужной частью сообщений. */}
         {/* Строки экрана ошибки страницы (error.tsx): граница ошибок работает в браузере и берёт их из контекста. */}
-        <ErrorTextsProvider value={{ title: t('title'), text: t('text'), retry: t('retry'), home: t('home'), homeHref: `/${locale}` }}>{children}</ErrorTextsProvider>
+        <ErrorTextsProvider value={{ title: t('title'), text: t('text'), retry: t('retry'), home: t('home'), homeHref: `/${locale}` }}>
+          <SearchProvider labels={{
+            label: s('label'), pick: s('pick'), close: s('close'), clear: s('clear'), sound: s('sound'),
+            empty: s('empty'), loading: s('loading'), more: s('more'), count: s('count'), retry: s('retry'),
+            limited: s('limited'), history: s('history'), lines: s('lines'), prev: s('prev'), next: s('next'),
+          }}>
+            {children}
+          </SearchProvider>
+        </ErrorTextsProvider>
       </body>
     </html>
   );

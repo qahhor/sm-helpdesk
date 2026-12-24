@@ -179,16 +179,22 @@ test('admin sends an undelivered letter again', async ({ page, browser }) => {
   // Вторая вкладка той же сессии открыта до повтора: на ней письмо ещё недоставленное.
   const stale = await page.context().newPage();
   await stale.goto('/ru/agent/settings/mail/queue?tab=failed');
-  await page.goto('/ru/agent/settings/mail/queue?tab=failed');
+  const filter = new URLSearchParams({ tab: 'failed', template: 'ticket_reply', q: failed.address });
+  await page.goto('/ru/agent/settings/mail/queue?' + filter);
   const row = entry(page, failed.address);
   await expect(row).toContainText('Сервис ответил кодом 503');
   // Подпись флажка различает письма одной минуты: шаблон и получатель.
+  await page.setViewportSize({ width: 1440, height: 900 });
   await row.getByRole('checkbox', { name: `ticket_reply для ${failed.address}`, exact: false }).check();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(row.getByRole('checkbox')).toBeChecked();
+  await expect(main(page).getByText('Выбрано 1', { exact: true })).toBeVisible();
   await main(page).getByRole('button', { name: 'Отправить снова' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Отправить снова 1 письмо?');
   await dialog.getByRole('button', { name: 'Да, отправить' }).dblclick();
   await expect(main(page).getByText('Снова в очереди: 1.')).toBeVisible();
+  for (const [key, value] of filter) expect(new URL(page.url()).searchParams.get(key)).toBe(value);
   await expect(main(page).locator('[data-focus-notice]')).toBeFocused();
   const audit = () => dbRows(`select 1 from hdc_audit_log where action = 'outbox.retried' and object_id = $1`, [failed.id]);
   expect(await audit()).toHaveLength(1);

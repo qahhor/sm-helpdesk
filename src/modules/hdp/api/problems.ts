@@ -1,5 +1,6 @@
 import 'server-only';
 import * as z from 'zod';
+import { ticketSearchNumber } from '@/lib/ticket-ref';
 import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
@@ -21,6 +22,7 @@ import {
   insertSignatureTx,
   isPublishedText,
   listProblemsTx,
+  problemCountsTx,
   type ProblemHead,
   requireProblemTx,
   signaturesTx,
@@ -266,12 +268,18 @@ export async function activeProblemOptions(ctx: StaffContext, input: unknown): P
 }
 
 /** Страница списка проблем (план HDP1, Г, М2): по 50, next: номер последней строки или null. */
-export async function listProblemsPage(ctx: StaffContext, input: unknown): Promise<{ items: ProblemRow[]; next: string | null }> {
+export async function listProblemsPage(ctx: StaffContext, input: unknown) {
   requireStaff(ctx);
   const { after, ...filter } = parseInput(listPageInput, input);
-  const rows = await withActor(ctx.actor, (tx) => listProblemsTx(tx, { ...filter, ...(after ? { after: Number(after) } : {}), limit: PROBLEMS_PAGE + 1 }));
+  const { rows, counts } = await withActor(ctx.actor, async (tx) => {
+    const number = ticketSearchNumber(filter.q ?? '');
+    const criteria = number ? { ...filter, q: '', problemId: (await problemTicketTx(tx, { number }))?.knownProblemId ?? null } : filter;
+    const counts = await problemCountsTx(tx, criteria);
+    const rows = await listProblemsTx(tx, { ...criteria, ...(after ? { after: Number(after) } : {}), limit: PROBLEMS_PAGE + 1 });
+    return { rows, counts };
+  });
   const items = rows.slice(0, PROBLEMS_PAGE);
-  return { items, next: rows.length > PROBLEMS_PAGE ? String(items.at(-1)!.number) : null };
+  return { items, counts, next: rows.length > PROBLEMS_PAGE ? String(items.at(-1)!.number) : null };
 }
 
 export type ProblemCard = Omit<ProblemHead, 'workaroundSolutionId'> & {
@@ -340,7 +348,7 @@ export async function problemCard(ctx: StaffContext, numberValue: unknown): Prom
   };
 }
 
-const ticketsPageInput = z.strictObject({ number: problemNumberInput, after: z.string().optional() });
+const ticketsPageInput = z.strictObject({ number: problemNumberInput, q: z.string().trim().max(200).optional(), after: z.string().optional() });
 const PROBLEM_TICKETS_PAGE = 50;
 
 /**
@@ -356,7 +364,7 @@ export async function problemTickets(
   const after = data.after && /^\d{1,12}$/.test(data.after) ? Number(data.after) : null;
   const rows = await withActor(ctx.actor, async (tx) => {
     const problem = await problemTx(tx, { number: data.number });
-    return problem ? problemTicketsPageTx(tx, problem.problemId, { after, limit: PROBLEM_TICKETS_PAGE + 1 }) : [];
+    return problem ? problemTicketsPageTx(tx, problem.problemId, { after, q: data.q, limit: PROBLEM_TICKETS_PAGE + 1 }) : [];
   });
   const page = rows.slice(0, PROBLEM_TICKETS_PAGE);
   const names = new Map((await orgFacts(ctx.actor, [...new Set(page.map((t) => t.orgId))])).map((o) => [o.orgId, o.name]));

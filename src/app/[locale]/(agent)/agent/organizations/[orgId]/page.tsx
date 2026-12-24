@@ -1,4 +1,5 @@
 import { localizedTitle } from "@/i18n/page-metadata";
+import { Building2, Server, TicketPlus, Users } from "lucide-react";
 import { Suspense } from "react";
 import { ContactPanel } from "../../contacts/ContactPanel";
 import { notFound } from "next/navigation";
@@ -38,6 +39,7 @@ import { OrgPeople } from "./OrgPeople";
 import { OrgSettings } from "./OrgSettings";
 import { OrgSmartupTasks } from "./OrgSmartupTasks";
 import { OrgTickets } from "./OrgTickets";
+import { orgListReturn, orgPath, ticketWriters, withOrgList } from "../desk";
 import { orgTabHref, orgTabItems, orgTabOf, orgTabsFor } from "./tabs";
 
 export const generateMetadata = localizedTitle("agent.orgs.title");
@@ -92,14 +94,6 @@ const BILLING_DONE = {
   billingRefreshed: "refreshed",
   billingUnlinked: "unlinked",
 } as const;
-/** Сотрудники, которые заводят обращение за клиента (страница /agent/tickets/new). */
-const TICKET_WRITERS = new Set([
-  "agent_l1",
-  "agent_l2",
-  "care",
-  "admin",
-  "sales",
-]);
 
 // Карточка организации в рабочем месте (FR-ID-13, FR-ADM-02; образец "Карточка" ТЗ 8.11; аудит 08.12.2026, Н-16;
 // решение 0306): шаблон RecordPage, вкладки "Обращения" (по умолчанию), "Люди", "Каналы" (лента "Все каналы" вехи C7,
@@ -119,6 +113,8 @@ export default async function OrganizationPage({
   const canManage = role === "care" || role === "admin";
   const isAdmin = role === "admin";
   const query = await searchParams;
+  const listHref = orgListReturn(firstParam(query.list));
+  const list = listHref.slice(orgPath.length + 1);
   const tabs = orgTabsFor(org.kind);
   const tab = orgTabOf(firstParam(query.tab), tabs);
   const t = await getTranslations("agent");
@@ -169,15 +165,20 @@ export default async function OrganizationPage({
   const billingNotice = query.billing !== undefined;
   const done = firstParam(query.done);
   // Свежий вход возвращает на ту же вкладку.
-  const here = `/${locale}${orgTabHref(org.orgId, tab)}`;
+  const here = `/${locale}${withOrgList(orgTabHref(org.orgId, tab), listHref)}`;
   const date = (day: string) => d.date(new Date(`${day}T00:00:00Z`), "UTC");
 
   return (
     <RecordPage
-      title={org.name}
+      title={<span className="flex min-w-0 items-center gap-2.5">
+        <span className="inline-flex size-control shrink-0 items-center justify-center rounded-control bg-selected text-selected-foreground">
+          <Building2 className="size-5" aria-hidden />
+        </span>
+        <span className="min-w-0 wrap-anywhere">{org.name}</span>
+      </span>}
       breadcrumbs={[
         { label: t("nav.groups.clients") },
-        { label: t("orgs.title"), href: "/agent/organizations" },
+        { label: t("orgs.title"), href: listHref },
         { label: org.name },
       ]}
       breadcrumbsLabel={t("breadcrumbs")}
@@ -186,8 +187,16 @@ export default async function OrganizationPage({
           <StatusLabel tone={org.state === "active" ? "green" : "gray"}>
             {t(`orgs.states.${org.state}`)}
           </StatusLabel>
+          {org.companyId && <span className="text-sm tabular-nums wrap-anywhere">{t("orgs.desk.id", { value: org.companyId })}</span>}
+          {org.inn && <span className="text-sm tabular-nums">{t("orgs.inn")} {org.inn}</span>}
+          <span className="inline-flex min-w-0 items-center gap-1.5 text-sm wrap-anywhere text-secondary-foreground">
+            <Server className="size-4 shrink-0" aria-hidden />{org.serverName}
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-sm text-secondary-foreground">
+            <Users className="size-4" aria-hidden />{t("orgs.record.activePeople", { count: org.memberCount })}
+          </span>
           {org.category && (
-            <span>{`${t("orgs.category")} ${org.category}`}</span>
+            <StatusLabel tone="blue">{t("orgs.desk.category", { value: org.category })}</StatusLabel>
           )}
           {pilot && (
             <StatusLabel tone="blue">{t("orgs.pilot.title")}</StatusLabel>
@@ -195,16 +204,17 @@ export default async function OrganizationPage({
         </>
       }
       action={
-        org.kind === "client" && TICKET_WRITERS.has(role) ? (
+        org.kind === "client" && org.state === "active" && org.memberCount > 0 && ticketWriters.has(role) ? (
           <Link
             href={`/agent/tickets/new?org=${org.orgId}`}
             className={buttonVariants({ variant: "primary" })}
           >
-            {t("newTicket.open")}
+            <TicketPlus aria-hidden className="size-4" />{t("newTicket.open")}
           </Link>
         ) : undefined
       }
       tabs={
+        <div className="[&>nav]:flex-wrap [&>nav>a]:max-tablet:px-2 [&>nav>a]:max-tablet:text-xs">
         <Tabs
           label={t("clientCard.tabs.label")}
           current={tab}
@@ -214,8 +224,9 @@ export default async function OrganizationPage({
             channels: t("clientCard.tabs.channels"),
             smartup: t("clientCard.tabs.smartup"),
             settings: t("clientCard.tabs.settings"),
-          }), ...careTab]}
+          }).map(item => ({ ...item, href: withOrgList(item.href, listHref) })), ...careTab]}
         />
+        </div>
       }
       notices={
         // Итог действия получает фокус (HDT2, И18): программа экранного доступа читает его после перехода.
@@ -269,52 +280,52 @@ export default async function OrganizationPage({
         )
       }
       asideLabel={t("orgs.info")}
-      // Таблице участников (семь колонок с полем телефона) нужна вся ширина: на вкладке "Люди" сведений справа нет.
+      // Вкладке участников с полями телефона и управлением доступом отводится вся ширина.
       aside={
         tab === "people" ? undefined : (
-          <SectionCard title={t("orgs.info")}>
-            <InfoList
-              items={[
-                { label: t("orgs.inn"), value: org.inn ?? t("orgs.none") },
-                { label: t("orgs.server"), value: org.serverName },
-                {
-                  label: t("orgs.category"),
-                  value: org.category ?? t("orgs.none"),
-                },
-                {
-                  label: t("orgs.state"),
-                  value: t(`orgs.states.${org.state}`),
-                },
-                {
-                  label: t("orgs.ai"),
-                  value: t(org.isAiEnabled ? "orgs.aiOn" : "orgs.aiOff"),
-                },
-                {
-                  label: t("orgs.chat.title"),
-                  value:
-                    org.kind === "client" ? (
-                      <span data-testid="org-chat">
-                        {t(
-                          org.isChatEnabled ? "orgs.chat.on" : "orgs.chat.off",
-                        )}
+          <>
+          {org.kind === "client" && (
+          <SectionCard className="gap-3" title={t("orgs.record.service")}>
+            {health && (
+              <div
+                className="flex flex-col gap-2 border-b border-border pb-3 text-sm"
+                data-testid="org-health"
+              >
+                <span className="font-semibold">
+                  {t("orgs.health.title", { days: CLIENT_HEALTH_DAYS })}
+                </span>
+                <dl className="grid grid-cols-2 gap-2">
+                  {([
+                    [t("orgs.record.tickets"), health.created],
+                    [t("orgs.record.urgent"), health.urgent],
+                    [t("orgs.record.low"), health.low],
+                    [t("orgs.record.reopened"), health.reopened],
+                  ] as const).map(([label, count]) => (
+                    <div key={label} className="flex min-w-0 flex-col justify-between gap-1 rounded-control bg-card-soft px-3 py-2">
+                      <dt className="text-xs wrap-anywhere text-secondary-foreground">{label}</dt>
+                      <dd className="text-base font-semibold tabular-nums">{count}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {health.flags.length === 0 ? (
+                  <span className="text-label-green-fg">
+                    {t("orgs.health.ok")}
+                  </span>
+                ) : (
+                  <span className="flex flex-wrap gap-1">
+                    {health.flags.map((flag) => (
+                      <span key={flag} data-flag={flag}>
+                        <StatusLabel tone="danger" className="whitespace-normal wrap-anywhere">
+                          {t(`metrics.clients.flag.${flag}`)}
+                        </StatusLabel>
                       </span>
-                    ) : null,
-                },
-                {
-                  label: t("orgs.contract.label"),
-                  value:
-                    canManage && org.contractEndsOn
-                      ? date(org.contractEndsOn)
-                      : null,
-                },
-                {
-                  label: t("orgs.billing.licenceEnd"),
-                  value: billing?.link?.licenceEndOn ? (
-                    <span data-testid="org-licence-end">
-                      {date(billing.link.licenceEndOn)}
-                    </span>
-                  ) : null,
-                },
+                    ))}
+                  </span>
+                )}
+              </div>
+            )}
+            <InfoList layout="stacked" className="gap-2 [&_dd]:font-medium [&_dd]:tabular-nums [&_dt]:text-xs"
+              items={[
                 {
                   label: t("orgs.nps"),
                   value:
@@ -360,61 +371,6 @@ export default async function OrganizationPage({
                 },
               ]}
             />
-            {billing && (
-              <p className="text-sm text-secondary-foreground" data-testid="org-snapshot" aria-live="polite" aria-atomic="true">
-                {!billing.enabled && <span>{t("orgs.billing.disabled")} </span>}
-                {billing.link?.syncError
-                  ? <span className="text-danger-foreground">{t("orgs.billing.syncError")} </span>
-                  : null}
-                {billing.link?.syncedOn
-                  ? t(billing.link.syncError ? "ccCard.attempted" : "ccCard.updated", { date: d.dateTime(billing.link.syncedOn) })
-                  : billing.enabled && t("ccCard.noSnapshot")}
-              </p>
-            )}
-            {health && (
-              <div
-                className="flex flex-col gap-1 text-sm"
-                data-testid="org-health"
-              >
-                <span className="font-medium">
-                  {t("orgs.health.title", { days: CLIENT_HEALTH_DAYS })}
-                </span>
-                <span>
-                  {t("orgs.health.summary", {
-                    created: health.created,
-                    urgent: health.urgent,
-                    low: health.low,
-                    reopened: health.reopened,
-                  })}
-                </span>
-                {health.flags.length === 0 ? (
-                  <span className="text-secondary-foreground">
-                    {t("orgs.health.ok")}
-                  </span>
-                ) : (
-                  <span className="flex flex-wrap gap-1">
-                    {health.flags.map((flag) => (
-                      <span key={flag} data-flag={flag}>
-                        <StatusLabel tone="danger">
-                          {t(`metrics.clients.flag.${flag}`)}
-                        </StatusLabel>
-                      </span>
-                    ))}
-                  </span>
-                )}
-              </div>
-            )}
-            <p
-              className="text-sm text-secondary-foreground"
-              data-testid="org-ai-consent"
-            >
-              {org.aiConsentOn && org.aiConsentRef
-                ? t("orgs.aiConsent", {
-                    date: date(org.aiConsentOn),
-                    ref: org.aiConsentRef,
-                  })
-                : t("orgs.aiConsentNone")}
-            </p>
             {sla && (
               // Выгрузка обращений организации за 90 дней с отметками нарушений: обычный переход, файл отдаёт обработчик.
               <a
@@ -425,6 +381,63 @@ export default async function OrganizationPage({
                 {t("orgs.sla.export")}
               </a>
             )}
+          </SectionCard>
+          )}
+          <SectionCard className="min-w-0 gap-3" title={t("orgs.record.details")}>
+            <InfoList className="grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-2 wrap-anywhere [&_dd>span]:max-w-full [&_dd_span]:whitespace-normal" items={[
+                {
+                  label: t("orgs.ai"),
+                  value: <StatusLabel tone={org.isAiEnabled ? "green" : "gray"}>{t(org.isAiEnabled ? "orgs.aiOn" : "orgs.aiOff")}</StatusLabel>,
+                },
+                {
+                  label: t("orgs.chat.title"),
+                  value:
+                    org.kind === "client" ? (
+                      <span data-testid="org-chat"><StatusLabel tone={org.isChatEnabled ? "green" : "gray"}>
+                        {t(
+                          org.isChatEnabled ? "orgs.chat.on" : "orgs.chat.off",
+                        )}
+                      </StatusLabel></span>
+                    ) : null,
+                },
+                {
+                  label: t("orgs.contract.label"),
+                  value:
+                    canManage && org.contractEndsOn
+                      ? date(org.contractEndsOn)
+                      : null,
+                },
+                {
+                  label: t("orgs.billing.licenceEnd"),
+                  value: billing?.link?.licenceEndOn ? (
+                    <span data-testid="org-licence-end">
+                      {date(billing.link.licenceEndOn)}
+                    </span>
+                  ) : null,
+                },
+            ]} />
+            <p
+              className="text-xs wrap-anywhere text-secondary-foreground"
+              data-testid="org-ai-consent"
+            >
+              {org.aiConsentOn && org.aiConsentRef
+                ? t("orgs.aiConsent", {
+                    date: date(org.aiConsentOn),
+                    ref: org.aiConsentRef,
+                  })
+                : t("orgs.aiConsentNone")}
+            </p>
+            {billing && (
+              <p className="border-t border-border pt-3 text-xs wrap-anywhere text-secondary-foreground" data-testid="org-snapshot" aria-live="polite" aria-atomic="true">
+                {!billing.enabled && <span>{t("orgs.billing.disabled")} </span>}
+                {billing.link?.syncError
+                  ? <span className="text-danger-foreground">{t("orgs.billing.syncError")} </span>
+                  : null}
+                {billing.link?.syncedOn
+                  ? t(billing.link.syncError ? "ccCard.attempted" : "ccCard.updated", { date: d.dateTime(billing.link.syncedOn) })
+                  : billing.enabled && t("ccCard.noSnapshot")}
+              </p>
+            )}
             {isAdmin && (
               <Link
                 href={`/agent/settings/audit?org=${org.orgId}`}
@@ -434,6 +447,7 @@ export default async function OrganizationPage({
               </Link>
             )}
           </SectionCard>
+          </>
         )
       }
     >
@@ -445,6 +459,8 @@ export default async function OrganizationPage({
       )}
       {tab === "people" && (
         <OrgPeople
+          channels={tabs.includes("channels")}
+          listHref={listHref}
           staff={staff}
           orgId={org.orgId}
           memberQuery={firstParam(query.mq)?.trim().slice(0, 100) ?? ""}
@@ -455,12 +471,12 @@ export default async function OrganizationPage({
       )}
       {tab === "channels" && channels && <LabSummary ctx={staff} orgId={org.orgId} personId={filters.person} />}
       {tab === "channels" && channels && (
-        <OrgChannels orgId={org.orgId} view={channels} checking={firstParam(query.checking)} />
+        <OrgChannels list={list} orgId={org.orgId} view={channels} checking={firstParam(query.checking)} />
       )}
       {tab === "channels" && !channels && (
         <Alert tone="danger">
           {t("ccTimeline.invalid")}{" "}
-          <Link className="underline" href={orgTabHref(org.orgId, "channels")}>{t("ccw.reset")}</Link>
+          <Link className="underline" href={withOrgList(orgTabHref(org.orgId, "channels"), listHref)}>{t("ccw.reset")}</Link>
         </Alert>
       )}
       {tab === "smartup" && (
@@ -470,6 +486,7 @@ export default async function OrganizationPage({
       )}
       {tab === "settings" && (
         <OrgSettings
+          list={list}
           staff={staff}
           org={org}
           canManage={canManage}
@@ -479,6 +496,7 @@ export default async function OrganizationPage({
       )}
       {tab === "settings" && billing && (
         <OrgBilling
+          list={list}
           staff={staff}
           orgId={org.orgId}
           view={billing}

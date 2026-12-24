@@ -63,15 +63,15 @@
   --sm-bg: #0A0B0B;
   --sm-card: #14191A;
   --sm-ink: #FBFEFF;
-  --sm-ink2: #C3CACC;
-  --sm-ink3: #9AA4A6;
+  --sm-ink2: #DCE2E4;
+  --sm-ink3: #B6BFC1;
   --sm-line: #2A3336;
   --sm-line2: #3A4447;
   --sm-soft: #1B2224;
   --sm-link: #79CBE9;
   --sm-tint: rgba(1, 146, 201, .22);
   --sm-tintink: #79CBE9;
-  --sm-bar: #050D12;
+  --sm-bar: #072030;
   --sm-red: #FF8A8A;
   --sm-redbg: rgba(229, 72, 77, .18);
   --sm-grn: #5DD49D;
@@ -87,6 +87,7 @@
  * Обоснование и замеры: docs/decisions/0006-token-names-and-contrast.md.
  * ------------------------------------------------------------------------- */
 :root {
+  --hub-shadow-field: rgba(11, 17, 20, .05);
   --hub-on-primary: #FFFFFF;
   /* Кнопка под указателем темнеет: с осветлением белый текст не проходит контраст */
   --hub-primary-hover: #036486;
@@ -237,6 +238,8 @@
   --color-piece-white: var(--hub-piece-white);
   --color-piece-black: var(--hub-piece-black);
 
+  --spacing-menu-available: var(--radix-dropdown-menu-content-available-height);
+  --shadow-field: 0 1px 2px var(--hub-shadow-field);
   --shadow-card: 0 8px 24px var(--sm-shadow);
   /* Контур карточки внутренней тенью (план U2, шаг U2-1): как рамка 1 px, но не меняет размеры */
   --shadow-hairline: inset 0 0 0 1px var(--sm-line);
@@ -337,12 +340,14 @@
   --spacing-action-bar: 64px;
   /* Наибольшая высота нижнего листа */
   --spacing-sheet: 85dvh;
+  --spacing-chat-log: clamp(18rem, 44dvh, 36rem);
   /* Высота логотипа в шапке: 26 px, как в Smartup Web 11.11.2026 (план U2, шаг U2-2) */
   --spacing-logo: 26px;
   /* Точка непрочитанного на колокольчике */
   --spacing-badge-dot: 9px;
   /* Плитка значка в строке списка */
   --spacing-row-icon: 32px;
+  --spacing-meta-icon: 14px;
   /* Круг вокруг Теза (HDA2, Д6; решение 0568), только компонент TezCircle: Тез 24 у ответа справки, Тез 32 в полосе
      подсказки (ws-tip Smartup Web 11.11.2026), Тез 32 в ожидании "Тез думает" (холст, метка П2). Точка ожидания. */
   --spacing-tez-badge-sm: 36px;
@@ -516,4 +521,92 @@ body:has(> [data-zone="client"]) > [role="dialog"] {
   --text-subsection-title: 16px;
   --text-caption: 13px;
   --text-label: 12px;
+}
+
+/* Палитры Kernel. Семантика действий, шапки и состояний общая. */
+html.dark[data-dark-palette='dimmed'] {
+  --sm-bg: #22272e;
+  --sm-card: #2d333b;
+  --sm-ink: #e6edf3;
+  --sm-ink2: #cdd9e5;
+  --sm-ink3: #adbac7;
+  --sm-line: #444c56;
+  --sm-line2: #545d68;
+  --sm-soft: #323942;
+}
+
+html.dark[data-dark-palette='ocean'] {
+  --sm-bg: #0f1c24;
+  --sm-card: #16262f;
+  --sm-ink: #f2f8fa;
+  --sm-ink2: #d4e1e6;
+  --sm-ink3: #b2c3cb;
+  --sm-line: #2b414d;
+  --sm-line2: #3a525f;
+  --sm-soft: #1c2f39;
+}
+
+html:not(.dark)[data-light-palette='reading'] {
+  --sm-bg: #f2ead8;
+  --sm-card: #fbf6ea;
+  --sm-ink: #2b2418;
+  --sm-ink2: #4a4033;
+  --sm-ink3: #5c5144;
+  --sm-line: #e0d4b9;
+  --sm-line2: #d0c2a3;
+  --sm-soft: #f6efdf;
+}
+
+html:not(.dark)[data-light-palette='soft'] {
+  --sm-bg: #e8ebed;
+  --sm-card: #f5f6f7;
+  --sm-ink: #1c2225;
+  --sm-ink2: #3c4347;
+  --sm-ink3: #4f575b;
+  --sm-line: #d4d9dc;
+  --sm-line2: #c2c8cc;
+  --sm-soft: #eef0f2;
+}
+
+html:not(.dark):is([data-light-palette='soft'], [data-light-palette='reading']) {
+  --hub-muted-fg: var(--sm-ink3);
+  --hub-input-border: var(--sm-ink3);
+}
+html.dark:is([data-dark-palette='ocean'], [data-dark-palette='dimmed']) {
+  --hub-input-border: var(--sm-ink3);
+}
+
+[data-palette-sample="default"] { background: #f3f6f7; }
+.dark [data-palette-sample="default"] { background: #0a0b0b; }
+[data-palette-sample="soft"] { background: #e8ebed; }
+[data-palette-sample="reading"] { background: #f2ead8; }
+[data-palette-sample="dimmed"] { background: #22272e; }
+[data-palette-sample="ocean"] { background: #0f1c24; }
+
+/* Шаг Kernel равен 1/12. Сохраняем системный масштаб и минимальные размеры целей нажатия. */
+html[data-ui-size="-2"] { font-size: 83.3333%; }
+html[data-ui-size="-1"] { font-size: 91.6667%; }
+html[data-ui-size="1"] { font-size: 108.3333%; }
+html[data-ui-size="2"] { font-size: 116.6667%; }
+
+html[data-ui-size]:not([data-ui-size="0"]) {
+  --text-base: 0.875rem;
+  --text-page-title: 1.25rem;
+  --text-section-title: 1rem;
+  --text-subsection-title: 0.875rem;
+  --text-caption: 0.75rem;
+  --text-figure: 1.5rem;
+  --text-hero-title: 2rem;
+  --text-label: 0.6875rem;
+}
+html[data-ui-size]:not([data-ui-size="0"]) body:has(> [data-zone="client"]) > :is([data-zone="client"], [data-radix-popper-content-wrapper], [role="dialog"]) {
+  --text-base: 1rem;
+  --text-page-title: 1.5rem;
+  --text-section-title: 1.125rem;
+  --text-subsection-title: 1rem;
+  --text-caption: 0.8125rem;
+  --text-label: 0.75rem;
+}
+@media (width >= 1024px) {
+  html[data-ui-size]:not([data-ui-size="0"]) [data-reader] { --text-page-title: 1.75rem; }
 }

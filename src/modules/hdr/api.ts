@@ -1,16 +1,16 @@
 import 'server-only';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
-import { and, asc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import { cache } from 'react';
 import type { Tx } from '@/db/client';
 import { type Actor, type SystemActor, withActor } from '@/db/with-actor';
 import { findPlaybookTx, listPlaybooksTx, type Playbook, PLAYBOOK_KEEPERS, savePlaybookTx } from './core/playbooks';
 import { createTagTx, deleteTagTx, listTagsTx, type Tag, updateTagTx } from './core/tags';
-import { listAllTemplatesTx, listTemplatesTx, readTemplateTx, type ReplyTemplate, saveTemplateTx } from './core/templates';
+import { listAllTemplatesTx, listTemplatesTx, readTemplateTx, type ReplyTemplate, saveTemplateTx, templateWhere } from './core/templates';
 import { loadSlaConfigTx, saveCalendarTx, saveHolidaysTx, saveSlaCategoryTx, saveSlaPoliciesTx, saveSlaPolicyTx, type SlaConfig, type SlaPolicy, type SlaTarget } from './core/sla-config';
 import { HdrError } from './error';
 import { calendarInput, holidaysInput, playbookInput, slaCategoryInput, slaPoliciesInput, slaPolicyInput, tagCreateInput, tagDeleteInput, tagNameInput, tagUpdateInput, templateIdInput, templateInput, templateQueryInput } from './input';
-import { productModules } from './schema';
+import { productModules, replyTemplates, tags } from './schema';
 
 // Модуль hdr (справочники), слой api: то, что могут вызывать страницы и другие модули.
 // Справочник модулей Smartup читают все акторы (раздел 10.5).
@@ -258,6 +258,27 @@ export { canKeepPlaybooks, filterTemplates, renderTemplate, searchTemplates, sla
 export function listTemplates(ctx: StaffContext, input: unknown): Promise<ReplyTemplate[]> {
   const data = parse(templateQueryInput, input);
   return listTemplatesTx(ctx.actor, { q: data.q || undefined, moduleId: data.moduleId ?? null });
+}
+
+/** Справочники поля ответа одним запросом под правами сотрудника. У каждого свой порядок и отбор. */
+export async function replyOptions(ctx: StaffContext, input: unknown, locale: string) {
+  if (ctx.actor.type !== 'staff') throw new HdrError('forbidden');
+  const filter = parse(templateQueryInput, input);
+  const result = await withActor(ctx.actor, tx =>
+    tx.execute<{ modules: ModuleOption[]; templates: ReplyTemplate[]; tags: Tag[] }>(sql`
+      select
+        (select coalesce(json_agg(json_build_object(
+            'moduleId', module_id, 'code', code, 'name', coalesce(name ->> ${locale}::text, name ->> 'ru')
+          ) order by code), '[]'::json) from ${productModules} where state = 'active') as modules,
+        (select coalesce(json_agg(json_build_object(
+            'templateId', template_id, 'shortcut', shortcut, 'title', title, 'body', body,
+            'moduleId', module_id, 'isEnabled', is_enabled
+          ) order by shortcut), '[]'::json) from ${replyTemplates} where ${templateWhere(filter)}) as templates,
+        (select coalesce(json_agg(json_build_object(
+            'tagId', tag_id, 'name', name, 'color', color
+          ) order by lower(name), tag_id), '[]'::json) from ${tags}) as tags`),
+  );
+  return result.rows[0]!;
 }
 
 /** Все шаблоны для экрана настроек: только администратор. */

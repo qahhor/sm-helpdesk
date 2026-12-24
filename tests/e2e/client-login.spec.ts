@@ -33,6 +33,36 @@ test('новый клиент новой компании: организаци�
   expect(await dbRows(`select name from hdu_organizations where external_company_id = $1`, [`c-${sub}`])).toEqual([{ name: `Компания ${sub}` }]);
 });
 
+test('выбор способа входа открывает одну форму, возврат сохраняет цель и повторный вход', async ({ page }) => {
+  await page.goto('/ru/login?next=%2Fru%2Fsettings&reauth=1');
+  const main = page.getByRole('main');
+  const smartup = main.getByRole('link', { name: /Войти через Smartup/ });
+  const back = main.getByRole('link', { name: 'Другие способы входа' });
+  const email = main.getByLabel('Email', { exact: true });
+  const address = main.getByLabel('Адрес вашего Smartup');
+  await main.getByRole('button', { name: /Войти по ссылке/ }).click();
+  await expect(email).toBeVisible();
+  await expect(smartup).toHaveCount(0);
+  await expect(address).toHaveCount(0);
+  await back.click();
+  await expect(smartup).toHaveAttribute('href', '/ru/login/smartup?next=%2Fru%2Fsettings&reauth=1');
+
+  await main.getByRole('link', { name: 'У нас свой сервер Smartup' }).click();
+  await expect(address).toBeVisible();
+  await expect(smartup).toHaveCount(0);
+  await expect(email).toHaveCount(0);
+  await address.fill('unknown.smartup.example');
+  await main.getByRole('button', { name: 'Продолжить' }).click();
+  await expect(formAlert(page)).toContainText('Не нашли такой сервер');
+  await expect(address).toHaveAttribute('aria-invalid', 'true');
+  await expect(address).toHaveValue('unknown.smartup.example');
+  await expect(address).toHaveAccessibleDescription(/Не нашли такой сервер/);
+  await expect(page.locator('[data-focus-notice]')).toBeFocused();
+  expect(page.url()).not.toContain('unknown.smartup.example');
+  await back.click();
+  await expect(smartup).toHaveAttribute('href', '/ru/login/smartup?next=%2Fru%2Fsettings&reauth=1');
+});
+
 test('клиент выделенного сервера один раз вводит адрес, выбор запоминается', async ({ page }) => {
   await page.goto('/ru/login');
   await page.getByRole('link', { name: 'У нас свой сервер Smartup' }).click();
@@ -55,9 +85,41 @@ test('неизвестный адрес сервера даёт нейтраль
   await expect(formAlert(page)).toContainText('Не нашли такой сервер');
 });
 
+test.describe('без скриптов', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('можно исправить адрес и вернуться к входу через Smartup', async ({ page }) => {
+    await page.goto('/ru/login?mode=server&next=%2Fru%2Fsettings&reauth=1');
+    const field = page.getByLabel('Адрес вашего Smartup');
+    await field.fill('unknown.smartup.example');
+    await page.getByRole('button', { name: 'Продолжить' }).click();
+    await expect(formAlert(page)).toContainText('Не нашли такой сервер');
+    await expect(field).toHaveValue('unknown.smartup.example');
+    await field.fill('localhost:3191');
+    await page.getByRole('button', { name: 'Продолжить' }).click();
+    const signIn = page.getByRole('link', { name: /Войти через Smartup/ });
+    await expect(signIn).toContainText('localhost:3191');
+    await expect(signIn).toHaveAttribute('href', '/ru/login/smartup?next=%2Fru%2Fsettings&reauth=1');
+  });
+});
+
 test('ошибка возврата с сервера показывает понятное сообщение, а не страницу библиотеки', async ({ page }) => {
   await page.goto('/ru/login?error=state_mismatch');
   await expect(formAlert(page)).toContainText('Не получилось войти через Smartup');
+});
+
+test('на узком экране подписи и подсказка Telegram помещаются внутри области нажатия', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const locale of ['ru', 'uz', 'en']) {
+    await page.goto(`/${locale}/login`);
+    const main = page.getByRole('main');
+    await expect(main.locator('a[href^="https://t.me/"]')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const overflow = await main.locator('a, button').evaluateAll((items) =>
+      items.filter((item) => item.scrollHeight > item.clientHeight + 1 || item.scrollWidth > item.clientWidth + 1).map((item) => item.textContent),
+    );
+    expect(overflow, locale).toEqual([]);
+  }
 });
 
 test('страница входа на трёх языках без горизонтальной прокрутки, без серьёзных нарушений доступности и CSP', async ({ page }) => {
@@ -65,7 +127,7 @@ test('страница входа на трёх языках без горизо
   page.on('console', (message) => {
     if (message.text().includes('Content Security Policy')) violations.push(message.text());
   });
-  for (const path of ['/ru/login', '/uz/login', '/en/login', '/ru/login?mode=server', '/uz/login?mode=server&server=not_found']) {
+  for (const path of ['/ru/login', '/uz/login', '/en/login', '/ru/login?mode=server', '/uz/login?mode=server&server=not_found', '/en/login?mode=link', '/ru/login?mode=link&sent=1']) {
     await page.goto(path);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), path).toBe(true);
     const serious = (await new AxeBuilder({ page }).analyze()).violations.filter((v) => ['serious', 'critical'].includes(v.impact ?? ''));

@@ -17,16 +17,16 @@ export async function TimingsForm({ timings }: { timings: Timings }) {
   const t = await getTranslations('agent.settings.sla.timings');
   return (
     <section aria-labelledby="sla-timings" className="flex flex-col gap-3">
-      <SectionTitle id="sla-timings">
+      <SectionTitle className="scroll-mt-20" id="sla-timings">
         {t('title')}
       </SectionTitle>
-      <p className="text-secondary-foreground">{t('intro')}</p>
+      <p className="text-sm text-secondary-foreground">{t('intro')}</p>
       <Card>
-        <CardContent className="pt-6">
-          <form action={saveTimingsAction} className="flex flex-col gap-3">
+        <CardContent className="@container pt-4">
+          <form action={saveTimingsAction} className="grid gap-4 @2xl:grid-cols-2">
             {FIELDS.map((field) => (
-              <div key={field} className="flex flex-col gap-1">
-                <Label htmlFor={`timing-${field}`}>{t(field)}</Label>
+              <div key={field} className="flex min-w-0 flex-col gap-1 rounded-control bg-card-soft p-3">
+                <Label className="mb-auto pb-1" htmlFor={`timing-${field}`}>{t(field)}</Label>
                 <Input
                   id={`timing-${field}`}
                   name={field}
@@ -35,7 +35,7 @@ export async function TimingsForm({ timings }: { timings: Timings }) {
                   max={30}
                   required
                   defaultValue={timings[field]}
-                  className="max-w-32"
+                  className="max-w-32 tabular-nums"
                   aria-describedby={`timing-${field}-hint`}
                 />
                 <p id={`timing-${field}-hint`} className="text-sm text-secondary-foreground">
@@ -43,7 +43,7 @@ export async function TimingsForm({ timings }: { timings: Timings }) {
                 </p>
               </div>
             ))}
-            <SubmitButton className="self-start">
+            <SubmitButton className="col-span-full h-auto min-h-control max-w-full justify-self-start whitespace-normal">
               {t('save')}
             </SubmitButton>
           </form>

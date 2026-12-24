@@ -2,6 +2,7 @@ import 'server-only';
 import { signalSupportTypingTx } from './chat';
 import { and, desc, eq, gt, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
+import type { MentionPick } from '@/lib/mentions';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import { emitEventTx, replyChannels } from '@/modules/hdc/api';
 import { HdtError } from '../error';
@@ -25,6 +26,7 @@ export type StaffMessage = {
   number: number;
   body: string;
   internal: boolean;
+  mentionPicks: MentionPick[];
   attachmentIds: string[];
   waitForClient: boolean;
   seenVersion: Date;
@@ -91,7 +93,8 @@ export async function postStaffMessageTx(
       if (attached.length !== input.attachmentIds.length) throw new HdtError('file_unavailable');
     }
     if (input.internal) {
-      const mentioned = findMentions(input.body, people.mentionable).filter((userId) => userId !== actor.userId);
+      if (input.mentionPicks.some((pick) => pick.userId === actor.userId)) throw new HdtError('invalid_input', { fields: ['mentionPicks'] });
+      const mentioned = findMentions(input.body, people.mentionable, input.mentionPicks).filter((userId) => userId !== actor.userId);
       if (mentioned.length > 0) {
         await tx.insert(mentions).values(mentioned.map((userId) => ({ messageId: message.messageId, userId })));
         await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'mention', actorUserId: actor.userId, mentioned, authorName: people.myName });
@@ -150,7 +153,7 @@ async function ticketIdOf(tx: Tx, number: number): Promise<string> {
 const DRAFT_KEEP_DAYS = 30;
 
 /** Черновик сотрудника (FR-AG-21): пустой текст удаляет черновик. */
-export async function saveDraftTx(actor: StaffActor, number: number, body: string, internal: boolean): Promise<void> {
+export async function saveDraftTx(actor: StaffActor, number: number, body: string, internal: boolean, mentionPicks: MentionPick[]): Promise<void> {
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
     const ticketId = await ticketIdOf(tx, number);
@@ -159,26 +162,31 @@ export async function saveDraftTx(actor: StaffActor, number: number, body: strin
     await tx.delete(replyDrafts).where(and(eq(replyDrafts.userId, actor.userId), lt(replyDrafts.modifiedOn, sql`now() - make_interval(days => ${DRAFT_KEEP_DAYS})`)));
     // Отложенное сохранение опоздало и принесло уже отправленный текст: черновик не воскрешается (FR-AG-21).
     const [last] = await tx
-      .select({ body: ticketMessages.body })
+      .select({ body: ticketMessages.body, internal: ticketMessages.isInternal, id: ticketMessages.messageId })
       .from(ticketMessages)
       .where(and(eq(ticketMessages.ticketId, ticketId), eq(ticketMessages.authorId, actor.userId)))
       .orderBy(desc(ticketMessages.createdOn))
       .limit(1);
-    if (body.length === 0 || last?.body === body) {
+    if (last?.body === body && last.internal === internal) {
+      const sent = mentionPicks.length ? await tx.select({ id: mentions.userId }).from(mentions).where(eq(mentions.messageId,last.id)) : [];
+      // Тот же текст мог быть адресован другому тёзке. Запоздалый дубль не удаляет новый черновик.
+      if (mentionPicks.every((pick) => sent.some((row) => row.id === pick.userId))) return;
+    }
+    if (body.length === 0) {
       await tx.delete(replyDrafts).where(and(eq(replyDrafts.ticketId, ticketId), eq(replyDrafts.userId, actor.userId)));
       return;
     }
     await tx
       .insert(replyDrafts)
-      .values({ ticketId, userId: actor.userId, body, isInternal: internal })
-      .onConflictDoUpdate({ target: [replyDrafts.ticketId, replyDrafts.userId], set: { body, isInternal: internal } });
+      .values({ ticketId, userId: actor.userId, body, isInternal: internal, mentionPicks })
+      .onConflictDoUpdate({ target: [replyDrafts.ticketId, replyDrafts.userId], set: { body, isInternal: internal, mentionPicks } });
   });
 }
 
-export async function loadDraftTx(actor: StaffActor, number: number): Promise<{ body: string; internal: boolean; savedOn: Date } | null> {
+export async function loadDraftTx(actor: StaffActor, number: number) {
   return withActor(actor, async (tx) => {
     const [row] = await tx
-      .select({ body: replyDrafts.body, internal: replyDrafts.isInternal, savedOn: replyDrafts.modifiedOn })
+      .select({ body: replyDrafts.body, internal: replyDrafts.isInternal, savedOn: replyDrafts.modifiedOn, mentionPicks: replyDrafts.mentionPicks })
       .from(replyDrafts)
       .innerJoin(tickets, eq(tickets.ticketId, replyDrafts.ticketId))
       .where(and(eq(tickets.number, number), eq(replyDrafts.userId, actor.userId)));

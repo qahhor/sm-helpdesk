@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
+import { pickBeyondFirstPage } from './helpers/srch1-picker';
 import { storageStateOf } from './helpers/staff';
 
 // Массовые действия списка статей (веха K2, задача 8; KB-55; ТЗ 18.9 строка 4531; решение 0215): автор отмечает три
@@ -39,15 +40,52 @@ test('select three articles and move them to a section', async ({ browser }) => 
   await dbRows(`insert into hdk_section_translations (section_id, locale, name, slug) values ($1, 'ru', $2, $3)`, [section!.section_id, sectionName, `s-${mark}`]);
   const context = await browser.newContext({ storageState: storageStateOf('l1') });
   const page = await context.newPage();
+  const prefix = 's6' + mark;
+  const people = await dbRows<{ id: string; name: string }>(`with people as (
+      insert into auth."user" (name,email,"emailVerified")
+      select 'Владелец ' || $1 || n, $1 || n || '@bulk.invalid', false from generate_series(10,56) n returning id,name
+    ), staff as (
+      insert into hdu_staff (user_id,role,state)
+      select id,'agent_l1',case when right(name,2) = '56' then 'passive' else 'active' end from people
+    ) select id,name from people`, [prefix]);
+  let tags: { tag_id: string; label: string }[] = [];
   try {
+    tags = await dbRows(`insert into hdk_tags (name)
+      select jsonb_build_object('ru', 'Метка ' || $1 || n) from generate_series(10,55) n
+      returning tag_id, name->>'ru' as label`, [prefix]);
     await page.goto(`/ru/agent/kb?q=${encodeURIComponent(mark)}`);
     const list = page.getByTestId('kb-list');
     await expect(list.locator('tr[data-article]')).toHaveCount(3);
     const bar = page.getByTestId('kb-bulk-bar');
     await expect(bar.getByTestId('kb-bulk-count')).toHaveText('Выбрано: 0');
-    await expect(bar.getByRole('button', { name: 'Применить' })).toBeDisabled();
+    await expect(bar).toBeHidden();
+    await expect(bar.locator('button[type="submit"]')).toBeDisabled();
     for (const number of numbers) await page.getByRole('checkbox', { name: `Выбрать статью ${number}` }).check();
     await expect(bar.getByTestId('kb-bulk-count')).toHaveText('Выбрано: 3');
+    await expect(bar.getByRole('button', { name: 'Применить' })).toBeEnabled();
+    await test.step('p089. Смена действия убирает ранее выбранный ID владельца или тега', async () => {
+      const action = bar.locator('select[name=action]');
+      const owner = bar.locator('select[name=ownerId]');
+      const tagField = bar.locator('select[name=tagId]');
+      const target = people.find(p => p.name.endsWith('55'))!;
+      const inactive = people.find(p => p.name.endsWith('56'))!;
+      const label = tags.find(t => t.label.endsWith('55'))!;
+      await action.selectOption('owner');
+      await pickBeyondFirstPage(owner, target.id, target.name, inactive.name, { keep: true });
+      await action.selectOption('tag');
+      await expect(owner).toHaveCount(0);
+      await pickBeyondFirstPage(tagField, label.tag_id, label.label, 'Метка ' + prefix + '56', { keep: true });
+      await action.selectOption('owner');
+      await expect(tagField).toHaveCount(0);
+      await expect(owner).toHaveValue('');
+      await action.selectOption('tag');
+      await expect(tagField).toHaveValue('');
+      await action.selectOption('move');
+      expect(await action.evaluate((select: HTMLSelectElement) => {
+        const data = new FormData(select.form!);
+        return [data.has('ownerId'), data.has('tagId'), data.getAll('numbers').length];
+      })).toEqual([false, false, 3]);
+    });
     await bar.getByLabel('Действие').selectOption({ label: 'Перенести' });
     await bar.getByLabel('Пространство').selectOption('clients');
     await bar.getByLabel('Раздел').selectOption({ label: sectionName });
@@ -66,6 +104,8 @@ test('select three articles and move them to a section', async ({ browser }) => 
     expect(await fits(page)).toBe(true);
   } finally {
     await context.close();
+    await dbRows('delete from hdk_tags where tag_id = any($1)', [tags.map(t => t.tag_id)]);
+    await dbRows('delete from auth."user" where id = any($1)', [people.map(p => p.id)]);
     await dbRows(`update hdk_articles set section_id = null where section_id = $1`, [section!.section_id]);
     await dbRows(`delete from hdk_section_translations where section_id = $1`, [section!.section_id]);
     await dbRows(`delete from hdk_sections where section_id = $1`, [section!.section_id]);

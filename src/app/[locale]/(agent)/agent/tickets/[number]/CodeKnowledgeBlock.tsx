@@ -1,5 +1,8 @@
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
+import { Search } from 'lucide-react';
+import { Checks } from '../../code-knowledge/Checks';
+import { formatTicketRef } from '@/lib/ticket-ref';
 import { Link } from '@/i18n/navigation';
 import { canRequestCodeAnalysisFor, codeAnalysisStateFor } from '@/modules/hda/api/code-analysis';
 import { ticketCodeKnowledgeFor } from '@/modules/hda/api/code-knowledge';
@@ -27,25 +30,24 @@ export async function CodeKnowledgeBlock({ staff, facts }: { staff: StaffContext
   // "Разобрать по коду" и состояние анализа (задача 7; FR-CODE-08, 10): только тем, кто видит знания из кода.
   const full = knowledge.view === 'full';
   const [analysis, canAnalyze] = full ? await Promise.all([codeAnalysisStateFor(staff, facts), canRequestCodeAnalysisFor(staff, facts)]) : [null, false];
+  const desk = await getTranslations('agent.codeKnowledge.desk');
   const d = await getDates();
   // Анализ идёт часы: "сегодня, 16:30" (решение 0194: время только рядом со словом дня).
   const time = (date: Date) => d.calendar(date);
   return (
-    <SideBlock title={t('title')} className="gap-3" data-code-knowledge="">
+    <SideBlock id="code-knowledge" title={t('title')} className="scroll-mt-20 gap-3" data-code-knowledge="">
+      {full && (
+        <Link href={`/agent/code-knowledge?status=approved&ticket=${formatTicketRef(number)}`} className="inline-flex min-h-control items-center gap-2 rounded-control bg-selected px-3 font-medium text-selected-foreground hover:underline">
+          <Search aria-hidden className="size-4 shrink-0" />{desk('lookup')}
+        </Link>
+      )}
       {knowledge.view === 'checks' ? (
         knowledge.checks.length === 0 ? (
           <p className="text-muted-foreground">{t('none')}</p>
         ) : (
           knowledge.checks.map((check) => (
             <div key={check.key} className="flex flex-col gap-1" data-code-check={check.key}>
-              <SideHeading>{t('whatToCheck')}</SideHeading>
-              <ol className="list-decimal ps-5">
-                {check.whatToCheck.map((item, i) => (
-                  <li key={i} className="break-words">
-                    {item}
-                  </li>
-                ))}
-              </ol>
+              <Checks key={number + JSON.stringify(check.whatToCheck)} steps={check.whatToCheck} />
             </div>
           ))
         )
@@ -55,25 +57,19 @@ export async function CodeKnowledgeBlock({ staff, facts }: { staff: StaffContext
         knowledge.entries.map((entry) => (
           <div key={entry.key} className="flex flex-col gap-2 border-b border-border pb-3 last:border-b-0 last:pb-0" data-code-entry={entry.key}>
             <SideHeading className="flex flex-wrap items-center gap-2">
-              <Link href={`/agent/code-knowledge/${encodeURIComponent(entry.key)}`} className="break-all text-link underline underline-offset-2">
+              <Link href={`/agent/code-knowledge/${encodeURIComponent(entry.key)}?ticket=${formatTicketRef(number)}&status=${entry.status}`} className="break-all text-link underline underline-offset-2">
                 {entry.key}
               </Link>
               {entry.status === 'approved' ? <StatusLabel tone="green">{t('approved')}</StatusLabel> : <AiMark label={t('unverified')} />}
             </SideHeading>
             <SideHeading as="h5">{t('conditions')}</SideHeading>
             <p className="whitespace-pre-wrap break-words">{entry.conditions}</p>
-            <SideHeading as="h5">{t('whatToCheck')}</SideHeading>
-            <ol className="list-decimal ps-5">
-              {entry.whatToCheck.map((item, i) => (
-                <li key={i} className="break-words">
-                  {item}
-                </li>
-              ))}
-            </ol>
+            <Checks key={number + JSON.stringify(entry.whatToCheck)} steps={entry.whatToCheck} />
             {entry.raisedIn.length > 0 && (
-              <p className="break-all font-mono text-xs text-secondary-foreground">
-                {t('raisedIn')} {entry.raisedIn.map((place) => (place.line ? `${place.object}, ${place.path}:${place.line}` : `${place.object}, ${place.path}`)).join('; ')}
-              </p>
+              <details className="text-xs text-secondary-foreground">
+                <summary className="cursor-pointer text-link">{t('raisedIn')}</summary>
+                <p className="break-all font-mono">{entry.raisedIn.map((place) => (place.line ? `${place.object}, ${place.path}:${place.line}` : `${place.object}, ${place.path}`)).join('; ')}</p>
+              </details>
             )}
             {entry.status === 'approved' && knowledge.canCreateSolution && (
               <form action={createSolutionFromEntryAction}>

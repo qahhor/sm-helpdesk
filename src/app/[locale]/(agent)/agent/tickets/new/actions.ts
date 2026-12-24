@@ -5,6 +5,10 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { bindCall, isHdhError } from '@/modules/hdh/api/calls';
 import { createTicketForClient, isHdtError } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { ticketAuthors, matchingAuthors } from './authors';
+import { getOrganization } from '@/modules/hdu/api/orgs';
+import { rateKey, consumeRateLimit } from '@/modules/hdc/api';
+import { z } from 'zod';
 
 // Обращение от имени клиента (FR-AG-08). Организацию, участника и поля проверяет модуль hdt, итог в адресе.
 
@@ -19,6 +23,7 @@ export async function createForClientAction(_previous: { message: string } | nul
     ({ number } = await createTicketForClient(staff, {
       orgId,
       authorId: text(form, 'authorId'),
+      assigneeId: text(form, 'assigneeId'),
       intakeChannel: text(form, 'intakeChannel'),
       type: text(form, 'type'),
       impact: text(form, 'impact'),
@@ -45,4 +50,14 @@ export async function createForClientAction(_previous: { message: string } | nul
       callNote = '&call=already_bound';
     });
   redirect(`/${locale}/agent/tickets/SUP-${number}?done=created${callNote}`);
+}
+
+// Организацию и ключ проверяет pageMembersForStaff. Роли и маска телефона те же, что при первом открытии формы.
+export async function loadMoreAuthors(orgId: string, after: string | undefined, query = '') {
+  const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] });
+  const input = z.object({orgId:z.uuid(), after:z.string().max(2048).optional(), query:z.string().trim().max(100)}).safeParse({orgId,after,query});
+  if (!input.success || !(await consumeRateLimit(rateKey('ticket-authors',staff.actor.userId),{limit:90,windowSec:60})).allowed) return null;
+  const org = await getOrganization(staff, orgId);
+  if (org?.kind !== 'client' || org.state !== 'active') return null;
+  return input.data.query ? matchingAuthors(staff, orgId, after, input.data.query) : ticketAuthors(staff, orgId, after);
 }

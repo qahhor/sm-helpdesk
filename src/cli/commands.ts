@@ -11,6 +11,10 @@ import { telegramInfo } from '@/modules/hdn/api/telegram-admin';
 import { cleanupInbound, cleanupOutbox, resealChannelSecrets } from '@/modules/hdn/api/maintenance';
 import { cleanupAuthRows } from '@/modules/hdu/api/maintenance';
 import { BACKUP_KINDS, type BackupKind, cleanupRateLimits, markHost, getSearchWriter, issueSearchKeys, markBackup, prepareSearchIndex, reindexCollection, SEARCH_COLLECTIONS, type SearchCollection, searchQueueState, SearchWriteError } from '@/modules/hdc/api';
+import { ticketFiles } from '@/modules/hdt/api/backup-files';
+import { ideaFiles } from '@/modules/hdi/api/backup-files';
+import { mediaFiles } from '@/modules/hdk/api/backup-files';
+import { attachmentInventory } from '@/modules/hdc/api/attachment-inventory';
 import { registerSearch } from '@/worker/search';
 import { resealWebhookSecrets } from '@/modules/hdw/api/webhook-jobs';
 import { importModules } from '@/modules/hdr/api/import';
@@ -125,6 +129,9 @@ const HELP = `Использование: hub <команда> [ключи]
       прошлый невыбранный отбор закрывается, пятёрка лидеров по голосам переходит в шорт-лист, роль product
       получает уведомление. Повторный запуск за тот же месяц ничего не меняет. Для проверки и ручного запуска.
 
+  ops:attachment-inventory
+      Опись чистых вложений для независимой копии. Вывод передавать только резервному процессу.
+
   ops:backup-mark --kind <dump|base> [--bytes <размер>]
       Отметить удачную резервную копию (план подготовки M9, задача 3): dump - ночная копия backup.sh, base - базовая
       копия base-backup.sh. Сценарии вызывают команду сами после выгрузки. По возрасту отметок фоновый процесс шлёт
@@ -225,6 +232,7 @@ const COMMANDS: Record<string, { options: Options; required: string[] }> = {
   'kb:glossary-import': { options: { file: { type: 'string' }, 'dry-run': { type: 'boolean' } }, required: ['file'] },
   'maintenance:cleanup': { options: {}, required: [] },
   'sessions:revoke': { options: { user: { type: 'string' }, staff: { type: 'boolean' }, all: { type: 'boolean' } }, required: [] },
+  'ops:attachment-inventory': { options: {}, required: [] },
   'ops:backup-mark': { options: { kind: { type: 'string' }, bytes: { type: 'string' } }, required: ['kind'] },
   'ops:host-mark': { options: { disk: { type: 'string' }, mem: { type: 'string' }, cpu: { type: 'string' }, host: { type: 'string' } }, required: ['host', 'disk', 'mem', 'cpu'] },
   'ideas:cycle': { options: { month: { type: 'string' } }, required: ['month'] },
@@ -524,6 +532,9 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         if (memory) io.out(`Память: занято ${Math.round(memory.usedBytes / 1048576)} МБ из ${Math.round(memory.totalBytes / 1048576)} МБ сервера.`);
         return 0;
       }
+      case 'ops:attachment-inventory':
+        io.out(JSON.stringify(await attachmentInventory(ACTOR, { tickets: ticketFiles, ideas: ideaFiles, media: mediaFiles })));
+        return 0;
       case 'ops:backup-mark': {
         const kind = text('kind');
         if (!(BACKUP_KINDS as readonly string[]).includes(kind)) throw new UsageError(`Вид копии: ${BACKUP_KINDS.join(' или ')}.`);

@@ -103,6 +103,71 @@ test('ошибки отправки отчёта видны с клавиату�
   expect(requests).toBe(2);
 });
 
+for (const via of ['кнопка', 'вставка', 'перетаскивание']) {
+  test(`SRCH1-final: вложение при первом действии (${via}) отправляется один раз и вместе с обращением`, async ({ page }) => {
+    const gate = Promise.withResolvers<void>();
+    const attachmentId = '00000000-0000-4000-8000-000000000011';
+    const posts: string[][] = [];
+    const operations: string[] = [];
+    await page.route('**/api/embed/tickets', async route => {
+      posts.push(route.request().postDataJSON().attachmentIds);
+      if (posts.length === 1) return route.abort('internetdisconnected');
+      await route.fulfill({ status: 201, json: { number: 1234, nextReply: { at: '2026-11-11T04:00:00Z', late: false } } });
+    });
+    await page.route('**/api/uploads/*', async route => {
+      const operation = new URL(route.request().url()).pathname.split('/').at(-1)!;
+      operations.push(operation);
+      if (operation === 'test-file') {
+        expect(route.request().method()).toBe('PUT');
+        expect(route.request().headers().authorization).toBeUndefined();
+        return route.fulfill({ status: 200 });
+      }
+      expect(route.request().headers().authorization).toMatch(/^Bearer /);
+      if (operation === 'presign') {
+        expect(route.request().postDataJSON().fileName).toBe('test.txt');
+        await gate.promise;
+        return route.fulfill({ json: { attachmentId, url: HUB + '/api/uploads/test-file', headers: {} } });
+      }
+      await route.fulfill({ json: { status: 'pending' } });
+    });
+    await openHost(page, { key, persona: widgetPersona() });
+    await page.evaluate(() => window.SmartupHub.open({ mode: 'report' }));
+    const frame = await widgetFrame(page, '/ru/embed/report');
+    const description = frame.getByLabel('Что вы делали перед ошибкой?');
+    const submit = frame.getByRole('button', { name: 'Отправить обращение' });
+    await description.fill('Приложил журнал');
+    await submit.press('Enter');
+    await expect.poll(() => posts).toEqual([[]]);
+    await expect(frame.getByRole('status').filter({ hasText: /связи/i })).toBeVisible();
+    try {
+      const add = frame.getByRole('button', { name: 'Файл или скриншот' });
+      if (via === 'кнопка') {
+        const chooser = page.waitForEvent('filechooser');
+        await add.press('Enter');
+        await (await chooser).setFiles({ name: 'test.txt', mimeType: 'text/plain', buffer: Buffer.from('test') });
+      } else {
+        await (via === 'вставка' ? description : add).evaluate((element, paste) => {
+          const files = new DataTransfer();
+          files.items.add(new File(['test'], 'test.txt', { type: 'text/plain' }));
+          element.dispatchEvent(paste ? new ClipboardEvent('paste', { clipboardData: files, bubbles: true }) : new DragEvent('drop', { dataTransfer: files, bubbles: true }));
+        }, via === 'вставка');
+      }
+      await expect(submit).toBeDisabled();
+      await expect.poll(() => operations).toEqual(['presign']);
+      await frame.evaluate(() => window.dispatchEvent(new Event('online')));
+    } finally {
+      gate.resolve();
+    }
+    await expect(frame.locator('[data-upload="ready"]')).toContainText('test.txt');
+    expect(posts).toEqual([[]]);
+    await expect(submit).toBeEnabled();
+    await submit.press('Enter');
+    await expect(frame.getByTestId('widget-created')).toContainText(/SUP-1234.+Ответим до:/);
+    expect(posts).toEqual([[], [attachmentId]]);
+    expect(operations).toEqual(['presign', 'test-file', 'complete']);
+  });
+}
+
 test('после подтверждения известной проблемы сеть не повторяет обычное обращение', async ({ page }) => {
   let releaseSuggestion!: () => void;
   const gate = new Promise<void>((resolve) => { releaseSuggestion = resolve; });

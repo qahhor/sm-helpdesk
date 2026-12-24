@@ -11,6 +11,16 @@ const { VisitorAsk } = await import('@/ui/reader/VisitorAsk');
 const html = (node: React.ReactNode) => renderToStaticMarkup(<>{node}</>);
 const css = readFileSync('src/ui/tokens.css', 'utf8');
 
+test('в кабинете один раздел занимает всю строку, несколько идут в две колонки', () => {
+  const card = { href: '/ru/help/s/1-orders', name: 'Заказы', count: '2 статьи' };
+  const one = html(<SectionGrid items={[card]} portal />);
+  expect(one).not.toContain('grid-cols-4');
+  expect(one).not.toContain('grid-cols-2');
+  expect(one).toContain('href="/ru/help/s/1-orders"');
+  const many = html(<SectionGrid portal items={[card, { ...card, href: '/ru/help/s/2-stock' }]} />);
+  expect(many).toContain('tablet:grid-cols-2');
+});
+
 test('Г2 разделы: четыре колонки от ноутбука, значок в плитке, название цветом текста, счётчик серым', () => {
   const out = html(<SectionGrid items={[{ href: '/ru/kb/s/1-zakazy', name: 'Заказы', count: '24 статьи' }]} />);
   expect(out).toContain('tablet:grid-cols-2');

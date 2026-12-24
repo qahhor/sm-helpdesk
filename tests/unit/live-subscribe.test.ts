@@ -110,18 +110,27 @@ test('скрытая вкладка: поток ещё не открыт, при
   offThird();
 });
 
-test('виджет: проверка идёт с заголовком токена, как и поток', async () => {
-  const seen: (string | null)[] = [];
+test('виджет: поток и проверка идут через сессию, при отписке поток отменяется', async () => {
+  const seen: Headers[] = [];
+  let stream: AbortSignal | null | undefined;
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (String(url).includes('check=1')) seen.push(new Headers(init?.headers).get('authorization'));
-    // Поток виджета читается через fetch: здесь он сразу отказывает, канал уходит на опрос.
-    return new Response(JSON.stringify({ changed: false, at: LATE }), { status: String(url).includes('check=1') ? 200 : 503 });
+    seen.push(new Headers(init?.headers));
+    if (String(url).includes('check=1')) return Response.json({ changed: false, at: LATE });
+    stream = init?.signal;
+    return new Promise<Response>(resolve => stream?.addEventListener('abort', () => resolve(new Response(null, { status: 503 }))));
   });
-  const headers = () => ({ authorization: 'Bearer test' });
-  const offFirst = subscribeLive(URL, () => undefined, null, headers);
-  const offSecond = subscribeLive(URL, () => undefined, EARLY, headers);
+  const request = (url: string, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    headers.set('authorization', 'Bearer test');
+    return fetch(url, { ...init, headers });
+  };
+  const offFirst = subscribeLive(URL, () => undefined, null, request);
+  const offSecond = subscribeLive(URL, () => undefined, EARLY, request);
   await settle();
-  expect(seen).toEqual(['Bearer test']);
+  expect(seen.map(headers => headers.get('authorization'))).toEqual(['Bearer test', 'Bearer test']);
+  expect(seen.map(headers => headers.get('accept'))).toEqual(['text/event-stream', 'application/json']);
   offFirst();
+  expect(stream?.aborted).toBe(false);
   offSecond();
+  expect(stream?.aborted).toBe(true);
 });

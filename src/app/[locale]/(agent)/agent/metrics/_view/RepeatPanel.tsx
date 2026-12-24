@@ -59,15 +59,15 @@ export async function RepeatPanel({ staff, periodQuery, query, zone }: {
       <div className="grid grid-cols-2 gap-3 tabular-nums laptop:grid-cols-4">
         <Link className="flex flex-col gap-1 hover:underline" href={href({ repeatState: 'same' })} prefetch={false}>
           <span className="min-h-10 text-sm">{s.awaiting > 0 ? label('lower') : label('repeat')}</span>
-          <strong className="text-figure text-link">{pct(s.repeated,s.eligible)}</strong>
-          <span className="text-balance text-xs text-secondary-foreground">{s.repeated} / {s.eligible} · {label('new')}&nbsp;{s.tickets}</span>
+          <strong className={s.eligible ? "text-figure text-link" : "text-sm text-muted-foreground"}>{pct(s.repeated,s.eligible)}</strong>
+          <span className="text-balance text-xs text-secondary-foreground">{s.eligible>0 && s.repeated+' / '+s.eligible+' · '} {label('new')}&nbsp;{s.tickets}</span>
           {previous && <span className="text-xs">{t('metrics.review.previousCount', { count: `${previous.repeated} / ${previous.eligible}` })}</span>}
         </Link>
         {(['pending','reopened','eligible'] as const).map((key,i) => <Link key={key} href={href({ repeatState: key })} prefetch={false}
           className="flex min-w-0 flex-col gap-1 hover:underline">
           <span className="min-h-10 text-sm">{label(key)}</span>
-          <strong className="text-figure">{[s.awaiting, pct(s.reopened,s.mature), pct(s.eligible,s.mature)][i]}</strong>
-          <span className="text-xs text-secondary-foreground">{[`${label('fresh')} · ${s.fresh}`, `${s.reopened} / ${s.mature}`, `${s.eligible} / ${s.mature}`][i]}</span>
+          <strong className={i>0 && !s.mature ? "text-sm text-muted-foreground" : "text-figure"}>{[s.awaiting, pct(s.reopened,s.mature), pct(s.eligible,s.mature)][i]}</strong>
+          <span className="text-xs text-secondary-foreground">{(i===0 || s.mature>0) && [`${label('fresh')} · ${s.fresh}`, `${s.reopened} / ${s.mature}`, `${s.eligible} / ${s.mature}`][i]}</span>
         </Link>)}
       </div>}
     <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">

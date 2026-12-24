@@ -12,13 +12,16 @@ export async function saveScript(input: unknown) {
   const ref = z.object({ goal: z.enum(goals), kind: z.enum(['draft', 'publish', 'submit', 'revoke']) }).safeParse(input);
   if (!ref.success) return ['invalid'];
   if (!['care', 'admin'].includes(ctx.actor.staffRole)) return ['denied'];
+  let id: string;
   try {
     const links = new Set((await listRegulations(ctx)).filter((r) => r.published).map((r) => r.number));
-    await editScript(ctx, input, links);
+    id = await editScript(ctx, input, links);
   } catch (error) {
     if (!isHdrError(error)) throw error;
     if (error.code !== 'invalid_input') return ['denied'];
     return error.fields.length ? [...error.fields] : ['invalid'];
   }
-  redirect('/' + (await getLocale()) + '/agent/contacts?view=library&saved=1&goal=' + ref.data.goal);
+  const query = new URLSearchParams({ view: 'library', saved: '1', goal: ref.data.goal, edition: id });
+  if (ref.data.kind === 'draft' || ref.data.kind === 'submit') query.set('panel', 'practice');
+  redirect('/' + (await getLocale()) + '/agent/contacts?' + query.toString());
 }

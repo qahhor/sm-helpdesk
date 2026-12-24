@@ -69,13 +69,14 @@ test('показатели: обзор из шести чисел в две ст
   expect(tops[3]).toBeGreaterThan(tops[0]!);
 });
 
-test('карточка организации на 768: страница не прокручивается вбок, таблица участников прокручивается внутри карточки', async ({ page }) => {
+test('карточка организации на 768: страница не прокручивается вбок, все действия участников помещаются внутри карточки', async ({ page }) => {
   // Проверка интерфейса, U9: скрытая подпись столбца действий стояла вне области прокрутки таблицы и растягивала страницу.
   const [org] = await dbRows<{ org_id: string }>(`select org_id from hdu_organizations where name = 'ACME Trade' limit 1`);
   expect(org).toBeTruthy();
   await page.setViewportSize({ width: 768, height: 800 });
   await page.goto(`/ru/agent/organizations/${org!.org_id}?tab=people`);
   await expect(page.getByTestId('org-members')).toBeVisible();
+  expect(await page.getByTestId('org-members').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 });
 

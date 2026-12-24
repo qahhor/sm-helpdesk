@@ -1,7 +1,9 @@
 import 'server-only';
+import { channel } from 'node:diagnostics_channel';
 import * as z from 'zod';
 import type { ClientActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
+import { EMBED_SESSION_HEADER } from '@/lib/embed-session';
 import { logEvent } from '@/lib/log';
 import { clientIp, consumeRateLimit, ipBucket, isSameOriginJson, peekRateLimit, problemResponse, rateKey, readLimited } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
@@ -25,6 +27,7 @@ import { CONTEXT_CLOCK_TOLERANCE_SEC, type ContextPlatform, EMBED_TOKEN_TTL_SEC 
 // ключом), затем только из проверенного токена виджета. Подсказки страницы (модуль, экран, ошибка) сюда не попадают.
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
+const embedStages = channel('hdu.embed.stage');
 const MAX_BODY_BYTES = 16 * 1024;
 const sessionInput = z.object({ contextToken: z.string().min(1).max(8192) }).strict();
 
@@ -89,7 +92,7 @@ export async function embedRequestActor(request: Request): Promise<EmbedContext 
     return await requireEmbedActor(request);
   } catch (error) {
     if (!(error instanceof HduError)) throw error;
-    if (error.code === 'forbidden') return { denied: problemResponse(403, 'forbidden', { 'Cache-Control': 'no-store' }) };
+    if (error.code === 'forbidden') return { denied: problemResponse(403, 'forbidden', { ...NO_STORE, [EMBED_SESSION_HEADER]: 'denied' }) };
     return { denied: problemResponse(401, 'unauthenticated', UNAUTHENTICATED_HEADERS) };
   }
 }
@@ -102,7 +105,9 @@ const EMBED_BODY_BYTES = 64 * 1024;
  * Организация и пользователь только из проверенного токена: тело запроса их не задаёт.
  */
 export async function withEmbedRequest(request: Request, run: (ctx: EmbedContext, body: unknown) => Promise<Response>): Promise<Response> {
+  const started = embedStages.hasSubscribers ? performance.now() : null;
   const embed = await embedRequestActor(request);
+  if (started !== null) embedStages.publish({ stage: 'authorize', ms: performance.now() - started });
   if ('denied' in embed) return embed.denied;
   let body: unknown = null;
   if (request.method !== 'GET' && request.method !== 'HEAD') {

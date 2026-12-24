@@ -37,8 +37,11 @@ class UploadError extends Error {
 
 const PREVIEW_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
-async function postJson(url: string, body: unknown, extraHeaders: Record<string, string>): Promise<Record<string, unknown>> {
-  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...extraHeaders }, body: JSON.stringify(body) });
+type UploadRequest = (url: string, init: { body: unknown }) => Promise<Response>;
+const portalRequest: UploadRequest = (url, { body }) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+async function postJson(url: string, body: unknown, request: UploadRequest): Promise<Record<string, unknown>> {
+  const response = await request(url, { body });
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   if (!response.ok) throw new UploadError(typeof data.code === 'string' ? data.code : 'upload');
   return data;
@@ -57,40 +60,54 @@ function put(url: string, headers: Record<string, string>, file: File, onProgres
   });
 }
 
-async function upload(file: File, onProgress: (percent: number) => void, extra: Record<string, unknown>, auth: Record<string, string>): Promise<string> {
-  const { attachmentId, url, headers } = (await postJson('/api/uploads/presign', { ...extra, fileName: file.name, size: file.size, mime: file.type }, auth)) as {
+async function upload(file: File, onProgress: (percent: number) => void, extra: Record<string, unknown>, request: UploadRequest): Promise<string> {
+  const { attachmentId, url, headers } = (await postJson('/api/uploads/presign', { ...extra, fileName: file.name, size: file.size, mime: file.type }, request)) as {
     attachmentId: string;
     url: string;
     headers: Record<string, string>;
   };
   await put(url, headers, file, onProgress);
   // Цель загрузки (изображение идеи, план M7) нужна и завершению: обработчик выбирает по ней таблицу.
-  const { status } = (await postJson('/api/uploads/complete', { ...(typeof extra.purpose === 'string' ? { purpose: extra.purpose } : {}), attachmentId }, auth)) as { status: string };
+  const { status } = (await postJson('/api/uploads/complete', { ...(typeof extra.purpose === 'string' ? { purpose: extra.purpose } : {}), attachmentId }, request)) as { status: string };
   if (status === 'rejected' || status === 'infected') throw new UploadError('upload');
   return attachmentId;
 }
 
 export function FilePicker({
   name = 'attachmentIds',
+  takeInitialFiles,
   accept,
   maxFiles,
   labels,
   onBusyChange,
+  onFailedChange,
+  onFilesEdited,
+  locked = false,
+  dropOnForm = false,
   presignExtra,
-  requestHeaders,
+  uploadRequest = portalRequest,
   onReadyChange,
   row,
+  rowLabel = false,
   compact,
 }: {
   name?: string;
+  /** Первые файлы, выбранные до загрузки компонента. Забираем из очереди один раз. */
+  takeInitialFiles?: () => File[];
   accept: string;
   maxFiles: number;
   labels: FilePickerLabels;
   onBusyChange?: (busy: boolean) => void;
+  onFailedChange?: (failed: boolean) => void;
+  onFilesEdited?: () => void;
+  /** В чате повтор отправки использует тот же набор файлов. */
+  locked?: boolean;
+  /** Перетаскивание на поле сообщения, а также на саму кнопку. */
+  dropOnForm?: boolean;
   /** Дополнительные поля запроса ссылки: сотрудник передаёт номер обращения, организация файла берётся из него. */
   presignExtra?: Record<string, unknown>;
-  /** Заголовки запросов ссылки и завершения: страница виджета передаёт токен виджета (план M6, задача 5). */
-  requestHeaders?: () => Record<string, string>;
+  /** Запросы ссылки и завершения через сессию виджета. Сам файл уходит в хранилище отдельно, без токена. */
+  uploadRequest?: UploadRequest;
   /** Загруженные файлы для формы без отправки через form action (виджет собирает тело запроса сам). */
   onReadyChange?: (attachmentIds: string[]) => void;
   /**
@@ -100,6 +117,8 @@ export function FilePicker({
    */
   /** В широкой форме подсказка о файлах помещается справа от кнопки. */
   compact?: boolean;
+  /** В строке ответа кабинета рядом со скрепкой остаётся название кнопки. */
+  rowLabel?: boolean;
   row?: (attach: ReactNode) => ReactNode;
 }) {
   const [items, setItems] = useState<Item[]>([]);
@@ -107,12 +126,22 @@ export function FilePicker({
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const countRef = useRef(0);
+  const previews = useRef(new Set<string>());
+  useEffect(() => {
+    const urls = previews.current;
+    return () => {
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.clear();
+    };
+  }, []);
   const errorText = useCallback((code: string) => labels.errors[code] ?? labels.errors.upload ?? code, [labels.errors]);
 
   const patch = (key: string, change: Partial<Item>) => setItems((list) => list.map((item) => (item.key === key ? { ...item, ...change } : item)));
 
   const addFiles = useCallback(
     (files: File[]) => {
+      if (locked || !files.length) return;
+      onFilesEdited?.();
       setNotice(null);
       const room = maxFiles - countRef.current;
       if (files.length > room) setNotice(errorText('too_many_files'));
@@ -120,14 +149,23 @@ export function FilePicker({
         const key = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
         countRef.current += 1;
         const preview = PREVIEW_TYPES.has(file.type) ? URL.createObjectURL(file) : null;
+        if (preview) previews.current.add(preview);
         setItems((list) => [...list, { key, name: file.name || 'screenshot.png', preview, progress: 0, state: 'uploading' }]);
-        upload(file, (progress) => patch(key, { progress }), presignExtra ?? {}, requestHeaders?.() ?? {})
+        upload(file, (progress) => patch(key, { progress }), presignExtra ?? {}, uploadRequest)
           .then((attachmentId) => patch(key, { state: 'ready', progress: 100, attachmentId }))
           .catch((error: unknown) => patch(key, { state: 'failed', error: errorText(error instanceof UploadError ? error.code : 'upload') }));
       }
     },
-    [errorText, maxFiles, presignExtra, requestHeaders],
+    [errorText, locked, maxFiles, onFilesEdited, presignExtra, uploadRequest],
   );
+
+  const take = useRef(takeInitialFiles);
+  useEffect(() => {
+    if (!take.current) return;
+    const files = take.current();
+    take.current = undefined;
+    addFiles(files);
+  }, [addFiles]);
 
   // Скриншот из буфера обмена: Ctrl+V в любом месте страницы с этой формой.
   useEffect(() => {
@@ -141,13 +179,46 @@ export function FilePicker({
     return () => document.removeEventListener('paste', onPaste);
   }, [addFiles]);
 
+  useEffect(() => {
+    const form = inputRef.current?.form;
+    if (!dropOnForm || !form) return;
+    const over = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes('Files')) {
+        event.preventDefault();
+        setDragging(true);
+      }
+    };
+    const leave = () => setDragging(false);
+    const drop = (event: DragEvent) => {
+      leave();
+      if (!event.dataTransfer?.files.length) return;
+      event.preventDefault();
+      addFiles([...event.dataTransfer.files]);
+    };
+    form.addEventListener('dragover', over);
+    form.addEventListener('dragleave', leave);
+    form.addEventListener('drop', drop);
+    return () => {
+      form.removeEventListener('dragover', over);
+      form.removeEventListener('dragleave', leave);
+      form.removeEventListener('drop', drop);
+    };
+  }, [addFiles, dropOnForm]);
+
+  const failed = items.some((item) => item.state === 'failed');
+  useEffect(() => onFailedChange?.(failed), [failed, onFailedChange]);
   const busy = items.some((item) => item.state === 'uploading');
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange]);
   const readyIds = items.flatMap((item) => (item.state === 'ready' && item.attachmentId ? [item.attachmentId] : [])).join(',');
   useEffect(() => onReadyChange?.(readyIds ? readyIds.split(',') : []), [readyIds, onReadyChange]);
 
   const remove = (item: Item) => {
-    if (item.preview) URL.revokeObjectURL(item.preview);
+    if (item.preview) {
+      URL.revokeObjectURL(item.preview);
+      previews.current.delete(item.preview);
+    }
+    setNotice(null);
+    onFilesEdited?.();
     countRef.current -= 1;
     setItems((list) => list.filter((other) => other.key !== item.key));
   };
@@ -160,12 +231,12 @@ export function FilePicker({
         compact && 'bg-card-soft tablet:flex-row tablet:flex-wrap tablet:items-center',
         dragging && (row ? 'bg-card-soft' : 'border-ring bg-card-soft'),
       )}
-      onDragOver={(event) => {
+      onDragOver={dropOnForm ? undefined : (event) => {
         event.preventDefault();
         setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
-      onDrop={(event) => {
+      onDrop={dropOnForm ? undefined : (event) => {
         event.preventDefault();
         setDragging(false);
         addFiles([...event.dataTransfer.files]);
@@ -174,6 +245,7 @@ export function FilePicker({
       <input
         ref={inputRef}
         type="file"
+        disabled={locked}
         multiple
         accept={accept}
         className="sr-only"
@@ -186,8 +258,9 @@ export function FilePicker({
       />
       {row ? (
         row(
-          <Button variant="ghost" size="icon" className="shrink-0" aria-label={labels.add} title={labels.hint} onClick={() => inputRef.current?.click()}>
-            <Paperclip className="size-5" aria-hidden />
+          <Button disabled={locked} variant="ghost" size={rowLabel ? 'small' : 'icon'} className={rowLabel ? 'min-h-control min-w-0 shrink whitespace-normal px-2 text-link' : 'shrink-0'} aria-label={labels.add} title={labels.hint} onClick={() => inputRef.current?.click()}>
+            <Paperclip className="size-5 shrink-0" aria-hidden />
+            {rowLabel && labels.add}
           </Button>,
         )
       ) : (
@@ -196,7 +269,7 @@ export function FilePicker({
           {labels.add}
         </Button>
       )}
-      {(!row || items.length > 0) && <p className={cn('text-sm text-muted-foreground', compact && 'tablet:flex-1')}>{labels.hint}</p>}
+      {(!row || rowLabel || items.length > 0) && <p className={cn('text-sm text-muted-foreground', rowLabel && 'text-caption', compact && 'tablet:flex-1')}>{labels.hint}</p>}
       {notice && (
         <p role="alert" className={cn('text-sm text-destructive-on-bg', compact && 'w-full')}>
           {notice}
@@ -225,7 +298,7 @@ export function FilePicker({
                   <progress className="h-1 w-full accent-primary" max={100} value={item.progress} aria-hidden />
                 )}
               </div>
-              <Button variant="ghost" size="small" className="min-w-control" aria-label={labels.remove.replace('{name}', item.name)} onClick={() => remove(item)}>
+              <Button variant="ghost" size="small" disabled={locked} className="min-h-control min-w-control" aria-label={labels.remove.replace('{name}', item.name)} onClick={() => remove(item)}>
                 <X className="size-4" aria-hidden />
               </Button>
               {item.state === 'ready' && item.attachmentId && <input type="hidden" name={name} value={item.attachmentId} />}

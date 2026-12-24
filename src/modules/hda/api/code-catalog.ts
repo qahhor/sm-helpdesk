@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, count, desc, eq, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { containsText } from '@/db/contains';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
@@ -7,7 +7,7 @@ import { withActor } from '@/db/with-actor';
 import { type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { CODE_TEMPLATE_LOCALES, codeEntryKey, normalizeCodeText, templateViolations, textViolations } from '../code/report';
 import { HdaError } from '../error';
-import { CODE_ENTRY_STATUSES, CODE_KINDS, type CodeChangeKind, type CodeEntryStatus, type CodeKind, type CodeLocation } from '../pref';
+import { CODE_CHANGE_KINDS, CODE_ENTRY_STATUSES, CODE_KINDS, type CodeChangeKind, type CodeEntryStatus, type CodeKind, type CodeLocation } from '../pref';
 import { codeErrorEntries, codeErrorTemplates, codeScans } from '../schema';
 import { requireReader, parse } from './code-access';
 
@@ -80,26 +80,64 @@ function listItem(row: ListRow): CodeEntryListItem {
 const listInput = z.strictObject({
   status: z.enum([...CODE_ENTRY_STATUSES, 'all']).optional(),
   page: z.number().int().min(0).max(1000).optional(),
-  /** Поиск по ключу записи и коду ошибки (HDA1, часть И, У7). */
+  module: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,79}$/).optional(),
+  kind: z.enum(CODE_KINDS).optional(),
+  change: z.enum(CODE_CHANGE_KINDS).optional(),
   q: z.string().trim().max(200).optional(),
 });
 
-/** Очередь утверждения: по умолчанию черновики, новые и изменённые первыми. */
-export async function listCodeEntries(ctx: StaffContext, input: unknown): Promise<{ items: CodeEntryListItem[]; hasMore: boolean; drafts: number }> {
+type ResultRow = CodeEntryListItem & { templates: Record<string, string> };
+type Counts = Record<CodeEntryStatus | 'all', number>;
+
+// Слова могут находиться в разных полях. Подзапрос не размножает строки при совпадении нескольких переводов.
+// Ограничиваем число предикатов для вставленного сообщения, остаток ищем одной фразой.
+function searchTerms(tx: Tx, q = '') {
+  const words = q.split(/\s+/u).filter(Boolean);
+  if (words.length > 8) words.splice(7, words.length, words.slice(7).join(' '));
+  return words.map((word) => or(
+    ...[codeErrorEntries.key, codeErrorEntries.code, codeErrorEntries.moduleCode, codeErrorEntries.conditions, codeErrorEntries.userCause].map(column => containsText(column, word)),
+    inArray(codeErrorEntries.entryId, tx.select({ id: codeErrorTemplates.entryId }).from(codeErrorTemplates).where(containsText(codeErrorTemplates.template, word))),
+  ));
+}
+
+/** Счётчики используют все отборы кроме статуса. Общий показатель черновиков от отбора не зависит. */
+export async function listCodeEntries(ctx: StaffContext, input: unknown): Promise<{
+  items: ResultRow[]; hasMore: boolean; drafts: number; counts: Counts; modules: string[];
+}> {
   requireReader(ctx);
   const data = parse(listInput, input ?? {});
   const status = data.status ?? 'draft';
   const page = data.page ?? 0;
   return withActor(ctx.actor, async (tx) => {
+    const match = and(
+      data.module ? eq(codeErrorEntries.moduleCode, data.module) : undefined,
+      data.kind ? eq(codeErrorEntries.kind, data.kind) : undefined,
+      data.change ? eq(codeErrorEntries.changeKind, data.change) : undefined,
+      ...searchTerms(tx, data.q),
+    );
     const rows = await tx
-      .select(listColumns)
+      .select({ ...listColumns, id: codeErrorEntries.entryId })
       .from(codeErrorEntries)
-      .where(and(status === 'all' ? undefined : eq(codeErrorEntries.status, status), data.q ? or(containsText(codeErrorEntries.key, data.q), containsText(codeErrorEntries.code, data.q)) : undefined))
+      .where(and(match, status === 'all' ? undefined : eq(codeErrorEntries.status, status)))
       .orderBy(sql`case ${codeErrorEntries.changeKind} when 'same' then 1 else 0 end`, desc(codeErrorEntries.modifiedOn), asc(codeErrorEntries.key))
       .limit(CODE_ENTRIES_PAGE + 1)
       .offset(page * CODE_ENTRIES_PAGE);
-    const [drafts] = await tx.select({ n: count() }).from(codeErrorEntries).where(eq(codeErrorEntries.status, 'draft'));
-    return { items: rows.slice(0, CODE_ENTRIES_PAGE).map(listItem), hasMore: rows.length > CODE_ENTRIES_PAGE, drafts: drafts?.n ?? 0 };
+    const items = rows.slice(0, CODE_ENTRIES_PAGE);
+    const texts = items.length ? await tx
+      .select({ id: codeErrorTemplates.entryId, locale: codeErrorTemplates.locale, text: codeErrorTemplates.template })
+      .from(codeErrorTemplates).where(inArray(codeErrorTemplates.entryId, items.map(row => row.id))).orderBy(asc(codeErrorTemplates.locale)) : [];
+    const groups = await tx.select({ status: codeErrorEntries.status, n: count() }).from(codeErrorEntries).where(match).groupBy(codeErrorEntries.status);
+    const counts: Counts = { all: 0, draft: 0, approved: 0, rejected: 0, removed: 0 };
+    for (const group of groups) {
+      counts[group.status] = group.n;
+      counts.all += group.n;
+    }
+    const modules = await tx.selectDistinct({ code: codeErrorEntries.moduleCode }).from(codeErrorEntries).orderBy(asc(codeErrorEntries.moduleCode));
+    const drafts = match ? (await tx.select({ n: count() }).from(codeErrorEntries).where(eq(codeErrorEntries.status, 'draft')))[0]?.n ?? 0 : counts.draft;
+    return {
+      items: items.map(row => ({ ...listItem(row), templates: Object.fromEntries(texts.filter(t => t.id === row.id).map(t => [t.locale, t.text])) })),
+      hasMore: rows.length > CODE_ENTRIES_PAGE, drafts, counts, modules: modules.flatMap(row => row.code ? [row.code] : []),
+    };
   });
 }
 

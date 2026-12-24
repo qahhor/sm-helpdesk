@@ -50,6 +50,11 @@ test('my tasks shows waiting for my review, returned to me and my drafts', async
   const forReviewer = await myTasks(staffCtx(reviewer));
   expect(forReviewer.waitingReview).toEqual([expect.objectContaining({ number: d1.number, title: 'Остаток не списывается', locale: 'ru', step: 1, steps: 1 })]);
   expect(forReviewer.drafts).toEqual([]);
+  expect(numbers((await myTasks(staffCtx(reviewer), { q: 'СПИСЫВ остат', locale: 'ru' })).waitingReview)).toEqual([d1.number]);
+  expect((await myTasks(staffCtx(reviewer), { q: 'СПИСЫВ остат', locale: 'uz' })).waitingReview).toEqual([]);
+  expect((await myTasks(staffCtx(reviewer), { q: '%' })).waitingReview).toEqual([]);
+  expect(numbers((await myTasks(staffCtx(author), { q: '#' + d2.number })).drafts)).toEqual([d2.number]);
+  expect((await myTasks(staffCtx(reviewer), { q: '#' + d2.number })).drafts).toEqual([]);
   // У автора на проверке: не черновик и не возврат.
   let forAuthor = await myTasks(staffCtx(author));
   expect(numbers(forAuthor.drafts)).toEqual([d2.number]);

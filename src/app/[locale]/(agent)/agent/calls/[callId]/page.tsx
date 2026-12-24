@@ -12,6 +12,7 @@ import { RecordPage } from '@/ui/components/RecordPage';
 import { SectionCard } from '@/ui/components/SectionCard';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { TicketRef } from '@/ui/components/TicketRef';
+import { callDuration } from '../journal';
 import { TranscriptBlock } from '../TranscriptBlock';
 
 export const generateMetadata = localizedTitle('agent.calls.media.pageTitle');
@@ -22,7 +23,6 @@ export const generateMetadata = localizedTitle('agent.calls.media.pageTitle');
 // (решение 0306): запись и расшифровка слева, сведения о звонке справа, путь "Работа / Звонки / время звонка".
 
 const ERRORS = new Set(['transcription_off', 'recording_off', 'transcriber_off', 'no_recording', 'not_found', 'forbidden', 'invalid_input']);
-const duration = (s: number | null) => (s === null ? '' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
 
 export default async function CallMediaPage({ params, searchParams }: { params: Promise<{ callId: string }>; searchParams: Promise<{ show?: string; done?: string; error?: string }> }) {
   const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] });
@@ -46,7 +46,9 @@ export default async function CallMediaPage({ params, searchParams }: { params: 
       labels={
         <>
           <StatusLabel tone="gray">{t(`direction.${call.direction}`)}</StatusLabel>
-          <span>{t(`status.${call.status}`)}</span>
+          <StatusLabel tone={call.status === 'missed' ? 'orange' : call.status === 'ended' ? 'green' : 'blue'}>
+            {call.status === 'missed' && call.direction === 'out' ? t('journal.missedOut') : t(`status.${call.status}`)}
+          </StatusLabel>
         </>
       }
       notices={
@@ -63,8 +65,8 @@ export default async function CallMediaPage({ params, searchParams }: { params: 
             items={[
               { label: t('columns.time'), value: d.dateTime(call.startedOn) },
               { label: t('columns.direction'), value: t(`direction.${call.direction}`) },
-              { label: t('columns.status'), value: t(`status.${call.status}`) },
-              { label: t('columns.duration'), value: call.durationS !== null ? <span className="tabular-nums">{duration(call.durationS)}</span> : null },
+              { label: t('columns.status'), value: call.status === 'missed' && call.direction === 'out' ? t('journal.missedOut') : t(`status.${call.status}`) },
+              { label: t('columns.duration'), value: call.durationS !== null ? <span className="tabular-nums">{callDuration(call.durationS)}</span> : null },
               { label: t('columns.ticket'), value: call.ticketNumber ? <TicketRef number={call.ticketNumber} /> : null },
             ]}
           />

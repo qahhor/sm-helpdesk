@@ -1,17 +1,41 @@
 'use server';
 
 import { resultRedirect } from '@/app/[locale]/(agent)/agent/kb/_flow/result-redirect';
-import { getLocale } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { isLocale, type Locale } from '@/i18n/locales';
 import { isHdkError } from '@/modules/hdk/api/errors';
-import { archiveBlock, createBlock, publishBlock, saveBlockDraft, saveBlockMeta } from '@/modules/hdk/api/reusable';
+import { solutionEditorState } from '@/modules/hdk/api/editor';
+import { visibleSections } from '@/modules/hdk/api/kb-list';
+import { archiveBlock, createBlock, listBlocks, publishBlock, saveBlockDraft, saveBlockMeta } from '@/modules/hdk/api/reusable';
 import { decideBlockReview, requestBlockReview } from '@/modules/hdk/api/reusable-reviews';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { spaceName } from '../spaces/names';
 
 // Действия экранов повторно используемых блоков (веха K1, задача 6; KB-27, KB-66; решение 0206). Права, данные и
 // журнал аудита проверяет модуль hdk (api/reusable.ts); действие собирает поля формы и открывает страницу заново с
 // итогом кодом.
 
 export type BlockActionResult = { ok: true } | { ok: false; code: string };
+
+/** Аудитория и доступ к языку статьи берутся заново на сервере. В подбор уходят только подписи. */
+export async function searchBlocksAction(number: number, locale: string, query: string) {
+  const staff = await requireStaffActor();
+  if (typeof query !== 'string' || query.length > 100 || !query.trim()) return [];
+  const article = await solutionEditorState(staff, { number, locale });
+  if (!article?.canWrite || article.archived) return [];
+  const [blocks, spaces, lang, s] = await Promise.all([
+    listBlocks(staff, { q: query, forAudience: article.audience }),
+    visibleSections(staff), getLocale(), getTranslations('agent.solutions'),
+  ]);
+  const names = new Map(spaces.map(space => [space.code, spaceName(space.names, isLocale(lang) ? lang : 'ru', space.code)]));
+  return blocks.map(block => ({
+    blockId: block.blockId,
+    name: block.name,
+    spaceName: names.get(block.spaceCode) ?? block.spaceCode,
+    published: Object.entries(block.languages).filter(([, version]) => version.published)
+      .map(([code]) => s(`locales.${code as Locale}`)).join(', '),
+  }));
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();

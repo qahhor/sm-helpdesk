@@ -1,6 +1,7 @@
 import 'server-only';
+import { searchText } from '@/db/search';
 import { requireStaff, requireSystem } from './guards';
-import { and, desc, eq, gt, isNotNull, isNull, lt, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import type { SystemActor } from '@/db/with-actor';
@@ -24,30 +25,60 @@ export type DigestRow = { id: string; kind: ReportKind; title: string; status: '
 export type DigestCard = DigestRow & { body: string; reviewedOn: Date | null; reviewedBy: string | null; ticketNumbers: number[]; numbers: Partial<Record<(typeof REPORT_CHAT_KEYS)[number], number>> };
 
 const listInput = z.strictObject({
+  q: z.string().trim().max(100).optional(),
   kind: z.enum(REPORT_KINDS).optional(),
   status: z.enum(['unverified', 'reviewed']).optional(),
+  days: z.union([z.literal(1), z.literal(7), z.literal(30), z.literal(90)]).optional(),
   cursor: z.uuid().optional(),
 });
 
-const rowOf = (r: typeof agentReports.$inferSelect): DigestRow => ({ id: r.reportId, kind: r.kind, title: r.title, status: r.status, createdOn: r.createdOn, periodFrom: r.periodFrom, periodTo: r.periodTo });
+const columns = {
+  reportId: agentReports.reportId,
+  kind: agentReports.kind,
+  title: agentReports.title,
+  status: agentReports.status,
+  createdOn: agentReports.createdOn,
+  periodFrom: agentReports.periodFrom,
+  periodTo: agentReports.periodTo,
+  chatFields: agentReports.chatFields,
+};
 
-/** Сводки новые сверху, страницами по 50; фильтр по виду и пометке. */
-export async function listDigests(ctx: StaffContext, input: unknown): Promise<{ items: DigestRow[]; nextCursor: string | null }> {
+type Report = typeof agentReports.$inferSelect;
+const rowOf = (r: Pick<Report, keyof typeof columns>): DigestRow => ({
+  id: r.reportId, kind: r.kind, title: r.title, status: r.status, createdOn: r.createdOn,
+  periodFrom: r.periodFrom, periodTo: r.periodTo,
+});
+
+/** Пометки считаются по всей выборке до листания и фильтра статуса. */
+export async function listDigests(ctx: StaffContext, input: unknown) {
   requireStaff(ctx);
   const parsed = listInput.safeParse(input ?? {});
   if (!parsed.success) throw new HdaError('invalid_input');
-  const data = parsed.data;
-  const where: (SQL | undefined)[] = [data.kind ? eq(agentReports.kind, data.kind) : undefined, data.status ? eq(agentReports.status, data.status) : undefined, data.cursor ? lt(agentReports.reportId, data.cursor) : undefined];
-  const rows = await withActor(ctx.actor, (tx) =>
-    tx
-      .select()
-      .from(agentReports)
-      .where(and(...where))
-      .orderBy(desc(agentReports.reportId))
-      .limit(DIGESTS_PAGE + 1),
+  const {q, kind, status, cursor, days} = parsed.data;
+  const scope = and(
+    q ? searchText(agentReports.title, q) : undefined,
+    kind ? eq(agentReports.kind, kind) : undefined,
+    days ? sql`${agentReports.createdOn} >= now() - ${days} * interval '24 hours'` : undefined,
   );
-  const items = rows.slice(0, DIGESTS_PAGE).map(rowOf);
-  return { items, nextCursor: rows.length > DIGESTS_PAGE ? (items.at(-1)?.id ?? null) : null };
+  return withActor(ctx.actor, async (tx) => {
+    const counts = await tx.select({status: agentReports.status, total: sql<number>`count(*)::int`})
+      .from(agentReports).where(scope).groupBy(agentReports.status);
+    const totals = {unverified: 0, reviewed: 0};
+    for (const row of counts) totals[row.status] = row.total;
+
+    // Инструмент создаёт и случайные UUID. Время курсора читаем в БД, сохраняя микросекунды.
+    const before = cursor ? sql`(${agentReports.createdOn}, ${agentReports.reportId}) <
+      (select created_on, report_id from ${agentReports} where report_id = ${cursor})` : undefined;
+    const rows = await tx.select(columns).from(agentReports)
+      .where(and(scope, status ? eq(agentReports.status, status) : undefined, before))
+      .orderBy(desc(agentReports.createdOn), desc(agentReports.reportId))
+      .limit(DIGESTS_PAGE + 1);
+    const items = rows.slice(0, DIGESTS_PAGE).map(row => {
+      const chat = chatOf(row.chatFields);
+      return {...rowOf(row), risk: chat.numbers.sla_risk ?? null, tickets: chat.ticketNumbers.length};
+    });
+    return {items, totals, nextCursor: rows.length > DIGESTS_PAGE ? (items.at(-1)?.id ?? null) : null};
+  });
 }
 
 const chatFields = z.object({

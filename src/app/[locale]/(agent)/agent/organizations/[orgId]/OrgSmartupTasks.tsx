@@ -24,8 +24,8 @@ export async function OrgSmartupTasks({ staff, orgId }: { staff: StaffContext; o
     );
 
   return (
-    <div className="flex flex-col gap-3" data-testid="org-smartup-tasks" data-state="ok">
-      <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm" data-testid="org-smartup-counts">
+    <div className="@container flex min-w-0 flex-col gap-3" data-testid="org-smartup-tasks" data-state="ok">
+      <p className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-card p-3 text-sm" data-testid="org-smartup-counts">
         <span>{t('open', { count: result.open })}</span>
         <span className={result.overdue > 0 ? 'font-semibold text-danger-foreground' : undefined}>{t('overdue', { count: result.overdue })}</span>
       </p>
@@ -35,9 +35,9 @@ export async function OrgSmartupTasks({ staff, orgId }: { staff: StaffContext; o
         </Card>
       ) : (
         <TableFrame label={t('caption')}>
-          <Table>
+          <Table className="@max-2xl:block">
             <caption className="sr-only">{t('caption')}</caption>
-            <THead>
+            <THead className="@max-2xl:sr-only">
               <tr>
                 <Th>{t('columns.number')}</Th>
                 <Th>{t('columns.title')}</Th>
@@ -46,19 +46,19 @@ export async function OrgSmartupTasks({ staff, orgId }: { staff: StaffContext; o
                 <Th>{t('columns.deadline')}</Th>
               </tr>
             </THead>
-            <tbody>
+            <tbody className="@max-2xl:block">
               {result.tasks.map((task) => (
-                <Tr key={task.taskId}>
-                  <Td className="whitespace-nowrap">{task.taskNo ?? task.taskId}</Td>
-                  <Td className="min-w-48 break-words">{task.title}</Td>
+                <Tr key={task.taskId} className="@max-2xl:flex @max-2xl:flex-wrap @max-2xl:items-center @max-2xl:gap-x-3 @max-2xl:gap-y-1.5 @max-2xl:p-3 @max-2xl:[&>td]:h-auto @max-2xl:[&>td]:p-0">
+                  <Td className="font-semibold wrap-anywhere tabular-nums">{task.taskNo ?? task.taskId}</Td>
+                  <Td className="min-w-0 font-medium wrap-anywhere @max-2xl:w-full">{task.title}</Td>
                   <Td>
                     <span className="inline-flex flex-wrap items-center gap-2">
-                      <StatusLabel tone={task.isClosed ? 'gray' : 'blue'}>{task.statusName ?? t(task.isClosed ? 'closed' : 'openOne')}</StatusLabel>
+                      <StatusLabel className="whitespace-normal wrap-anywhere" tone={task.isClosed ? 'gray' : 'blue'}>{task.statusName ?? t(task.isClosed ? 'closed' : 'openOne')}</StatusLabel>
                       {task.isOverdue && !task.isClosed && <StatusLabel tone="danger">{t('overdueOne')}</StatusLabel>}
                     </span>
                   </Td>
-                  <Td>{task.priorityName}</Td>
-                  <Td className="whitespace-nowrap">{task.deadlineOn ? day(task.deadlineOn) : t('noDeadline')}</Td>
+                  <Td className="wrap-anywhere"><span className="me-1 @2xl:sr-only">{t('columns.priority')}</span>{task.priorityName}</Td>
+                  <Td className="text-xs tabular-nums"><span className="me-1 @2xl:sr-only">{t('columns.deadline')}</span>{task.deadlineOn ? day(task.deadlineOn) : t('noDeadline')}</Td>
                 </Tr>
               ))}
             </tbody>

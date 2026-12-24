@@ -43,6 +43,34 @@ beforeEach(async () => {
 
 const l2 = () => staffWithRole('agent_l2').then(staffCtx);
 
+test('p083. Вставка блока находит допустимый по аудитории блок за первыми 200, без архивных и внутренних', async () => {
+  const staff = staffCtx(f.l1);
+  const { blockId } = await createBlock(staff, { spaceCode: 'clients', name: 'Расчёты', audience: 'clients', locale: 'ru' });
+  await createBlock(staff, { spaceCode: 'clients', name: 'Расчёты внутри', audience: 'internal', locale: 'ru' });
+  const archive = await createBlock(staff, { spaceCode: 'clients', name: 'Расчёты архив', audience: 'clients', locale: 'ru' });
+  await archiveBlock(await l2(), { blockId: archive.blockId });
+  await pools.root.query(`insert into hdk_reusable_blocks (space_id, name, audience, original_locale)
+    select space_id, 'Проводка ' || n, 'clients', 'ru' from hdk_spaces cross join generate_series(1, 200) n where code = 'clients'`);
+  const choices = await listBlocks(staff, { q: 'Расчёты', forAudience: 'clients' });
+  expect(choices.map(row => row.blockId)).toEqual([blockId]);
+});
+
+test('p091. Ищет блок после первых 200 по названию и подписям, исключает текст версии', async () => {
+  const staff = staffCtx(f.l1);
+  const { blockId } = await createBlock(staff, { spaceCode: 'clients', name: 'Кассовый ордер', audience: 'clients', locale: 'ru' });
+  await saveBlockDraft(staff, { blockId, locale: 'ru', doc: blockDoc('Секретная оговорка') });
+  await pools.root.query(`insert into hdk_reusable_blocks (space_id, name, audience, original_locale)
+    select space_id, 'Проводка ' || n, 'clients', 'ru' from hdk_spaces cross join generate_series(1, 200) n where code = 'clients'`);
+  const first = await listBlocks(staff);
+  expect(first).toHaveLength(200);
+  expect(first.map(row => row.blockId)).not.toContain(blockId);
+  const labels = { spaceNames: new Map([['clients', 'Покупатели']]), audiences: new Map([['clients', 'Клиентам']]) };
+  const search = (q: string) => listBlocks(staff, { q }, labels).then(rows => rows.map(row => row.blockId));
+  expect(await search('ордер Покупатели Клиентам')).toEqual([blockId]);
+  expect(await search('ордер clients')).toEqual([blockId]);
+  expect(await search('Секретная оговорка')).toEqual([]);
+});
+
 /** Блок пространства "Для клиентов" с опубликованной русской версией (или только черновиком). */
 async function block(text: string, opts: { audience?: 'clients' | 'internal'; spaceCode?: string; publish?: boolean } = {}) {
   const { blockId } = await createBlock(staffCtx(f.l1), { spaceCode: opts.spaceCode ?? 'clients', name: `Блок ${text}`, audience: opts.audience ?? 'clients', locale: 'ru' });

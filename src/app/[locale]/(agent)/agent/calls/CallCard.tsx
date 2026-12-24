@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, ChevronUp, PhoneCall } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, PhoneCall } from 'lucide-react';
 import { useActionState, useEffect, useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { Alert } from '@/ui/components/alert';
@@ -10,6 +10,8 @@ import { Label } from '@/ui/components/label';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
 import { type BindState, bindCallAction, type CallCardView } from './actions';
+import { cn } from '@/ui/cn';
+import { callDuration, ticketInput } from './journal';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 
 // Карточка звонка поверх рабочего места (веха C6; ТЗ 19.14, CH-46, CH-47; план C6, решение 5). Появляется у
@@ -20,6 +22,8 @@ import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 
 export type CallCardLabels = {
   region: string;
+  select: string;
+  wrong: string;
   incoming: string;
   outgoing: string;
   ended: string;
@@ -65,7 +69,7 @@ export default function CardBody({ card, labels, reload }: { card: CallCardView;
   const [ticket, setTicket] = useState(card.ticketNumber ? String(card.ticketNumber) : '');
   // Итог разговора в состоянии карточки (HDH1, У6): ответ действия с ошибкой не стирает набранный текст.
   const [summary, setSummary] = useState('');
-  const [state, action] = useActionState<BindState, FormData>(bindCallAction, null);
+  const [state, action, saving] = useActionState<BindState, FormData>(bindCallAction, null);
   useEffect(() => {
     if (state?.done) reload();
   }, [state, reload]);
@@ -76,29 +80,32 @@ export default function CardBody({ card, labels, reload }: { card: CallCardView;
     <section
       aria-label={labels.region}
       data-call-card={card.status}
-      className="fixed inset-x-4 bottom-4 z-floating mx-auto flex max-h-sheet max-w-md flex-col gap-3 overflow-y-auto rounded-card border border-border bg-card p-4 text-card-foreground shadow-card tablet:inset-x-auto tablet:end-4"
+      className="fixed inset-x-4 bottom-4 z-floating mx-auto flex max-h-sheet max-w-md flex-col gap-3 overflow-y-auto rounded-card border border-border bg-card p-4 text-card-foreground shadow-card tablet:w-full tablet:inset-x-auto tablet:end-4"
     >
       {/* Объявление для программ экранного доступа: один раз на звонок, фокус не переносится. */}
       <p role="status" className="sr-only">
         {`${title} ${card.number ?? labels.hidden}`}
       </p>
-      <header className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 font-semibold">
-          <PhoneCall aria-hidden className="size-4" />
-          {title}
-        </h2>
-        <span className="flex items-center gap-2 text-sm">
-          <span data-call-number="">{card.number ?? labels.hidden}</span>
-          {!done && <Elapsed from={card.answeredOn ?? card.startedOn} />}
-          <Button type="button" variant="ghost" size="icon" aria-expanded={!collapsed} aria-label={collapsed ? labels.expand : labels.collapse} onClick={() => setCollapsed((v) => !v)}>
-            {collapsed ? <ChevronUp aria-hidden className="size-4" /> : <ChevronDown aria-hidden className="size-4" />}
-          </Button>
+      <header className="flex items-center gap-2">
+        <span className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-chip',
+          done ? 'bg-label-green-bg text-label-green-fg' : 'bg-selected text-selected-foreground')}>
+          <PhoneCall aria-hidden className="size-5" />
         </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-xs font-medium text-secondary-foreground">{title}</h2>
+          <span data-call-number="" className="font-semibold tabular-nums wrap-anywhere">{card.number ?? labels.hidden}</span>
+        </div>
+        <span className="text-xs font-semibold tabular-nums">
+          {done ? card.durationS !== null && callDuration(card.durationS) : <Elapsed from={card.answeredOn ?? card.startedOn} />}
+        </span>
+        <Button type="button" variant="ghost" size="icon" aria-expanded={!collapsed} aria-label={collapsed ? labels.expand : labels.collapse} onClick={() => setCollapsed((v) => !v)}>
+          {collapsed ? <ChevronUp aria-hidden className="size-4" /> : <ChevronDown aria-hidden className="size-4" />}
+        </Button>
       </header>
       {!collapsed && (
         <>
           {card.hint && (
-            <div className="flex flex-col gap-1" data-call-hint="">
+            <div className="flex flex-col gap-2 text-sm wrap-anywhere" data-call-hint="">
               <p aria-describedby="call-hint-unconfirmed">{fill(labels.maybe, { name: card.hint.name, org: card.hint.orgName })}</p>
               <div id="call-hint-unconfirmed">
                 <Alert tone="info" live={false}>
@@ -113,14 +120,17 @@ export default function CardBody({ card, labels, reload }: { card: CallCardView;
               <h3 className="text-sm font-semibold text-secondary-foreground">{labels.openTickets}</h3>
               <ul className="flex flex-col divide-y divide-border text-sm">
                 {card.tickets.map((t) => (
-                  <li key={t.number} className="flex items-center justify-between gap-2 py-1">
-                    <span className="min-w-0 truncate">
-                      {formatTicketRef(t.number)} {t.title}
+                  <li key={t.number} className="flex flex-wrap items-center justify-between gap-1.5 py-2">
+                    <span className="min-w-0 basis-full wrap-anywhere">
+                      <strong className="font-semibold">{formatTicketRef(t.number)}</strong> {t.title}
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
                       {done && !bound && (
-                        <Button type="button" variant="ghost" size="small" onClick={() => setTicket(String(t.number))} aria-label={fill(labels.linkHere, { number: formatTicketRef(t.number) })}>
-                          {labels.linkHereShort}
+                        <Button type="button" variant="secondary" size="small" className="aria-pressed:bg-selected aria-pressed:text-selected-foreground"
+                          disabled={saving} aria-pressed={ticketInput(ticket) === t.number}
+                          onClick={() => { setTicket(String(t.number)); document.getElementById('call-summary')?.focus(); }}>
+                          {ticketInput(ticket) === t.number && <Check aria-hidden className="size-4" />}
+                          {labels.select}<span className="sr-only"> {formatTicketRef(t.number)}</span>
                         </Button>
                       )}
                       <Link href={ticketPath(t.number)} aria-label={fill(labels.openTicket, { number: formatTicketRef(t.number) })} className="text-link underline-offset-2 hover:underline">
@@ -145,10 +155,10 @@ export default function CardBody({ card, labels, reload }: { card: CallCardView;
               <Link href={`/agent/tickets/new?call=${card.callId}`} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
                 {labels.newTicket}
               </Link>
-              <form action={action}>
+              <form action={action} onSubmit={(event) => { if (!window.confirm(labels.wrong)) event.preventDefault(); }}>
                 <input type="hidden" name="callId" value={card.callId} />
                 <input type="hidden" name="notClient" value="1" />
-                <SubmitButton variant="secondary" size="small">
+                <SubmitButton variant="ghost" size="small" disabled={saving}>
                   {labels.notClient}
                 </SubmitButton>
               </form>
@@ -162,7 +172,7 @@ export default function CardBody({ card, labels, reload }: { card: CallCardView;
               ) : (
                 <div className="flex flex-col gap-1">
                   <Label htmlFor="call-ticket">{labels.ticketNumber}</Label>
-                  <Input id="call-ticket" name="ticketNumber" inputMode="numeric" required value={ticket} onChange={(e) => setTicket(e.target.value)} aria-describedby="call-ticket-hint" />
+                  <Input id="call-ticket" name="ticketNumber" placeholder="SUP-1041" required value={ticket} onChange={(e) => setTicket(e.target.value)} aria-describedby="call-ticket-hint" />
                   <p id="call-ticket-hint" className="text-xs text-muted-foreground">
                     {labels.ticketHint}
                   </p>
@@ -172,7 +182,7 @@ export default function CardBody({ card, labels, reload }: { card: CallCardView;
                 <Label htmlFor="call-summary">{bound ? labels.summaryFor : labels.summary}</Label>
                 <Textarea id="call-summary" name="summary" maxLength={2000} required={bound} className="min-h-20" value={summary} onChange={(e) => setSummary(e.target.value)} />
               </div>
-              <SubmitButton className="self-end">{labels.save}</SubmitButton>
+              <SubmitButton disabled={saving} className="self-end">{labels.save}</SubmitButton>
             </form>
           )}
         </>

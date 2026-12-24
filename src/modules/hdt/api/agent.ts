@@ -1,9 +1,10 @@
 import 'server-only';
+import { channel } from 'node:diagnostics_channel';
 import { findOrgIds, findUserIds, listAssignableStaff, namesOf, orgSummaries, type StaffContext } from '@/modules/hdu/api';
 import { isActiveModule, type Tag } from '@/modules/hdr/api';
 import { loadSlaConfigForRequest } from '@/modules/hdr/api';
 import { calendarFor, type SlaPhase, shownSlaStart, slaPhase } from '../core/sla';
-import { deleteFilterTx, listFiltersTx, nextInQueueTx, type QueueAfter, type QueueKey, type QueueSearch, queueCountsTx, queueSidebarTx, type QueueFilter, queueRowsTx, queueRowsWithCountsTx, renameFilterTx, type SavedFilter, saveFilterTx, THANKS_PAGE_SIZE, thanksRowsTx } from '../core/agent-queues';
+import { deleteFilterTx, listFiltersTx, nextInQueueTx, type QueueAfter, type QueueKey, type QueueSearch, queueCountTx, queueCountsTx, queueSidebarTx, type QueueFilter, queueRowsTx, queueRowsWithCountsTx, renameFilterTx, type SavedFilter, saveFilterTx, THANKS_PAGE_SIZE, thanksRowsTx } from '../core/agent-queues';
 import { staffTextSearch } from '../core/text-search';
 export type { ChannelIcon } from '../channel-icon';
 import { assertCanWrite, assignTx, closeOnRequestTx, setModuleTx, setPriorityTx, setStatusTx, setTypeTx, snoozeTx, takeTx } from '../core/agent-actions';
@@ -21,6 +22,9 @@ import { wakeOutbox } from '@/modules/hdn/api/outbox';
 // клиент и посетитель сюда не попадают. Читают все роли сотрудников, пишут все, кроме product (миграция 0021).
 
 export const QUEUE_PAGE_SIZE = 50;
+
+// В профиль поиска передаём только название этапа и длительность.
+const queueStages = channel('hdt.queue.stage');
 
 /** Срок был нарушен (решение 0318): у открытого обращения есть отметка нарушения, а текущий срок ещё не наступил. */
 export function wasBreached(status: TicketStatus, breachedBefore: boolean, dueOn: Date | null, now: Date): boolean {
@@ -65,16 +69,16 @@ export type QueueRow = {
 };
 
 /** Строка поиска: номер и текст как у клиента, плюс организации по названию и ИНН и авторы по имени и адресу. */
-export async function searchOf(ctx: StaffContext, q: string | undefined): Promise<(QueueSearch & { truncated: boolean }) | 'too_short' | undefined> {
+export async function searchOf(ctx: StaffContext, q: string | undefined, original = false): Promise<(QueueSearch & { truncated: boolean }) | 'too_short' | undefined> {
   if (!q) return undefined;
   const parsed = parseSearch(q);
   // Текст короче трёх знаков не ищется (аудит 23.11.2026, находка P9): ни по обращениям, ни по организациям и людям.
   if (parsed.tooShort) return 'too_short';
-  // Текст ищет Typesense (план W6, задача 5): опечатки, свёртка письменности, переписка и заметки. Не ответил: прежний путь.
+  // Текст ищет Typesense (план W6, задача 5): опечатки, свёртка письменности, переписка и заметки. При сбое ограничение видит сотрудник.
   const [orgIds, authorIds, found] = parsed.text
-    ? await Promise.all([findOrgIds(ctx, parsed.text), findUserIds(ctx, parsed.text), staffTextSearch(ctx.actor, parsed.text)])
+    ? await Promise.all([findOrgIds(ctx, parsed.text, original), findUserIds(ctx, parsed.text, original), original ? null : staffTextSearch(ctx.actor, parsed.text)])
     : [[], [], null];
-  return { number: parsed.number, text: parsed.text, ...(found ? { textIds: found.ids } : {}), orgIds, authorIds, truncated: found?.truncated ?? false };
+  return { number: parsed.number, text: parsed.text, ...(original && { original }), ...(found ? { textIds: found.ids, completeInSql: found.truncated } : {}), orgIds, authorIds, truncated: false };
 }
 
 /**
@@ -107,8 +111,11 @@ export type QueueList = {
   items: QueueRow[];
   hasMore: boolean;
   nextCursor: string | null;
+  /** Для палитры, если за страницей осталась ровно одна строка. */
+  onlyRemainingNumber?: number;
   searchTooShort: boolean;
   searchTruncated: boolean;
+  searchBasic?: boolean;
   /** Число обращений по статусам в пределах очереди и отбора без статуса (карточки статусов); null, если не просили. */
   statusCounts: Partial<Record<TicketStatus, number>> | null;
 };
@@ -117,9 +124,12 @@ export type QueueList = {
  * Очередь (FR-AG-01), по умолчанию по ближайшему сроку; поиск (FR-AG-10); отбор по приоритету, статусу, исполнителю и
  * каналу (UX-A-09, решение 0303); по 50 строк. statusCounts: счётчики статусов той же транзакцией.
  */
-export async function listQueue(ctx: StaffContext, input: unknown, options: { statusCounts?: boolean } = {}): Promise<QueueList> {
+export async function listQueue(ctx: StaffContext, input: unknown, options: { statusCounts?: boolean; original?: boolean; lookahead?: boolean } = {}): Promise<QueueList> {
   const data = parseInput(queueInput, input ?? {});
-  const search = await searchOf(ctx, data.q);
+  const trace = queueStages.hasSubscribers;
+  const searchStarted = trace ? performance.now() : 0;
+  const search = await searchOf(ctx, data.q, options.original);
+  if (trace) queueStages.publish({ stage: 'searchOf', ms: performance.now() - searchStarted });
   if (search === 'too_short') return { items: [], hasMore: false, nextCursor: null, searchTooShort: true, searchTruncated: false, statusCounts: null };
   // Ключ листания у всех сортировок (решение 0040, пункт 5; план HDT1, М4): значение сортировки и ticket_id
   // последней строки. Далёкая страница по ключу стоит столько же, сколько первая; номер страницы остаётся для ссылок.
@@ -132,10 +142,13 @@ export async function listQueue(ctx: StaffContext, input: unknown, options: { st
     filter: queueFilterOf(ctx, data),
     withTags: true,
     offset: (data.page - 1) * QUEUE_PAGE_SIZE,
-    limit: QUEUE_PAGE_SIZE + 1,
+    limit: QUEUE_PAGE_SIZE + (options.lookahead ? 2 : 1),
     ...(after ? { after } : {}),
   };
+  const rowsStarted = trace ? performance.now() : 0;
   const { rows, statusCounts } = options.statusCounts ? await queueRowsWithCountsTx(ctx.actor, query) : { rows: await queueRowsTx(ctx.actor, query), statusCounts: null };
+  if (trace) queueStages.publish({ stage: options.statusCounts ? 'queueRowsWithCountsTx' : 'queueRowsTx', ms: performance.now() - rowsStarted });
+  const pageStarted = trace ? performance.now() : 0;
   const page = rows.slice(0, QUEUE_PAGE_SIZE);
   const last = page.at(-1);
   const [config, orgs, names] = await Promise.all([
@@ -144,7 +157,7 @@ export async function listQueue(ctx: StaffContext, input: unknown, options: { st
     namesOf(ctx.actor, page.map((row) => row.assigneeId).filter((id): id is string => id !== null)),
   ]);
   const now = new Date();
-  return {
+  const result: QueueList = {
     items: page.map((row) => {
       const cal = calendarFor(config, row.priority);
       return {
@@ -173,15 +186,25 @@ export async function listQueue(ctx: StaffContext, input: unknown, options: { st
     }),
     hasMore: rows.length > QUEUE_PAGE_SIZE,
     nextCursor: rows.length > QUEUE_PAGE_SIZE && last ? cursorOf(last) : null,
+    ...(options.lookahead && rows.length === QUEUE_PAGE_SIZE + 1 ? { onlyRemainingNumber: rows[QUEUE_PAGE_SIZE]!.number } : {}),
     searchTooShort: false,
-    // Typesense нашёл больше 250: показаны лучшие совпадения (решение 4).
+    // При неполной выдаче индекса доступные строки дополняет SQL внутри области очереди.
     searchTruncated: search?.truncated ?? false,
+    ...(search?.text && !search.textIds ? { searchBasic: true } : {}),
     statusCounts,
   };
+  if (trace) queueStages.publish({ stage: 'queuePage', ms: performance.now() - pageStarted });
+  return result;
 }
 
 export function queueCounts(ctx: StaffContext): Promise<Record<QueueKey, number | null>> {
   return queueCountsTx(ctx.actor);
+}
+
+/** Счётчик одной очереди для разбора обращений (решение 0529). */
+export function queueCount(ctx: StaffContext, queue: QueueKey): Promise<number | null> {
+  if (ctx.actor.type !== 'staff') throw new HdtError('forbidden');
+  return queueCountTx(ctx.actor, parseInput(queueInput.shape.queue, queue));
 }
 
 /** Боковая панель страницы очередей одной транзакцией: счётчики, фильтры, число "Неопознанных". */
@@ -310,9 +333,9 @@ export type ThanksRow = { number: number; orgName: string; body: string; created
  * (HDT2, М24), его нет на последней.
  */
 export async function listThanks(ctx: StaffContext, input: unknown): Promise<{ items: ThanksRow[]; next: string | null }> {
-  const { after } = parseInput(thanksInput, input ?? {});
+  const { after, q } = parseInput(thanksInput, input ?? {});
   const [micros, messageId] = after ? after.split('.') : [];
-  const rows = await thanksRowsTx(ctx.actor, micros && messageId ? { micros, messageId } : undefined);
+  const rows = await thanksRowsTx(ctx.actor, micros && messageId ? { micros, messageId } : undefined, q, q ? await findOrgIds(ctx,q) : []);
   const shown = rows.slice(0, THANKS_PAGE_SIZE);
   const orgs = await orgSummaries(ctx, [...new Set(shown.map((row) => row.orgId))]);
   return {

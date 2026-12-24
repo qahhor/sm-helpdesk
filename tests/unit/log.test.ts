@@ -170,3 +170,22 @@ test('jobStepRunner: сбой шага пишет job.step_failed, возвра�
   }
   expect(events).toEqual([{ level: 'error', event: 'job.step_failed', fields: { job: 'tickets.minute', step: 'breaches', error: expect.any(Error) } }]);
 });
+
+test('журнал скрывает секреты до форматирования, в сообщении, стеке и причине', () => {
+  const marker = 'rdy1SyntheticValue';
+  const error = Object.assign(new Error(`token=${marker}`, { cause: new Error(`Bearer ${marker}`) }), { code: 'ETIMEDOUT' });
+  error.stack = `Error: postgres://user:${marker}@db/hub\n at retry`;
+  const line = formatLine('error', 'db.retry', { error, nested: { token: marker }, url: `/a?api_key=${marker}` }, NOW);
+  expect(line).not.toContain(marker);
+  expect(JSON.parse(line)).toMatchObject({ time: NOW.toISOString(), event: 'db.retry', error: { code: 'ETIMEDOUT', name: 'Error' } });
+  const lines: string[] = [];
+  const noop: (...args: unknown[]) => void = () => {};
+  const target = { debug: noop, info: noop, log: noop, warn: noop, error: noop };
+  installJsonConsole(target, (entry) => lines.push(entry));
+  target.error({ nested: { password: marker } }, error);
+  target.error('Authorization: Bearer %s', marker);
+  target.error('cookie: session=%s', marker);
+  target.error('{"access_token":"%s"}', marker);
+  expect(lines).toHaveLength(4);
+  for (const entry of lines) expect(entry).not.toContain(marker);
+});

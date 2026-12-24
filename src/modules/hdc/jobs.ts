@@ -1,5 +1,7 @@
 import 'server-only';
-import { type ConstructorOptions, PgBoss } from 'pg-boss';
+import { sql } from 'drizzle-orm';
+import type { Tx } from '@/db/client';
+import { type ConstructorOptions, fromDrizzle, PgBoss } from 'pg-boss';
 import { env } from '@/env';
 import { logEvent } from '@/lib/log';
 
@@ -192,15 +194,15 @@ export function createPgBossQueue(boss: PgBoss): JobQueue {
 
 let override: JobQueue | null = null;
 let configured: JobQueue | null = null;
-let sender: Promise<JobQueue> | null = null;
+let sender: Promise<{ boss: PgBoss; queue: JobQueue }> | null = null;
 
 /** Очередь портала: свой небольшой pg-boss, запускается при первой постановке. */
-function portalQueue(): Promise<JobQueue> {
+function portalQueue() {
   sender ??= (async () => {
     const boss = new PgBoss(bossOptions(env.DATABASE_URL_APP, 'sender'));
     boss.on('error', (error) => console.error(`Очередь задач: ${error.message}`));
     await boss.start();
-    return createPgBossQueue(boss);
+    return { boss, queue: createPgBossQueue(boss) };
   })().catch((error: unknown) => {
     sender = null;
     throw error;
@@ -208,9 +210,16 @@ function portalQueue(): Promise<JobQueue> {
   return sender;
 }
 
+/** Ручной запрос перестройки и его аудит должны зафиксироваться одной транзакцией. */
+export async function enqueueReindexTx(tx: Tx, collection: string): Promise<boolean> {
+  const { boss } = await portalQueue();
+  const id = await boss.send('search.reindex', { collections: collection }, { db: fromDrizzle(tx, sql) });
+  return id !== null;
+}
+
 /** Ставит задачу с передачей сбоя вызывающему, если его операция должна сохранить возможность повтора. */
 export async function enqueueRequired(name: JobName, data: JobData, opts?: JobOptions): Promise<void> {
-  await (override ?? configured ?? (await portalQueue())).send(name, data, opts);
+  await (override ?? configured ?? (await portalQueue()).queue).send(name, data, opts);
 }
 
 /**

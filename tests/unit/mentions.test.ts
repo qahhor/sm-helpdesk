@@ -56,3 +56,23 @@ test('линия и человек из неё вместе не дают пов
 test('без ролей в списке упоминание линии никого не находит', () => {
   expect(findMentions('@L2 проверь', people)).toEqual([]);
 });
+
+const twins = [...staff, { userId: 'twin', name: 'Камила Юсупова', role: 'product' }];
+const pick = { index: 0, userId: 'twin', length: 'Камила Юсупова'.length };
+
+test('полные тёзки: ручной ввод не угадывает адресата, выбор привязан к конкретному знаку @', () => {
+  expect(findMentions('@Камила Юсупова', twins)).toEqual([]);
+  expect(findMentions('@Камила Юсупова', [...twins].reverse())).toEqual([]);
+  expect(findMentions('aa@bb.uz\n@Камила Юсупова, @Rustam и @L2', twins, [{ ...pick, index: 1 }])).toEqual(['twin', 'l2-b', 'l2-a']);
+  expect(findMentions('@Камила Юсупова @Камила Юсупова', twins, [pick, { ...pick, index: 1, userId: 'l1-a' }])).toEqual(['twin', 'l1-a']);
+});
+
+test('выбранный адресат должен по-прежнему быть в справочнике и совпадать с именем в тексте', () => {
+  expect(() => findMentions('@Камила Юсупова', staff, [pick])).toThrow();
+  expect(() => findMentions('@Камила Юсупова', twins, [{ ...pick, userId: 'sale' }])).toThrow();
+  expect(() => findMentions('@Камила Юсупова', twins, [{ ...pick, index: 1 }])).toThrow();
+  expect(() => findMentions('@Камила Юсупова', twins, [pick, pick])).toThrow();
+  expect(() => findMentions('@Камила Юсупова', twins, [{ ...pick, length: 6 }])).toThrow();
+  expect(() => findMentions('a@Камила Юсупова', twins, [pick])).toThrow();
+  expect(() => findMentions('@Камила Юсупова2', twins, [pick])).toThrow();
+});

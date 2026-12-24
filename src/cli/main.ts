@@ -58,4 +58,6 @@ try {
 } finally {
   await closeConnections();
 }
-process.exit(code);
+// Большая опись уходит в канал. Даём Node дописать все буферы stdout.
+if (process.argv[2] === 'ops:attachment-inventory') process.exitCode = code;
+else process.exit(code);

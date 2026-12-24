@@ -96,8 +96,8 @@ export function Due({ v, optional = false, value }: { v: View; optional?: boolea
 
 export function Check({ name, label, value, checked }: { name: string; label: string; value: string; checked?: boolean }) {
   return (
-    <Label className="flex min-h-control items-center gap-2">
-      <input type="checkbox" name={name} value={value} defaultChecked={checked} />
+    <Label className="flex min-h-control cursor-pointer items-center gap-2 text-sm">
+      <input className="size-4 shrink-0 accent-primary" type="checkbox" name={name} value={value} defaultChecked={checked} />
       {label}
     </Label>
   );

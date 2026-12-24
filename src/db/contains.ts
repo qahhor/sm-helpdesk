@@ -10,7 +10,7 @@ import { type AnyColumn, ilike, like, type SQL } from 'drizzle-orm';
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, (char) => `\\${char}`);
 
 /** Колонка содержит текст, без учёта регистра. */
-export function containsText(column: AnyColumn, text: string): SQL {
+export function containsText(column: AnyColumn | SQL, text: string): SQL {
   return ilike(column, `%${escapeLike(text)}%`);
 }
 

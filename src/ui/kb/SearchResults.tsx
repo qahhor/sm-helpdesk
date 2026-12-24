@@ -131,7 +131,7 @@ export function ResultRow({ card, href, locale, timeZone, labels, onOpen, embedd
         </span>
       )}
       {(card.section || card.updatedOn || (card.versionFit && labels.version)) && (
-        <span className="flex flex-wrap gap-x-3 text-sm text-muted-foreground" data-testid="kb-search-row-meta">
+        <span className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground" data-testid="kb-search-row-meta">
           {card.versionFit && labels.version && (
             <span data-testid="kb-search-row-version" data-fit={card.versionFit}>
               {card.versionFit === 'yours' ? labels.version.yours : labels.version.newer.replace('{version}', card.productVersion ?? '')}
@@ -205,10 +205,13 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
                 : 'missing'
               : null;
 
+  // В кабинете сами инструкции дают ответ. Оставляем отдельное сообщение при уточнении и техническом сбое.
+  const articlesOnly = zone === 'portal' && !embedded && !chosen && slot === 'missing' && results.state === 'done';
+
   return (
     <div className="flex flex-col gap-6" data-testid="kb-search-results" data-state={results.state} data-answer={answer.state}>
       <p role="status" className="sr-only" data-testid="kb-search-status">
-        {liveStatus({ results, answer, rating }, locale, labels)}
+        {articlesOnly ? foundText(results.articles.length, locale, labels.status.found) : liveStatus({ results, answer, rating }, locale, labels)}
       </p>
       <div className="flex flex-col gap-1">
         <PageTitle className="wrap-anywhere">{labels.title}</PageTitle>
@@ -221,7 +224,7 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
         )}
       </div>
 
-      {slot !== null && (
+      {slot !== null && !articlesOnly && (
         // Место ответа принимает фокус после выбора варианта уточнения (HDK1 У4): чтец слышит, что пришло.
         <div id="kb-answer-slot" tabIndex={-1} className="flex flex-col gap-2 outline-none" data-testid="kb-answer-slot" data-slot-state={slot}>
           {chosen && labels.clarify?.chosen && (
@@ -309,13 +312,13 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
       {results.state === 'done' &&
         (results.articles.length > 0 ? (
           // Статьи карточкой с подписью внутри, как "Популярное" (план U2, шаг U2-5г; холст, метка П3).
-          <FoundArticles articles={results.articles} labels={labels}>
+          <FoundArticles key={q} articles={results.articles} labels={labels}>
             {(card) => <ResultRow card={card} href={articleHref(card)} locale={locale} timeZone={timeZone} labels={labels} onOpen={() => onOpen?.(results.logId, card)} embedded={embedded} />}
           </FoundArticles>
         ) : (
           <div data-testid="kb-search-empty">
             {/* Пустой экран: крупный Тез "крылья сложены", на экране он один (ТЗ 8.13, UX-B-04; план KB1, решение 3). */}
-            <EmptyState kind="no-results" withTez tezPose="krylyaSlozheny" title={labels.empty.title} text={labels.empty.text} />
+            <EmptyState kind="no-results" withTez={zone === 'site'} tezPose="krylyaSlozheny" title={labels.empty.title} text={labels.empty.text} />
           </div>
         ))}
 
@@ -330,7 +333,7 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
               zone === 'site' ? (
                 <VisitorAsk href={signInTicketPath(locale, q)} label={labels.ask.button} variant="primary" newTab={embedded} />
               ) : (
-                <a href={newTicketPath(locale, q)} target={embedded ? '_blank' : undefined} rel={embedded ? 'noopener noreferrer' : undefined} className={buttonVariants({ variant: 'primary' })}>
+                <a href={newTicketPath(locale, q)} target={embedded ? '_blank' : undefined} rel={embedded ? 'noopener noreferrer' : undefined} className={buttonVariants({ variant: embedded ? 'primary' : 'secondary', className: 'h-auto min-h-control whitespace-normal py-2 text-center' })}>
                   {labels.ask.button}
                 </a>
               )
@@ -355,7 +358,7 @@ export function SectionChips({ sections, selected, labels, onSelect }: { section
   if (sections.length < 2) return null;
   const chip = (on: boolean) =>
     cn(
-      'inline-flex min-h-control-small shrink-0 items-center rounded-chip border px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      'inline-flex min-h-control-small max-w-full items-center rounded-chip border px-3 text-start text-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring',
       // Контур как у FilterPill (border-input, 3:1; WCAG 1.4.11; HDK1 Д9).
       on ? `${PILL_ON} font-semibold` : `${PILL_OFF} hover:bg-card-soft`,
     );
@@ -383,10 +386,10 @@ function FoundArticles({ articles, labels, children }: { articles: KbCard[]; lab
   return (
     <section aria-labelledby="kb-search-articles" className="flex flex-col gap-1 rounded-card bg-card px-2 pb-2 pt-4 shadow-hairline">
       <SectionLabel id="kb-search-articles" className="px-2">
-        {labels.articles} ({articles.length})
+        {labels.articles} ({shown.length})
       </SectionLabel>
       {labels.sections && <SectionChips sections={sections} selected={current} labels={labels.sections} onSelect={setSection} />}
-      <ul className="flex flex-col" data-testid="kb-search-articles">
+      <ul className="flex flex-col divide-y divide-border" data-testid="kb-search-articles">
         {shown.map((card) => (
           <li key={card.number} className="min-w-0">
             {children(card)}

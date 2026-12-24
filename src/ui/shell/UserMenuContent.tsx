@@ -21,6 +21,7 @@ import type { UserMenuLink } from './UserMenu';
 export default function UserMenuContent({
   label,
   name,
+  nameFrom,
   detail,
   links,
   signOutLabel,
@@ -30,6 +31,7 @@ export default function UserMenuContent({
   label: string;
   /** Имя и организация первой строкой меню на телефоне: в шапке там только значок (проверка интерфейса, U26). */
   name: string;
+  nameFrom: 'tablet' | 'laptop' | 'desktop';
   detail?: string;
   links: UserMenuLink[];
   signOutLabel: string;
@@ -38,6 +40,7 @@ export default function UserMenuContent({
 }) {
   const [pending, startTransition] = useTransition();
   const who = useId();
+  const hideIdentity = detail ? undefined : nameFrom === 'laptop' ? 'laptop:hidden' : 'tablet:hidden';
   return (
     <DropdownMenu defaultOpen>
       <DropdownMenuTrigger title={label} aria-busy={pending} className={LABELLED_TRIGGER}>
@@ -47,12 +50,12 @@ export default function UserMenuContent({
         {/* Имя и организация подписывают группу пунктов меню: при навигации стрелками программа экранного доступа
             читает их вместе с группой, а простой блок внутри role="menu" она пропускала (второй проход, F11). */}
         {/* У клиента имя и организация видны на всех ширинах, как в меню профиля Smartup Web (снимок 3.11; решение 0302).
-            У сотрудника только на телефоне: на компьютере имя уже стоит на кнопке. */}
-        <DropdownMenuLabel id={who} className={cn('flex flex-col text-base font-normal text-popover-foreground', !detail && 'tablet:hidden')} data-testid="user-menu-who">
+            У сотрудника имя в меню видно, пока в шапке только значок. */}
+        <DropdownMenuLabel id={who} className={cn('flex flex-col text-base font-normal text-popover-foreground', hideIdentity)} data-testid="user-menu-who">
           <span className="font-semibold wrap-anywhere">{name}</span>
           {detail && <span className="text-sm text-secondary-foreground wrap-anywhere">{detail}</span>}
         </DropdownMenuLabel>
-        <DropdownMenuSeparator className={detail ? undefined : 'tablet:hidden'} />
+        <DropdownMenuSeparator className={hideIdentity} />
         <DropdownMenuGroup aria-labelledby={who}>
           {links.map((link) => (
             <DropdownMenuItem key={link.href} asChild>

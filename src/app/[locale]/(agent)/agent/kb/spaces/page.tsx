@@ -1,4 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { SearchField } from '@/ui/components/SearchField';
+import { filterFields, listQuery } from '@/lib/list-search';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
@@ -33,9 +35,11 @@ const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_foun
 const NEW_AUDIENCES = ['internal', 'clients'] as const;
 
 export default async function KbSpacesPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const find = listQuery(await searchParams);
   const staff = await requireStaffActor();
-  const spaces = (await listSpaces(staff)).filter((space) => space.level >= KB_LEVEL_MAX);
-  if (spaces.length === 0) notFound();
+  const unfilteredSpaces = (await listSpaces(staff)).filter((space) => space.level >= KB_LEVEL_MAX);
+  if (unfilteredSpaces.length === 0) notFound();
+  const spaces = filterFields(unfilteredSpaces, find, row => ({ literal: [row.code], text: Object.values(row.names) }));
   const t = await getTranslations('agent');
   const k = await getTranslations('agent.kb.spaces');
   const page = await getLocale();
@@ -48,6 +52,7 @@ export default async function KbSpacesPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader title={k('title')} breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: k('kb'), href: '/agent/kb' }, { label: k('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
       <SectionNav {...await kbSectionNav(staff, 'spaces')}>
+        <SearchField q={find} name="find" total={spaces.length} />
         <div className="flex flex-col gap-6">
           <p className="text-secondary-foreground">{k('intro')}</p>
           {error && ERRORS.has(error) && (

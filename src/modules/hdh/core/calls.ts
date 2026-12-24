@@ -2,13 +2,13 @@ import 'server-only';
 import { createTranslator } from 'next-intl';
 import { randomUUID } from 'node:crypto';
 import { BlockList, isIP } from 'node:net';
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, like, lt, ne, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { formatDateTime } from '@/i18n/format';
 import { maskedNumber } from '@/lib/masked-number';
 import { writeAudit } from '@/modules/hdc/api';
-import { activeTicketOfAuthor, addCallSummaryTx, addCallTx, addMissedCall, addOutgoingCall, type CallEventPayload, newMissedCallTicket, ticketForCallTx } from '@/modules/hdt/api/calls';
+import { activeTicketOfAuthor, addCallSummaryTx, addCallTx, addMissedCall, addOutgoingCall, type CallEventPayload, callJournalTicketsTx, newMissedCallTicket, ticketForCallTx } from '@/modules/hdt/api/calls';
 import { staffRoster } from '@/modules/hdu/api/automation';
 import { phoneOwner, resolveChannelSender } from '@/modules/hdu/api/channel-senders';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
@@ -264,8 +264,8 @@ async function onMissed(system: SystemActor, row: CallRow, at: Date): Promise<vo
   const state = { taken: false };
   const link = {
     claim: async (tx: Tx) => {
-      const [current] = await tx.select({ ticketId: calls.ticketId }).from(calls).where(eq(calls.callId, row.callId)).limit(1).for('update');
-      state.taken = !current || current.ticketId !== null;
+      const [current] = await tx.select({ ticketId: calls.ticketId, outcome: calls.outcome }).from(calls).where(eq(calls.callId, row.callId)).limit(1).for('update');
+      state.taken = !current || current.ticketId !== null || current.outcome !== null;
       return !state.taken;
     },
     attach: async (tx: Tx, ticketId: string) => {
@@ -383,11 +383,14 @@ export async function bindCallTx(actor: StaffActor, input: { callId: string; tic
     // Во время звонка и разговора разбора нет: длительность ещё неизвестна (ТЗ 19.14 "после разговора").
     if (row.status === 'ringing' || row.status === 'answered') throw new HdhError('call_in_progress');
     if (row.outcome === 'ticket' && row.ticketId && row.summary === null && input.summary && !input.notClient) {
+      // Пока оператор сверял тему, коллега мог связать звонок с другим обращением.
+      if (input.ticketNumber !== null && (await ticketForCallTx(tx, input.ticketNumber))?.ticketId !== row.ticketId)
+        throw new HdhError('already_bound');
       await addCallSummaryTx(tx, actor, { ticketId: row.ticketId, summary: input.summary });
       await tx.update(calls).set({ summary: input.summary, boundBy: actor.userId }).where(eq(calls.callId, row.callId));
       return { number: input.ticketNumber };
     }
-    if (row.outcome !== null) throw new HdhError('already_bound');
+    if (row.outcome !== null || row.ticketId !== null) throw new HdhError('already_bound');
     const stamp = { boundBy: actor.userId, boundOn: new Date(), summary: input.summary };
     if (input.notClient) {
       await tx.update(calls).set({ outcome: 'not_client', ...stamp }).where(eq(calls.callId, row.callId));
@@ -404,26 +407,63 @@ export async function bindCallTx(actor: StaffActor, input: { callId: string; tic
   });
 }
 
-export type CallFilter = 'all' | 'missed' | 'unbound' | 'mine';
+export type CallFilter = 'all' | 'missed' | 'unbound' | 'mine' | 'callback';
 
-/** Раздел "Звонки" (план C6, решение 9): за 30 дней, свежие сверху, страница по 50. */
-export async function listCallsOf(actor: StaffActor, input: { filter: CallFilter; days: number; page: number; size: number }): Promise<CallRow[]> {
-  const since = sql`now() - make_interval(days => ${input.days})`;
-  const where = and(
-    gte(calls.startedOn, since),
-    input.filter === 'missed' ? eq(calls.status, 'missed') : undefined,
-    input.filter === 'unbound' ? and(isNull(calls.outcome), isNull(calls.ticketId), inArray(calls.status, ['answered', 'ended'])) : undefined,
-    input.filter === 'mine' ? eq(calls.staffUserId, actor.userId) : undefined,
-  );
-  return withActor(actor, (tx) =>
-    tx
-      .select()
-      .from(calls)
-      .where(where)
-      .orderBy(desc(calls.startedOn))
-      .limit(input.size)
-      .offset((input.page - 1) * input.size),
-  );
+type JournalQuery = {
+  filter: CallFilter; days: number; page: number; size: number;
+  q: string; direction: 'in' | 'out' | 'all';
+};
+
+/** Одна выборка по правилам видимости сотрудника. Счётчики и страницы используют одинаковые условия. */
+export async function listCallsOf(actor: StaffActor, input: JournalQuery) {
+  return withActor(actor, async (tx) => {
+    const ticket = callJournalTicketsTx(tx);
+    const missed = and(eq(calls.direction, 'in'), eq(calls.status, 'missed'))!;
+    const pending = and(missed, eq(ticket.waiting, true))!;
+    const unbound = and(isNull(calls.outcome), isNull(calls.ticketId), eq(calls.status, 'ended'))!;
+    const mine = eq(calls.staffUserId, actor.userId);
+    const term = input.q.replace(/^(SUP-|#)/i, '');
+    const number = Number(term);
+    // Номер клиента можно искать только по двум видимым последним цифрам. Скрытая часть не участвует в поиске.
+    const match = term ? or(
+      number > 0 && number <= 2_147_483_647 ? eq(ticket.number, number) : undefined,
+      input.q === term ? eq(calls.extension, term) : undefined,
+      input.q === term && term.length === 2
+        ? sql`length(regexp_replace(${calls.clientNumber}, '[^0-9]', '', 'g')) >= 9 and right(regexp_replace(${calls.clientNumber}, '[^0-9]', '', 'g'), 2) = ${term}`
+        : undefined,
+    ) ?? sql`false` : undefined;
+    const where = and(
+      gte(calls.startedOn, sql`now() - make_interval(days => ${input.days})`),
+      input.direction !== 'all' ? eq(calls.direction, input.direction) : undefined,
+      match,
+    );
+    const [counts] = await tx.select({
+      all: sql<number>`count(*)::int`,
+      missed: sql<number>`(count(*) filter (where ${missed}))::int`,
+      mine: sql<number>`(count(*) filter (where ${mine}))::int`,
+      unbound: sql<number>`(count(*) filter (where ${unbound}))::int`,
+      callback: sql<number>`(count(distinct ${ticket.ticketId}) filter (where ${pending}))::int`,
+    }).from(calls).leftJoin(ticket, eq(calls.ticketId, ticket.ticketId)).where(where);
+
+    // Несколько пропущенных могут относиться к одному делу. В «Перезвонить» берём последний звонок этого дела.
+    const callback = input.filter === 'callback';
+    const group = { missed, mine, unbound, callback: pending, all: undefined }[input.filter];
+    const list = tx.select({
+      callId: calls.callId, startedOn: calls.startedOn, direction: calls.direction, status: calls.status,
+      clientNumber: calls.clientNumber, extension: calls.extension, durationS: calls.durationS, outcome: calls.outcome,
+      staffUserId: calls.staffUserId, ticketNumber: ticket.number, dueOn: ticket.dueOn, waiting: ticket.waiting,
+      responded: ticket.responded,
+      linked: sql<boolean>`${calls.ticketId} is not null`.as('linked'),
+      needsSummary: sql<boolean>`${calls.outcome} = 'ticket' and ${calls.summary} is null and ${calls.status} = 'ended'`.as('needs_summary'),
+      position: (callback
+        ? sql<number>`row_number() over (partition by ${ticket.ticketId} order by ${calls.startedOn} desc, ${calls.callId} desc)`
+        : sql<number>`1`).as('call_position'),
+    }).from(calls).leftJoin(ticket, eq(calls.ticketId, ticket.ticketId)).where(and(where, group)).as('journal');
+    const order = callback ? [asc(list.dueOn), desc(list.startedOn), desc(list.callId)] : [desc(list.startedOn), desc(list.callId)];
+    const rows = await tx.select().from(list).where(eq(list.position, 1)).orderBy(...order)
+      .limit(input.size + 1).offset((input.page - 1) * input.size);
+    return { rows, counts: counts! };
+  });
 }
 
 // --- Звонок из обращения (CH-51) ---

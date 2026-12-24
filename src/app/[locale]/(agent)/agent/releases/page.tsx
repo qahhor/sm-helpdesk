@@ -1,11 +1,14 @@
+import { ArrowLeft, Plus } from 'lucide-react';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
-import { getDates } from '@/i18n/dates';
 import { isLocale } from '@/i18n/locales';
 import { Link } from '@/i18n/navigation';
+import { firstParam } from '@/lib/search-params';
 import { isHdkError } from '@/modules/hdk/api/errors';
-import { canEditReleases, getReleaseDraft, listEditorReleases } from '@/modules/hdk/api/release-editor';
+import { canEditReleases, getReleaseDraft } from '@/modules/hdk/api/release-editor';
+import { listEditorReleases } from '@/modules/hdk/api/release-list';
+import { findReleaseWork } from '@/modules/hdk/api/release-work';
 import { aiAuthoringEnabled } from '@/modules/hdk/api/ai-authoring';
 import { getReleaseSources } from '@/modules/hdk/api/release-ai';
 import { emptyReleaseTranslations } from '@/modules/hdk/api/release-input';
@@ -14,55 +17,65 @@ import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { StatusLabel } from '@/ui/components/StatusLabel';
 import { ReleaseForm, type ReleaseEditorLabels } from './ReleaseForm';
 import { ReleasePublication } from './ReleasePublication';
+import { ReleaseTable } from './ReleaseTable';
+import { type Query, readDesk, releaseHref } from './desk';
 
 export const generateMetadata = localizedTitle('ReleaseEditor.heading');
 
 export default async function ReleasesPage({ params, searchParams }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ edit?: string; new?: string; saved?: string }>;
+  searchParams: Promise<Query>;
 }) {
   const staff = await requireStaffActor();
   const { locale } = await params;
   if (!isLocale(locale) || !canEditReleases(staff)) notFound();
-  const [query, t, dates] = await Promise.all([searchParams, getTranslations(), getDates()]);
+  const [query,t,modules] = await Promise.all([searchParams,getTranslations(),listActiveModules(staff.actor, locale)]);
   const labels = t.raw('ReleaseEditor') as ReleaseEditorLabels;
-  const editing = Boolean(query.edit || query.new === '1');
-  const release = query.edit ? await getReleaseDraft(staff, { releaseId: query.edit }).catch((error: unknown) => {
-    if (isHdkError(error) && ['invalid_input', 'not_found'].includes(error.code)) notFound();
+  const desk = readDesk(query);
+  const edit = firstParam(query.edit);
+  const back = releaseHref(desk);
+  const crumbs = [{label:t('agent.home.title'),href:'/agent'}, {label:labels.heading}];
+  if (!edit && firstParam(query.new) !== '1') {
+    const list = await listEditorReleases(staff,desk);
+    return <div className="flex min-w-0 flex-col gap-3">
+      <PageHeader title={labels.heading} breadcrumbs={crumbs} breadcrumbsLabel={t('agent.breadcrumbs')}
+        action={<Link href={releaseHref(desk,{new:'1'})} className={buttonVariants({className:'max-tablet:px-3'})}><Plus aria-hidden className="size-4" />{labels.create}</Link>} />
+      <ReleaseTable desk={desk} list={list} modules={modules} locale={locale} />
+    </div>;
+  }
+  const release = edit ? await getReleaseDraft(staff, { releaseId: edit }).catch((error: unknown) => {
+    if (isHdkError(error) && ['invalid_input','not_found'].includes(error.code)) notFound();
     throw error;
   }) : null;
   const initial = release ? {
     releaseId: release.releaseId, revision: release.revision, version: release.version, releasedAt: release.releasedAt,
     audience: release.audience, moduleIds: release.moduleIds, translations: release.translations, items: release.items,
   } : { version: '', releasedAt: '', audience: 'clients' as const, moduleIds: [], translations: emptyReleaseTranslations(), items: [] };
-  const [all, modules, sources] = await Promise.all([
-    editing ? [] : listEditorReleases(staff),
-    editing ? listActiveModules(staff.actor, locale) : [],
-    editing && release?.status !== 'published' && !release?.readOnlyLinks && await aiAuthoringEnabled() ? getReleaseSources(staff, { locale }) : null,
+  const readOnly = release?.status === 'published' || Boolean(release?.readOnlyLinks);
+  const [sources, work] = await Promise.all([
+    !readOnly && await aiAuthoringEnabled() ? getReleaseSources(staff, { locale }) : null,
+    release?.links ? findReleaseWork(staff,release.links) : { tasks:[],tickets:[] },
   ]);
-  return (
-    <div className="flex flex-col gap-5">
-      <PageHeader title={editing ? release?.version ?? labels.create : labels.heading}
-        breadcrumbs={[{ label: t('agent.home.title'), href: '/agent' }, { label: labels.heading, ...(editing ? { href: '/agent/releases' } : {}) }, ...(editing ? [{ label: release?.version ?? labels.create }] : [])]}
-        breadcrumbsLabel={t('agent.breadcrumbs')}
-        action={!editing && <Link href="/agent/releases?new=1" className={buttonVariants()}>{labels.create}</Link>} />
-      {editing ? <>
-        {query.saved === '1' && <Alert tone="success">{labels.saved}</Alert>}
-        {release?.readOnlyLinks && <Alert tone="info">{labels.hiddenLink}</Alert>}
-        <ReleaseForm key={release ? `${release.releaseId}-${release.revision}-${release.status}` : 'new'}
-          initial={initial}
-          locale={locale} modules={modules} labels={labels} sources={sources} readOnly={release?.status === 'published' || Boolean(release?.readOnlyLinks)}>
-          {release && !release.readOnlyLinks && <ReleasePublication releaseId={release.releaseId} revision={release.revision} locale={locale} published={release.status === 'published'} />}
-        </ReleaseForm>
-      </> : all.length ? <ul className="divide-y divide-border">
-        {all.map((r) => <li key={r.releaseId} className="flex flex-wrap items-center gap-3 py-2">
-          <Link href={`/agent/releases?edit=${r.releaseId}`} className="font-semibold text-link underline">{r.version}</Link>
-          <time dateTime={r.releasedAt}>{dates.date(r.releasedAt)}</time>
-          <span className="text-sm text-secondary-foreground">{labels.states[r.status]}</span>
-        </li>)}
-      </ul> : <p>{labels.empty}</p>}
-    </div>
-  );
+  const status = release?.status ?? 'draft';
+  return <div className="flex min-w-0 flex-col gap-3">
+    <PageHeader title={<span className="flex flex-wrap items-center gap-2">
+      {release ? `${labels.desk.release} ${release.version}` : labels.create}
+      <StatusLabel tone={status === 'published' ? 'green' : 'orange'}>{labels.states[status]}</StatusLabel>
+    </span>}
+      breadcrumbs={[crumbs[0]!,{label:labels.heading,href:back},{label:release?.version ?? labels.create}]}
+      breadcrumbsLabel={t('agent.breadcrumbs')}
+      action={<Link data-testid="release-back" href={back} className={buttonVariants({variant:'secondary',size:'small'})}>
+        <ArrowLeft aria-hidden className="size-4" />{labels.desk.back}
+      </Link>} />
+    {release?.readOnlyLinks && <Alert tone="info">{labels.hiddenLink}</Alert>}
+    <ReleaseForm key={release ? `${release.releaseId}-${release.revision}-${release.status}` : 'new'}
+      initial={initial} desk={desk} saved={firstParam(query.saved) === '1'} work={work}
+      workLabels={{ tasks:t.raw('agent.ticket.devTask.statuses'), tickets:t.raw('agent.queues.statuses') }}
+      locale={locale} modules={modules} labels={labels} sources={sources} readOnly={readOnly}>
+      {release && !release.readOnlyLinks && <ReleasePublication releaseId={release.releaseId} revision={release.revision} locale={locale} published={status === 'published'} />}
+    </ReleaseForm>
+  </div>;
 }

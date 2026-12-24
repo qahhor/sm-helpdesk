@@ -157,6 +157,33 @@ test('заметка и её файлы клиенту не видны, упом
   expect(visible).toBe(0);
 });
 
+test('выбранный тёзка получает одно уведомление, подмена и устаревший выбор не отправляют заметку другому', async () => {
+  const f = await seedTwoOrgs();
+  const twin = await staffWithRole('product');
+  await pools.root.query('update auth."user" set name = $1 where id = $2', [f.care.name, twin.userId]);
+  const author = staffCtx(f.l1);
+  const ticket = f.tickets.aOrg;
+  const pick = { index: 0, userId: twin.userId, length: f.care.name.length };
+  const note = { number: ticket.number, seenVersion: await versionOf(author, ticket.number), body: '  @Камила, проверьте', internal: true, mentionPicks: [pick] };
+  await postStaffMessage(author, note);
+  expect((await messages(ticket.ticketId)).map((row) => row.body)).toEqual([note.body.trim()]);
+  const mentioned = async () => (await pools.root.query("select user_id from hdn_notifications where ticket_id = $1 and kind = 'mention'", [ticket.ticketId])).rows;
+  expect(await mentioned()).toEqual([{ user_id: twin.userId }]);
+  const second = { ...pick, userId: f.care.userId };
+  await saveDraft(author, { number: ticket.number, internal: true, body: note.body.trim(), mentionPicks: [second] });
+  expect(await loadDraft(author, ticket.number)).toMatchObject({ mentionPicks: [second] });
+  for (const change of [
+    { internal: false }, { body: '@Рустам' }, { body: '@Азиз', mentionPicks: [{ index: 0, userId: f.l1.userId, length: 4 }] },
+    { mentionPicks: [{ ...pick, userId: f.aUser.userId }] }, { mentionPicks: [{ ...pick, name: 'Камила' }] },
+  ]) {
+    await expect(postStaffMessage(author, { ...note, ...change })).rejects.toMatchObject({ code: 'invalid_input' });
+  }
+  await pools.root.query("update hdu_staff set state = 'passive' where user_id = $1", [twin.userId]);
+  await expect(postStaffMessage(author, note)).rejects.toMatchObject({ code: 'invalid_input' });
+  expect(await messages(ticket.ticketId)).toHaveLength(1);
+  expect(await mentioned()).toEqual([{ user_id: twin.userId }]);
+});
+
 test('упоминание линии @L2: строка и уведомление каждому сотруднику второй линии, автору нет (CR-10, решение 0530)', async () => {
   const f = await seedTwoOrgs();
   const l2a = await staffWithRole('agent_l2');

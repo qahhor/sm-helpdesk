@@ -222,6 +222,7 @@ export const SUMMARY_SENTENCES_MAX = 2;
  */
 export const SUMMARY_REQUIRED = true;
 /** Версия Smartup, для которой актуальна статья: 5.12 или 5.12.3 (hdk_article_versions_c8, hdk_published_c10). */
+export const RELEASE_SUBJECT_MARK = '[...]';
 export const PRODUCT_VERSION_PATTERN = /^[0-9]{1,2}\.[0-9]{1,3}(\.[0-9]{1,4})?$/;
 export const PRODUCT_VERSION_MAX = 12;
 /** Что изменилось в версии, для истории: до 500 знаков (hdk_article_versions_c9). */

@@ -36,7 +36,7 @@ async function clientText(browser: Browser, number: number): Promise<string> {
 }
 
 /** Статья с блоком: "/" в пустом абзаце, окно выбора, шаг, публикация. */
-async function articleWithBlock(page: Page, title: string): Promise<number> {
+async function articleWithBlock(page: Page, title: string, beyondPage?: string): Promise<number> {
   await page.goto('/ru/agent/solutions/new');
   await page.getByLabel('Заголовок').fill(title);
   await page.getByLabel('Модуль').selectOption({ label: 'Касса (блоки)' });
@@ -51,6 +51,11 @@ async function articleWithBlock(page: Page, title: string): Promise<number> {
   await page.keyboard.press('Enter');
   const picker = page.getByTestId('reusable-picker');
   await expect(picker).toBeVisible();
+  if (beyondPage) {
+    await expect(picker.getByRole('button', { name: `Вставить: ${blockName}` })).toHaveCount(0);
+    await picker.getByLabel('Поиск по названию').fill('missing-' + tag);
+    await expect(picker.locator('[data-empty]')).toBeVisible();
+  }
   await picker.getByLabel('Поиск по названию').fill(tag);
   await picker.getByRole('button', { name: `Вставить: ${blockName}` }).click();
   await expect(picker).toHaveCount(0);
@@ -59,6 +64,12 @@ async function articleWithBlock(page: Page, title: string): Promise<number> {
   await editorArea(page).locator('.node-step p').first().click();
   await page.keyboard.type('Откройте раздел Касса');
   await expect(saveStatus(page)).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  if (beyondPage) {
+    await page.reload();
+    const block = editorArea(page).locator('[data-reusable-block]');
+    await expect(block).toContainText(blockName);
+    await expect(block.getByRole('link')).toHaveAttribute('href', new URL(beyondPage).pathname);
+  }
   await fillSummary(page, number);
   await page.getByTestId('solution-review').getByRole('button', { name: 'Опубликовать' }).click();
   await expect(page.getByText('Решение опубликовано.')).toBeVisible({ timeout: 15_000 });
@@ -86,7 +97,17 @@ test('author creates a block, inserts it with slash into two articles, publisher
   await page.getByRole('button', { name: 'Опубликовать черновик: Русский' }).click();
   await expect(page.getByText('Блок опубликован, статьи с ним обновлены.')).toBeVisible();
 
-  const first = await articleWithBlock(page, `Чек не печатается, первая ${tag}`);
+  // У первого выбора нужный блок остаётся за порцией, загруженной вместе со статьёй.
+  const later = await dbRows<{ block_id: string }>(`insert into hdk_reusable_blocks (space_id, name, audience, original_locale)
+    select space_id, 'Подсказка ' || n, 'clients', 'ru' from hdk_spaces cross join generate_series(1, 200) n
+    where code = 'clients' returning block_id`);
+  let first: number;
+  try {
+    expect(later).toHaveLength(200);
+    first = await articleWithBlock(page, `Чек не печатается, первая ${tag}`, blockPage);
+  } finally {
+    await dbRows('delete from hdk_reusable_blocks where block_id = any($1)', [later.map(row => row.block_id)]);
+  }
   const second = await articleWithBlock(page, `Чек не печатается, вторая ${tag}`);
   for (const number of [first, second]) {
     const text = await clientText(browser, number);

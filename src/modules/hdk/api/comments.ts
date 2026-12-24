@@ -63,11 +63,11 @@ export async function articleComments(ctx: Pick<ClientContext, 'actor'>, input: 
 }
 
 /** Очередь модерации сотрудника: ждущие комментарии пространств, где его уровень не ниже 3. */
-export async function listPendingComments(ctx: StaffContext): Promise<PendingComment[]> {
+export async function listPendingComments(ctx: StaffContext, query?: string): Promise<PendingComment[]> {
   if (ctx?.actor?.type !== 'staff') throw new HdkError('forbidden');
   return withActor(ctx.actor, async (tx) => {
     const spaces = await tx.execute<{ ids: string[] | null }>(sql`select app.kb_spaces(${COMMENT_MODERATION_LEVEL})::text[] as ids`);
-    return pendingCommentsTx(tx, spaces.rows[0]?.ids ?? []);
+    return pendingCommentsTx(tx, spaces.rows[0]?.ids ?? [],z.string().trim().max(100).optional().parse(query));
   });
 }
 

@@ -4,6 +4,7 @@ import { Monitor, Moon, Sun } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { ICON_TRIGGER } from '@/ui/menu-trigger';
 import { DEFAULT_THEME, type Theme } from './theme';
+import type { AppearanceLabels } from './appearance';
 import { applyTheme, readTheme, subscribeTheme, SYSTEM_DARK } from './theme-client';
 
 // Само меню подгружается при первом обращении к кнопке: см. комментарий в LanguageSwitcher.
@@ -12,7 +13,7 @@ const ThemeMenu = lazy(loadMenu);
 
 const ICONS = { light: Sun, dark: Moon, system: Monitor } as const;
 
-export type ThemeLabels = { label: string } & Record<Theme, string>;
+export type ThemeLabels = { label: string; appearance?: AppearanceLabels } & Record<Theme, string>;
 
 /** Выбор темы оформления: светлая, тёмная или как в системе. Выбор запоминается на год. */
 export function ThemeSwitch({ labels }: { labels: ThemeLabels }) {

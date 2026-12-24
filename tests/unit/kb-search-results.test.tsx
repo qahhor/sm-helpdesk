@@ -145,3 +145,11 @@ test('HDK1 У8: карточка ответа и ожидание подписа
     expect(html).toContain(`id="${ref}"`);
   }
 });
+
+test('в кабинете при наличии статей без ответа AI показаны материалы и переход в поддержку', () => {
+  const html = renderToStaticMarkup(<SearchResultsView q="заказ" zone="portal" locale="ru" labels={labels} results={done(3)} answer={{ state: 'missing' }} rating="idle" />);
+  expect(status(html)).toBe('Найдено 3 статьи.');
+  expect(html).not.toContain(labels.status.noAnswer);
+  expect(html).toContain('Статья 1');
+  expect(html).toContain('data-testid="kb-search-ask"');
+});

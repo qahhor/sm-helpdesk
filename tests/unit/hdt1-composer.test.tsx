@@ -24,6 +24,7 @@ const messages = (locale: string) => JSON.parse(readFileSync(join(process.cwd(),
 const labels = {
   form: 'Ответ по обращению',
   mode: 'Режим',
+  review: { title: 'Перенести в ответ?', text: 'Проверьте текст и файлы', accept: 'Перенести', cancel: 'Отмена', close: 'Закрыть', files: 'Вложения', recipient: 'Алишер' },
   modeReply: 'Ответ клиенту',
   modeNote: 'Внутренняя заметка',
   sendOptions: 'Варианты отправки',

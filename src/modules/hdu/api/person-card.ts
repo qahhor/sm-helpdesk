@@ -31,7 +31,7 @@ export type PersonIdentity = {
 
 export type PersonView = {
   /** Организация карточки из адреса страницы; isService: служебная "Неопознанные". */
-  org: { orgId: string; name: string; isService: boolean };
+  org: { orgId: string; name: string; isService: boolean; activeClient: boolean };
   userId: string;
   name: string;
   /** Адрес только подтверждённый. */
@@ -70,7 +70,7 @@ export async function personForStaff(ctx: StaffContext, orgId: unknown, userId: 
     org.data === SERVICE_ORG_ID ? hasPendingMergeTx(member.userId) : Promise.resolve(false),
   ]);
   return {
-    org: { orgId: cardOrg.orgId, name: cardOrg.name, isService: cardOrg.orgId === SERVICE_ORG_ID },
+    org: { orgId: cardOrg.orgId, name: cardOrg.name, isService: cardOrg.orgId === SERVICE_ORG_ID, activeClient: cardOrg.kind === 'client' && cardOrg.state === 'active' },
     userId: member.userId,
     name: member.name,
     email: emails.get(member.userId) ?? null,

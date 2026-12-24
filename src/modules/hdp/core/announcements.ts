@@ -1,4 +1,5 @@
 import 'server-only';
+import { searchText } from '@/db/search';
 import { and, desc, gt, inArray, lte, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { announcements, announcementTranslations } from '../schema';
@@ -16,11 +17,13 @@ type AnnouncementTextRow = typeof announcementTranslations.$inferSelect;
  */
 export async function staffAnnouncementsTx(
   tx: Tx,
-  opts: { scope: StaffAnnouncementScope; after: string | null; limit: number; now: Date },
+  opts: { q: string | undefined; scope: StaffAnnouncementScope; after: string | null; limit: number; now: Date },
 ): Promise<{ rows: AnnouncementRow[]; texts: AnnouncementTextRow[] }> {
   const ended = opts.scope === 'ended';
   const moment = ended ? announcements.endsOn : announcements.startsOn;
   const where: SQL[] = [ended ? lte(announcements.endsOn, opts.now) : gt(announcements.endsOn, opts.now)];
+  if (opts.q) where.push(inArray(announcements.announcementId,tx.select({id:announcementTranslations.announcementId}).from(announcementTranslations)
+    .where(searchText(sql`concat_ws(' ',${announcementTranslations.title},${announcementTranslations.body})`,opts.q))));
   if (opts.after !== null) {
     // Ключ страницы из строки последнего объявления прошлой страницы: момент и идентификатор.
     const last = ended

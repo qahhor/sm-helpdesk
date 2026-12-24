@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test as anyTest } from 'vitest';
@@ -19,7 +19,7 @@ const RESTORE = join(process.cwd(), 'scripts/ops/restore-pitr.sh');
 const SEGMENT_A = '000000010000000000000003';
 const SEGMENT_B = '000000010000000000000004';
 
-function sandbox(opts: { ageFails?: boolean; rcloneFails?: boolean; emptyBase?: boolean; archiveOff?: boolean; markFails?: boolean } = {}) {
+function sandbox(opts: { mib?: number; corrupt?: boolean; ageFails?: boolean; rcloneFails?: boolean; emptyBase?: boolean; archiveOff?: boolean; markFails?: boolean } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'hub-wal-'));
   const bin = join(root, 'bin');
   const wal = join(root, 'wal-archive');
@@ -36,7 +36,7 @@ function sandbox(opts: { ageFails?: boolean; rcloneFails?: boolean; emptyBase?: 
       ? 'echo "age: ошибка" >&2; exit 1'
       : `echo "$@" >> "${root}/age.args"; out=""; in=""; while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift;; -r) shift;; *) in="$1";; esac; shift; done; { printf 'AGE:'; if [ -n "$in" ]; then tr 'A-Z' 'N-ZA-M' < "$in"; else tr 'A-Z' 'N-ZA-M'; fi; } > "$out"`,
   );
-  stub('rclone', opts.rcloneFails ? `echo "$@" >> "${root}/rclone.args"; echo "rclone: нет связи" >&2; exit 1` : `echo "$@" >> "${root}/rclone.args"; if [ "$1" = "copy" ]; then mkdir -p "${root}/remote"; cp "$2" "${root}/remote/"; fi`);
+  stub('rclone', opts.rcloneFails ? `echo "$@" >> "${root}/rclone.args"; echo "rclone: нет связи" >&2; exit 1` : `echo "$@" >> "${root}/rclone.args"; if [ "$1" = "copy" ]; then mkdir -p "${root}/remote"; cp "$2" "${root}/remote/"; elif [ "$1" = cat ]; then ${opts.corrupt ? 'echo broken' : `cat "${root}/remote/\${2##*/}"`}; fi`);
   // docker compose exec: вопрос о режиме архива (psql) или поток базовой копии (pg_basebackup).
   const mode = opts.archiveOff ? 'off' : 'on';
   // Отметка успешной копии командой hub (план подготовки M9, задача 3): вызов записывается, сбой можно подставить.
@@ -49,6 +49,7 @@ function sandbox(opts: { ageFails?: boolean; rcloneFails?: boolean; emptyBase?: 
     PATH: `${bin}:${process.env.PATH}`,
     HUB_DIR: root,
     WAL_DIR: wal,
+    WAL_SEGMENT_MIB: String(opts.mib ?? 1),
     BACKUP_DIR: backups,
     BACKUP_RECIPIENT: 'age1examplepublickey',
     BACKUP_REMOTE: 'r2-backups:hub-backups',
@@ -56,7 +57,10 @@ function sandbox(opts: { ageFails?: boolean; rcloneFails?: boolean; emptyBase?: 
   });
   const run = (script: string, extra: Record<string, string> = {}, args: string[] = []) => spawnSync('bash', [script, ...args], { encoding: 'utf8', env: env(extra) });
   const read = (name: string) => (existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : '');
-  const segment = (name: string, text = 'PLAIN-WAL-SEGMENT') => writeFileSync(join(wal, name), text);
+  const segment = (name: string, text = 'PLAIN-WAL-SEGMENT') => {
+    writeFileSync(join(wal, name), text);
+    if (/^[0-9A-F]{24}$/.test(name)) truncateSync(join(wal, name), (opts.mib ?? 1) * 1048576);
+  };
   return { root, wal, backups, run, read, segment };
 }
 
@@ -180,6 +184,14 @@ test('восстановление на момент времени отказы
   const busy = box.run(RESTORE, { BACKUP_IDENTITY: join(box.root, 'key.txt') }, [join(box.root, 'base.tar.age'), box.wal, '2026-11-23 10:15:00+05', work]);
   expect(busy.status).not.toBe(0);
   expect(busy.stderr).toContain('не пуст');
+  for (const target of ['2026-12-24T02:00:01.123456Z', '2026-12-23 21:00:01.123456+00']) {
+    const valid = box.run(RESTORE, { BACKUP_IDENTITY: join(box.root, 'key.txt') }, [join(box.root, 'base.tar.age'), box.wal, target, work]);
+    expect(valid.stderr).toContain('не пуст');
+  }
+  for (const target of ['2026-12-24T02:00:01.1234567Z', '2026-12-23 21:00:01.123456', '2026-12-23 21:00:01Z extra']) {
+    const invalid = box.run(RESTORE, { BACKUP_IDENTITY: join(box.root, 'key.txt') }, [join(box.root, 'base.tar.age'), box.wal, target, work]);
+    expect(invalid.stderr).toContain('ГГГГ-ММ-ДД');
+  }
   expect(existsSync(join(work, 'old-file'))).toBe(true);
 });
 
@@ -196,4 +208,123 @@ test('архив журнала в настройках базы выключе�
     'archive_command=test ! -f /wal-archive/%f && cp %p /wal-archive/%f.tmp && sync /wal-archive/%f.tmp && mv /wal-archive/%f.tmp /wal-archive/%f && sync /wal-archive',
   );
   expect(pg.volumes).toContain('./wal-archive:/wal-archive');
+});
+
+test('пустой запуск и история не продлевают свежесть сегмента', () => {
+  const box = sandbox();
+  expect(box.run(SHIP).status).toBe(0);
+  expect(existsSync(join(box.wal, 'last-run'))).toBe(true);
+  box.segment('00000002.history');
+  expect(box.run(SHIP).status).toBe(0);
+  expect(existsSync(join(box.wal, 'last-shipped'))).toBe(false);
+});
+
+test('повреждение при обратном чтении сохраняет очередь и запрещает отметку копии', () => {
+  const box = sandbox({ corrupt: true });
+  box.segment(SEGMENT_A);
+  expect(box.run(SHIP).status).not.toBe(0);
+  expect(existsSync(join(box.wal, SEGMENT_A))).toBe(true);
+  expect(existsSync(join(box.wal, 'last-shipped'))).toBe(false);
+  expect(box.run(BASE).status).not.toBe(0);
+  expect(box.read('mark.args')).toBe('');
+});
+
+test('контроль WAL отличает простой базы, задержку отправки и пропуск подтверждения', () => {
+  const box = sandbox();
+  const status = join(process.cwd(), 'scripts/ops/wal-status.sh');
+  const env = { WAL_LAST_ARCHIVED: SEGMENT_A };
+  expect(box.run(status, env).status).toBe(2);
+  box.segment(SEGMENT_A);
+  expect(box.run(SHIP).status).toBe(0);
+  const old = (file: string, minutes: number) => {
+    const when = new Date(Date.now() - minutes * 60_000);
+    utimesSync(join(box.wal, file), when, when);
+  };
+  old('last-shipped', 60);
+  expect(box.run(status, env).status).toBe(0);
+  expect(box.run(status, { WAL_LAST_ARCHIVED: SEGMENT_B }).status).toBe(2);
+  box.segment(SEGMENT_B);
+  old(SEGMENT_B, 6);
+  expect(box.run(status, { WAL_LAST_ARCHIVED: SEGMENT_B }).status).toBe(1);
+  old(SEGMENT_B, 11);
+  expect(box.run(status, { WAL_LAST_ARCHIVED: SEGMENT_B }).status).toBe(2);
+  expect(box.run(SHIP).status).toBe(0);
+  old('last-run', 4);
+  expect(box.run(status, { WAL_LAST_ARCHIVED: SEGMENT_B }).status).toBe(2);
+});
+
+test('пропуск в середине не продвигает конец цепочки, после доставки недостающего сегмента очередь проходит', () => {
+  const box = sandbox();
+  const third = SEGMENT_A.slice(0, -1) + '5';
+  box.segment(SEGMENT_A);
+  box.segment(third);
+  expect(box.run(SHIP).status).not.toBe(0);
+  expect(box.read('wal-archive/last-segment').trim()).toBe(SEGMENT_A);
+  expect(existsSync(join(box.wal, third))).toBe(true);
+  expect(box.read('rclone.args')).not.toContain(third);
+  box.segment(SEGMENT_B);
+  expect(box.run(SHIP).status).toBe(0);
+  expect(box.read('wal-archive/last-segment').trim()).toBe(third);
+});
+
+test('переход к следующей группе WAL при сегменте 16 МБ, смена истории требует сверки', () => {
+  const box = sandbox({ mib: 16 });
+  box.segment('0000000100000000000000FF');
+  box.segment('000000010000000100000000');
+  expect(box.run(SHIP).status).toBe(0);
+  box.segment('000000020000000100000001');
+  expect(box.run(SHIP).status).not.toBe(0);
+  expect(box.read('wal-archive/last-segment').trim()).toBe('000000010000000100000000');
+});
+
+test('нехватка места для шифрования не убирает локальный WAL и не открывает отправку', () => {
+  const box = sandbox();
+  const df = join(box.root, 'bin/df');
+  writeFileSync(df, '#!/bin/sh\necho "Filesystem 1024-blocks Used Available Capacity Mounted"\necho "test 100 100 0 100% /"\n');
+  chmodSync(df, 0o755);
+  box.segment(SEGMENT_A);
+  expect(box.run(SHIP).status).not.toBe(0);
+  expect(box.read('rclone.args')).toBe('');
+  expect(existsSync(join(box.wal, SEGMENT_A))).toBe(true);
+  expect(existsSync(join(box.wal, 'last-shipped'))).toBe(false);
+});
+
+test('после пропуска трёх недель старая база остаётся, одной даты для удаления недостаточно', () => {
+  const box = sandbox();
+  mkdirSync(join(box.backups, 'base'));
+  const file = join(box.backups, 'base/base-20261010T120000Z.tar.age');
+  writeFileSync(file, 'encrypted');
+  const old = new Date(Date.now() - 30 * 86400_000);
+  utimesSync(file, old, old);
+  expect(box.run(BASE).status).toBe(0);
+  expect(existsSync(file)).toBe(true);
+});
+
+test('пустой, обрезанный и слишком большой полный сегмент не попадают на хранение', () => {
+  for (const size of [0, 4096, 1048577]) {
+    const box = sandbox();
+    box.segment(SEGMENT_A);
+    truncateSync(join(box.wal, SEGMENT_A), size);
+    expect(box.run(SHIP).status).not.toBe(0);
+    expect(existsSync(join(box.wal, SEGMENT_A))).toBe(true);
+    expect(box.read('rclone.args')).toBe('');
+    expect(box.read('wal-archive/last-segment')).toBe('');
+  }
+});
+
+test('повтор последнего сегмента сверяет обе суммы и не перезаписывает архив', () => {
+  const box = sandbox();
+  box.segment(SEGMENT_A);
+  expect(box.run(SHIP).status).toBe(0);
+  box.segment(SEGMENT_A);
+  expect(box.run(SHIP).status).toBe(0);
+  expect(existsSync(join(box.wal, SEGMENT_A))).toBe(false);
+  box.segment(SEGMENT_A, 'OTHER');
+  expect(box.run(SHIP).status).not.toBe(0);
+  expect(existsSync(join(box.wal, SEGMENT_A))).toBe(true);
+  box.segment(SEGMENT_A);
+  writeFileSync(join(box.root, 'remote', SEGMENT_A + '.age'), 'broken');
+  expect(box.run(SHIP).status).not.toBe(0);
+  expect(existsSync(join(box.wal, SEGMENT_A))).toBe(true);
+  expect(box.read('rclone.args').match(/^copy /gm)).toHaveLength(1);
 });

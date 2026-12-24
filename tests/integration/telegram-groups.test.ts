@@ -10,6 +10,7 @@ import { getAgentTicket, postStaffMessage, setStatus } from '@/modules/hdt/api';
 import { staffCtx } from './helpers/auth';
 import { channelsPerTest } from './helpers/channels';
 import { asActor, pools } from './helpers/db';
+import { article, readerStaff } from './helpers/kb-reader';
 import { linkTelegramFixture, memoryBotPerTest } from './helpers/telegram';
 import { botNotices, deliverTelegram, telegramAccountRow } from './helpers/telegram-channel';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -269,19 +270,24 @@ test('AI-помощник в группе отвечает один раз и б
   const { account, chat, threadId } = await boundGroup();
   const client = person('Дилшод');
   const manager = person('Менеджер');
+  await linkTelegramFixture(f.aUser, client.id);
   await linkTelegramFixture(f.care, manager.id);
   const original = groupMessage(chat, client, 'Отчёт пустой');
   await deliverTelegram(account, replyCommand(chat, manager, '/ticket', original));
   const [ticket] = await ticketsOfGroup(threadId);
-  const answer = (articleNumber: number) =>
-    postAiMessage(AI, { ticketId: ticket.ticket_id, payload: { kind: 'answer', introId: 'likely_solution', articleId: '01900000-0000-7000-8000-0000000000c1', articleNumber, locale: 'ru' }, now: new Date(), mail: { solutionTitle: 'Отчёт пустой', lines: ['1. Обновите фильтр'] } });
-  const first = await answer(2001);
+  const published = await article(await readerStaff(), { title: 'Отчёт пустой', audience: 'clients', space: 'clients' });
+  const first = await postAiMessage(AI, {
+    ticketId: ticket.ticket_id,
+    payload: { kind: 'answer', introId: 'likely_solution', articleId: published.articleId, articleNumber: published.number, locale: 'ru' },
+    mail: { solutionTitle: 'Отчёт пустой', lines: ['Остаток не списывается при проведении', 'Откройте раздел Склад', 'Проведите документ'] },
+  });
   const queued = (await botNotices(account.accountId, chat)).filter((n) => n.template === 'channel_reply');
   expect(queued).toHaveLength(1);
   expect(queued[0]?.message_id).toBe(first);
   expect(queued[0]?.payload).toMatchObject({ ai: { group: true } });
   await dispatchOutbox(OUTBOX, new Date(), box.provider);
   const sent = tg.bot.sent.find((s) => s.text.includes('Отчёт пустой') && s.replyTo === original.message.message_id);
+  expect(sent?.text).toContain('Откройте раздел Склад');
   expect(sent?.choiceRows).toBeUndefined();
   // Ответ клиента в цепочке: обращение у сотрудника, второго ответа AI в группе нет.
   await deliverTelegram(account, groupMessage(chat, client, 'Не помогло', { reply_to_message: { message_id: sent?.messageId, from: { id: 1, is_bot: true, first_name: 'hub' }, text: sent?.text } }));

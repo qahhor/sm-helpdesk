@@ -1,26 +1,29 @@
+import { ArrowLeft, BookOpen, ChartColumn, ClipboardCheck, ListChecks, Megaphone, NotebookPen, Plus } from 'lucide-react';
+import { getTranslations } from 'next-intl/server';
 import { notFound } from 'next/navigation';
+import { Link } from '@/i18n/navigation';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { firstParam } from '@/lib/search-params';
 import { verifiedCallsTx } from '@/modules/hdh/api/contact-calls';
-import { contactBoard, contactResults, goals, isHdtError } from '@/modules/hdt/api/contacts';
-import { requireStaffActor } from '@/modules/hdu/api';
+import { contactBoard, isHdtError } from '@/modules/hdt/api/contacts';
+import { namesOf, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Input } from '@/ui/components/input';
-import { Label } from '@/ui/components/label';
-import { Card } from '@/ui/components/card';
+import { buttonVariants } from '@/ui/components/button';
 import { PageHeader } from '@/ui/components/PageHeader';
-import { SubmitButton } from '@/ui/components/SubmitButton';
 import { TextLink } from '@/ui/components/TextLink';
 import { Conversation } from './Conversation';
-import { Library } from './ScriptLibrary';
+import { Library, ScriptCreate } from './ScriptLibrary';
 import { QualityQueue } from './QualityQueue';
-import { Campaigns } from './Management';
+import { Campaigns, CampaignCreate } from './Management';
 import { ContactLab, LabSummary } from './ContactLab';
 import { Quality } from './Quality';
 import { Report } from './Report';
-import { getTranslations } from 'next-intl/server';
-import { Start, Tasks } from './Tasks';
-import { Check, Choice, root, view } from './view';
+import { CreateTask, Tasks } from './Tasks';
+import { Filters } from './Filters';
+import { ClientActions, History } from './History';
+import { QueueReturn } from './Form';
+import { deskHref, deskParams, filterKeys } from './desk';
+import { root, view } from './view';
 
 export const generateMetadata = localizedTitle('agent.ccw.title');
 
@@ -29,162 +32,116 @@ export default async function ContactsPage({ searchParams }: PageProps<'/[locale
   const query = await searchParams;
   const q = (key: string) => firstParam(query[key]) || undefined;
   const mode = q('view');
-  const keys = [
-    'id',
-    'orgId',
-    'personId',
-    'ticketId',
-    'ownerId',
-    'taskId',
-    'campaignId',
-    'status',
-    'goal',
-    'channel',
-    'category',
-    'day',
-    'contactLanguage',
-    'result',
-  ];
-  const filters = Object.fromEntries(keys.flatMap((k) => (q(k) ? [[k, q(k)!]] : [])));
+  const filters = Object.fromEntries([...filterKeys, 'id'].flatMap(k => q(k) ? [[k, q(k)!]] : []));
   const offset = Number(q('page') ?? 0);
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1000000 || offset % 50 !== 0) notFound();
-  const detail = await getTranslations('agent.ccDetail');
   const cc = await getTranslations('agent.ccNext');
   const board = await contactBoard(ctx, {
-    ...filters,
+    ...((mode === 'review' || mode === 'campaigns' || mode === 'report') && !q('id') ? {} : filters),
     wrap: mode === 'wrap',
     mine: q('mine') === '1',
     offset: q('id') ? 0 : offset,
-  },verifiedCallsTx).catch((error) => {
+  }, verifiedCallsTx).catch(error => {
     if (!isHdtError(error)) throw error;
     notFound();
   });
   if ((mode === 'campaigns' || mode === 'report') && !board.manager) notFound();
   if (mode === 'library' && !board.team) notFound();
   const v = await view(board);
-  const { t, d, extra, owner, org, orgs, owners, options } = v;
-  const id = q('id');
+  const { t, extra } = v;
   const orgId = q('orgId');
-  const item = id ? board.contacts[0] : undefined;
-  const pages = new URLSearchParams({ ...filters, ...(q('mine') ? { mine: '1' } : {}), ...(mode ? { view: mode } : {}) });
-  const link = (page: number) => root + '?' + pages.toString() + '&page=' + page;
-  const review = mode === 'review';
+  const item = q('id') ? board.contacts[0] : undefined;
+  const wrap = mode === 'wrap';
+  const focus = !!q('taskId');
+  const list = !item && (!mode || wrap);
+  const params = deskParams(new URLSearchParams({ ...filters, mine: q('mine') ?? '', view: mode ?? '', page: String(offset) }).toString());
+  const back = item || focus ? deskParams(q('back') || '') : params;
+  const evaluating = item?.status === 'closed' && back.get('view') === 'review';
+  const review = await getTranslations('agent.ccReview.desk');
+  const people = list && !wrap && board.team
+    ? await namesOf(ctx.actor, board.tasks.flatMap(task => task.personId ? [task.personId] : []))
+    : new Map<string,string>();
+  const create = list && !wrap && !focus && board.team && board.orgs.length > 0;
+  const adding = create && q('new') === '1';
+  const tabs = [
+    { key: '', title: t('tasks'), Icon: ListChecks },
+    { key: 'wrap', title: cc('wrap'), Icon: NotebookPen },
+    ...(board.team ? [{ key: 'library', title: t('library'), Icon: BookOpen }] : []),
+    { key: 'review', title: t('review'), Icon: ClipboardCheck },
+    ...(board.manager ? [{ key: 'campaigns', title: t('campaigns'), Icon: Megaphone },
+      { key: 'report', title: extra('report'), Icon: ChartColumn }] : []),
+  ];
+  const reportTitle = (await getTranslations('agent.ccReport'))('title');
+  const campaignList = mode === 'campaigns' && !item && !focus;
+  const reset = wrap ? root + '?view=wrap' : root;
+  const noRows = !board.contacts.length && (wrap || (!board.tasks.length && !board.callbacks.length));
   return (
-    <div className="grid min-w-0 gap-4">
-      <PageHeader title={t('title')} />
-      <nav className="flex flex-wrap gap-4">
-        <TextLink href={root}>{t('tasks')}</TextLink>
-        {board.team && <TextLink href={root + '?view=library'}>{t('library')}</TextLink>}
-        {board.manager && <TextLink href={root + '?view=campaigns'}>{t('campaigns')}</TextLink>}
-        <TextLink href={root + '?view=review'}>{t('review')}</TextLink>
-        <TextLink href={root + '?view=wrap'}>{cc('wrap')}</TextLink>
-        {board.manager && <TextLink href={root + '?view=report'}>{extra('report')}</TextLink>}
-      </nav>
+    <div className="@container grid min-w-0 gap-4">
+      <PageHeader title={mode === 'report' ? reportTitle : campaignList ? t('campaigns') : mode === 'review' || evaluating ? t('review') : mode === 'library' ? t('library') : t('title')} action={campaignList && !q('focus') && !adding && board.allowCampaigns ? <CampaignCreate q={q} offset={offset} /> : mode === 'library' && !q('goal') ? <ScriptCreate v={v} /> : create && !adding && (
+        <Link href={deskHref(params, { new: '1', page: params.get('page') || '' }) + '#new-task'}
+          aria-label={t('create')} className={buttonVariants({ variant: 'primary' })}>
+          <Plus aria-hidden className="size-4" /><span className="max-tablet:sr-only">{t('create')}</span>
+        </Link>
+      )} />
+      {item || focus ? (
+        <Link className="inline-flex min-h-control-small w-fit items-center gap-2 font-medium text-link hover:underline" href={deskHref(back)}>
+          <ArrowLeft aria-hidden className="size-4" />{back.get('view') === 'report' ? reportTitle : evaluating ? review('back') : t('desk.back')}
+        </Link>
+      ) : (
+        <nav aria-label={t('title')} className="flex min-w-0 flex-wrap gap-x-1 gap-y-1 border-b border-border">
+          {tabs.map(({ key, title, Icon }) => (
+            <Link key={key} href={key ? root + '?view=' + key : root}
+              aria-current={(mode || '') === key ? 'page' : undefined}
+              className="inline-flex min-h-control items-center gap-1.5 rounded-t-control border-b-2 border-transparent px-2 text-xs font-medium text-secondary-foreground hover:bg-card hover:text-link aria-[current=page]:border-primary aria-[current=page]:font-semibold aria-[current=page]:text-link tablet:px-3 tablet:text-sm">
+              <Icon aria-hidden className="hidden size-4 tablet:block" />{title}
+            </Link>
+          ))}
+        </nav>
+      )}
       {q('saved') === '1' && <Alert tone="success">{t('saved')}</Alert>}
       {item ? (
-        <div key={item.contactId} className="grid min-w-0 gap-4">
-          <Conversation ctx={ctx} v={v} item={item} />
-          <ContactLab ctx={ctx} v={v} item={item} />
-          {item.status === 'closed' && <Quality ctx={ctx} item={item} v={v} agentId={q('agentId')} offset={offset} />}
-        </div>
-      ) : review ? (
+        <QueueReturn value={back.toString()}>
+          <div key={item.contactId} className="grid min-w-0 gap-4">
+            {evaluating && <Quality ctx={ctx} item={item} v={v} agentId={q('agentId')} offset={offset} back={back.toString()} />}
+            <div id="contact-record" className="grid min-w-0 gap-4">
+              <Conversation ctx={ctx} v={v} item={item} />
+              <ContactLab ctx={ctx} v={v} item={item} />
+            </div>
+            {!evaluating && item.status === 'closed' && <Quality ctx={ctx} item={item} v={v} agentId={q('agentId')} offset={offset} back={back.toString()} />}
+          </div>
+        </QueueReturn>
+      ) : mode === 'review' ? (
         <QualityQueue ctx={ctx} v={v} q={q} />
       ) : mode === 'library' ? (
-        <Library ctx={ctx} v={v} goal={q('goal')} />
+        <Library ctx={ctx} v={v} q={q} />
       ) : mode === 'report' ? (
         <>
-          <LabSummary ctx={ctx} />
           <Report ctx={ctx} v={v} q={q} />
+          {!q('orgId') && !q('campaignId') && !q('ownerId') && !q('from') && !q('to') && <LabSummary ctx={ctx} />}
         </>
       ) : mode === 'campaigns' ? (
-        <Campaigns v={v} ctx={ctx} focus={q('focus')} offset={offset} />
+        <Campaigns v={v} ctx={ctx} q={q} offset={offset} />
       ) : (
-        <>
-          <Card className="p-4">
-            <form className="grid min-w-0 items-end gap-2 tablet:grid-cols-2 desktop:grid-cols-4">
-              {q('campaignId') && <input type="hidden" name="campaignId" value={q('campaignId')} />}
-              {q('personId') && <input type="hidden" name="personId" value={q('personId')} />}
-              <Choice name="orgId" label={t('org')} choices={orgs} value={orgId} empty={t('all')} />
-              <Choice name="goal" label={t('goal')} choices={options(goals)} value={q('goal')} empty={t('all')} />
-              <Choice name="ownerId" label={t('owner')} choices={owners} value={q('ownerId')} empty={t('all')} />
-
-              <Choice
-                name="status"
-                label={t('status')}
-                choices={options(['ready', 'scheduled', 'verify', 'overdue', 'done', 'cancelled'])}
-                value={q('status')}
-                empty={t('open')}
-              />
-              <Choice
-                name="category"
-                label={detail('category')}
-                choices={['A', 'B', 'C', 'D'].map((c) => [c, c])}
-                value={q('category')}
-                empty={t('all')}
-              />
-              <Choice
-                name="contactLanguage"
-                label={detail('language')}
-                choices={['ru', 'uz', 'en'].map((l) => [l, l.toUpperCase()])}
-                value={q('contactLanguage')}
-                empty={t('all')}
-              />
-              <Choice
-                name="result"
-                label={detail('result')}
-                choices={options(contactResults)}
-                value={q('result')}
-                empty={t('all')}
-              />
-              <Label className="grid gap-1">
-                {detail('day')}
-                <Input name="day" type="date" defaultValue={q('day')} />
-              </Label>
-              <Check name="mine" value="1" checked={q('mine') === '1'} label={t('mine')} />
-              {mode === 'wrap' && <input type="hidden" name="view" value="wrap" />}
-              <SubmitButton>{t('filter')}</SubmitButton>
-              <TextLink href={root}>{t('reset')}</TextLink>
-            </form>
-          </Card>
-          {orgId && (
-            <Card className="grid gap-3 p-4">
-              <TextLink href={'/agent/organizations/' + orgId}>{org(orgId)}</TextLink>
-              {board.cases.map((c) => (
-                <TextLink key={c.caseId} href={'/agent/client-care/' + c.caseId}>
-                  {t('care')} {c.contactDueOn && d.dateTime(c.contactDueOn)}
-                </TextLink>
-              ))}
-              {(board.team || q('ticketId') || q('callId')) && (
-                <Start v={v} orgId={orgId} ticketId={q('ticketId')} callId={q('callId')} />
-              )}
-            </Card>
+        <QueueReturn value={back.toString()}>
+          {adding && <CreateTask v={v} orgId={orgId} close={deskHref(params)} />}
+          {!focus && <Filters v={v} params={params} />}
+          {orgId && <ClientActions v={v} orgId={orgId} ticketId={q('ticketId')} callId={q('callId')} />}
+          {noRows && !orgId && params.size > Number(wrap) && (
+            <Alert live={false}>{t('desk.noResults')} <TextLink href={reset}>{t('reset')}</TextLink></Alert>
           )}
-          <div className="grid min-w-0 gap-4 desktop:grid-cols-2">
-            {mode !== 'wrap' && <Tasks v={v} orgId={orgId} />}
-            <section className="grid min-w-0 content-start gap-3">
-              <h2 className="text-base font-semibold">{mode === 'wrap' ? cc('wrap') : t('history')}</h2>
-              {!board.contacts.length && <p>{t('empty')}</p>}
-              {board.contacts.map((c) => (
-                <Card key={c.contactId} className="grid min-w-0 gap-2 p-4">
-                  <TextLink href={root + '?id=' + c.contactId}>
-                    {org(c.orgId)} · {t(c.channel)} · {t(c.goal)}
-                  </TextLink>
-                  <p>
-                    {d.dateTime(c.startedOn)} · {owner(c.ownerId)} · {t(c.outcome ?? c.status)}
-                  </p>
-                  {c.status === 'open' && c.answers.wrapOn && (
-                    <p>
-                      {cc('wrapHint')} · {d.dateTime(new Date(c.answers.wrapOn))}
-                    </p>
-                  )}
-                  {c.summary && <p className="break-words">{c.summary}</p>}
-                </Card>
-              ))}
-            </section>
-          </div>
-          {offset > 0 && <TextLink href={link(offset - 50)}>{t('previous')}</TextLink>}
-          {board.more && <TextLink href={link(offset + 50)}>{t('next')}</TextLink>}
-        </>
+          {orgId || !noRows || params.size <= Number(wrap) ? (
+            <div className={wrap ? 'min-w-0' : 'grid min-w-0 items-start gap-4 @4xl:grid-cols-5'}>
+              {!wrap && <Tasks v={v} orgId={orgId} params={params} people={people} />}
+              <History v={v} wrap={wrap} params={params} />
+            </div>
+          ) : null}
+          {(offset > 0 || board.more) && (
+            <div className="flex flex-wrap justify-between gap-2">
+              {offset > 0 && <Link className={buttonVariants({variant:'secondary'})} href={deskHref(params,{page:offset === 50 ? '' : String(offset-50)})}>{t('previous')}</Link>}
+              {board.more && <Link className={buttonVariants({variant:'secondary'})} href={deskHref(params,{page:String(offset+50)})}>{t('next')}</Link>}
+            </div>
+          )}
+        </QueueReturn>
       )}
     </div>
   );

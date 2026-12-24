@@ -31,6 +31,70 @@ The deadline badge shows how much working time is left. If the deadline was alre
 
 Queue filters: priority, status, assignee, channel, «Organization» (search by name or tax number) and tag. Save the current filter under your own name with «Save»: the list keeps the tag and the organization too. «Edit» on your own list lets you rename or delete it, deleting asks for confirmation. In bulk actions the header checkbox or «Select all» marks every request on the page; «Close as duplicate» for the selected requests also asks for confirmation. The up and down arrows move the row selection when focus is in the list; elsewhere the page scrolls as usual.
 
+### Organizations
+
+Open the list of organizations under Clients. Enter at least three characters of the name, tax number or company ID. Choose a server, category, membership filter and sort order, then submit the search or choose a status. On phones, use the filter button next to the search field. Status counts cover all pages.
+
+Check the ID and server when names match. Select the name to view the record or the member count to open its people. The no-admin filter finds organizations with active members but no active administrator. Use the Organizations breadcrumb to return to the filtered list. The ticket shortcut preselects the organization.
+
+### Organization record
+
+Check the company ID and server under the name. Search the 20 most recent tickets by number or subject and filter by status and source. Select All tickets for the full queue of this organization.
+
+In People, search by name. Select a name for the person's record or History for their interactions. Under Channels, expand the additional filters to select the period, owner and outcome. Channel summary shows sources, identities and groups. In Settings, use the section links to jump to the controls available to your role.
+
+### Member record
+
+Select a name in People or open All channels and calls from a ticket. In Contact details, copy a verified email address and check linked channels. A phone number match does not verify identity. If the bot is blocked, use another available channel.
+
+Search the latest 20 tickets the person created or participated in by number, subject, status or source. The queue searches by author name, so check for namesakes. When creating a ticket on the client's behalf, check the preselected author before submitting.
+
+Support staff with call access can filter the latest 20 calls by direction, missed calls or a linked ticket. Select a ticket number to open it. In History, filter events by channel, type or date. Reset keeps the same member. Select the organization in the breadcrumb to return to People.
+
+### Client retention
+
+Search by company name or ID. Pick a stage and an owner. Use the additional filters for organization, category and signal. Counts beside the checkboxes reflect open cases before quick filters. Apply the filters together. Select unassigned cases to pick up work or the closed stage for the archive.
+
+Open a case to check the next task, deadline and signals. Category A gives priority and requires reporting to the CEO. High risk means the client intends to leave or at least two different signals are active.
+
+Claim an unassigned case. Contact the client within 24 hours of the first signal. Log unanswered calls with a retry time. This keeps the original deadline. After a conversation, record the channel, reason, agreement and deadline in Tashkent time. Optionally link a ticket from the same organization.
+
+After completing the work, schedule a check in seven days. Confirm the result once the check is due or resume work if the issue returns. The breadcrumb takes you back to your filtered queue.
+
+### Contacts and calls
+
+Enter part of the organization name or a ticket number such as SUP-1051 and press Enter. You can find an organization even if it has no open tasks. Open Filters and select Apply for more options. Mine only, Due today and Overdue apply immediately. Combine them or select one again to remove it. Dates use Tashkent time.
+
+Check the callback deadline and open its ticket. Check consent and the customer’s local time before calling. Log a call manually opens a record without dialing. To create a task, select the organization, goal, owner and deadline and describe the action. To call a specific member, select an organization and search for the member by name. Changing the organization clears the selection. If nobody answers, log the attempt and schedule another one if needed.
+
+Follow the script and record the outcome and summary. If you promise a callback, enter the commitment and deadline. Use Needs wrap-up for conversations awaiting documentation. Back to list restores your filters.
+
+### Calling campaigns
+
+Managers can search by campaign name, goal, list source and team member. Apply the filters and select a status. Status counts reflect your filters. Returning from a campaign restores the list.
+
+Create a campaign with a name, deadline in Tashkent time and a list source. Select organizations or upload a CSV for manual selection. Renewals and follow-ups set the goal automatically. Check assignments, limits, calling times and retries. Tasks without an assignee go into the shared queue.
+
+Check the list to save a draft. Inspect the exclusions and estimated daily workload. Confirm launch to create tasks. Pause to stop temporarily. Complete a campaign once all tasks are closed. Cancelling preserves ongoing conversations and commitments.
+
+### Conversation reviews
+
+Open the reviews tab in Contacts. Search by organization, employee or ticket number such as SUP-1041. Set the completion dates in Tashkent time, channel and status. Expand the filters for the script, version and outcome. Select your drafts and apply the filters to resume a review.
+
+Each row covers one employee in one conversation. Select their reply in the thread. For an authorized call recording, specify the start and end in seconds, speaker and language. Rate the five criteria from 0 to 2. Explain deductions and link the relevant evidence. Leave all criteria unrated when evidence is insufficient. This is different from scoring zero.
+
+Check the result before publishing. Personal drafts last 24 hours. You cannot review your own work. You can acknowledge or dispute a published review of your work. A different reviewer resolves the dispute.
+
+### Conversation scripts
+
+Open Conversation scripts from Contacts and calls or the playbooks. Search for a goal, phrase, author or revision number and filter by channel or status. Templates cover both channels. Select Create script and a goal, or open an existing version.
+
+Select a step and fill in the prompt, purpose and staff hint in all three languages. Set the transitions for each answer, scope and checklist. Go to issue opens the relevant step. Saving creates a new version.
+
+In Practice conversation, finish each branch. Each transition counts once. Use a saved draft and finish the practice in the same tab before submitting for review. A different staff member with administrator rights approves publication.
+
+During a call, select the response, check the next step and save it. In chat, verify identity before adding the prompt to the draft. The staff hint stays private. Review the draft before sending.
+
 ## 3. Reply to the client and internal note
 
 1. In «Where to write» choose «Reply to client» or «Internal note». The client never sees a note.
@@ -67,9 +131,17 @@ In the command palette you can type a request number and open it at once.
 
 **Handing over to development.** Press «Hand over to development», enter «Task number» and «Task link» from the task manager and press «Hand over». The request gets the status «In development», the task status is shown in «Development task». When the fix is released, close the request with «Fixed in version» and the version number.
 
-**Development tasks.** The «Development tasks» menu item lists all tasks: open ones first, each with the number of requests, ideas and problems. Search by task number or title. The status of a manual task is changed by the second line and development: in the list row or in the «Development task» block on the request page with «Change status».
+**Development tasks.** Search by number, title words, fix version, SUP-1002 or KP-1. Filter by status, link type and status source. Counts cover all matching pages. Open the title for linked requests and problems or the number for the external tracker. To add a task, find the source and select it, then enter the tracker details in manual mode. To link an existing task, open it, find the source and confirm both numbers. Linking moves a request in progress to development and preserves the problem status. Unlinking preserves both statuses. Second line, Customer Care and administrators can change the status of a manual task. After closure, verify the result and reply to the customer.
 
 ## 6. Solutions and publishing
+
+**Releases.** Product owners and admins can search by version, text, task reference or SUP number. Filter by state, audience, module and change type. The back link preserves these filters.
+
+Set the draft version, date and audience. Switch between RU, UZ and EN for all text. Removing an item affects every language. Under internal links, search by number or title, find version matches or open the tickets of a selected task. Use the plus button to choose each source. Saving the draft also saves link changes. Links stay internal and leave source statuses unchanged. Keep customer details out of the release text. Check readiness before publishing. Published releases are read-only.
+
+**My tasks.** Go to Knowledge and open My tasks. Search by title words or article number, for example #1003. Select the task type, priority, status or language and click Show. On a phone use Filters. Click a due date category to apply it immediately. Counts refer to tasks, so translating one article into two languages counts twice.
+
+Start with Overdue or Today. Follow-up reviews of urgent edits are due in three working days. For freshness checks, the date is when the article verification expires. Open the title to read the article. If it is still accurate, click Still accurate in the queue. This extends verification and removes the task while keeping your filters. To find tasks beyond the first 50 per type, narrow the search by title, number or language.
 
 1. The «Solutions» tab next to «Articles» in the «Knowledge base» section («Knowledge» group): «My tasks» (your drafts and solutions under review) and «All solutions».
 2. A new solution: «New solution», then «Create». From a request: «Publish as a solution».
@@ -163,6 +235,8 @@ The assistant stops as soon as a person takes the request: a public reply from a
 
 ## 12. Known problems, announcements and candidates
 
+**Find and link requests.** In Known problems, enter title words, KP-12 or a linked request number such as SUP-1042. Filter by module, type or visibility. Choose Most tickets to see the largest groups first. Select a ticket count to open the linked requests. Search by subject or number, check the organization and choose Link. To correct a link, choose Unlink and check both numbers before confirming. The request keeps its status, deadlines and assignee. To create a problem, enter its title or the original request number.
+
 **Known problem.** A request has a "Known problem" block: "Create known problem" (second line, Customer Care, administrator) carries over the internal title, module and signature and links the request; the public text is written separately on the card, and the client's subject is never copied into it. Any staff member who works on requests can link a request: in the request block, in bulk from the queue (up to 100) or by a rule. New requests with the same error are linked automatically by signature. Showing to clients is enabled only with public text free of phones, emails, TINs and organization names.
 
 **Broadcast and closing.** "Write an update to everyone" on the card: text in your language, machine translations to recipients' languages that you accept or edit, and the number of requests and organizations. Each recipient gets exactly one message, email and Telegram notice. "Close the problem" requires a final text and moves open linked requests to "Resolved"; if the problem has a development task with a version, the resolution is "Fixed in version". The development task is linked in the "Development task" block on the card; when its status changes, the problem owner gets a notification to update the problem status.
@@ -172,6 +246,8 @@ The assistant stops as soon as a person takes the request: a public reply from a
 **Announcements** (Customer Care, administrator): "Announcements" in the "Clients" group: kind, period of up to 90 days (Tashkent time), audience (everyone, Smartup server, module), text and accepted translations, ending early.
 
 **Solution candidates.** "Candidates" in the "Knowledge" group: solution drafts that AI prepared from closed requests without a solution; similar ones are merged, candidates with more requests and organizations come first. Clients do not see them and suggestions do not find them. On the card: "Turn into a solution draft" (an internal solution with all source requests), "Merge with a solution" by number, "Reject" with a reason. A solution from a candidate is published the usual way, but every "phone", "email", "command" and "code" finding must be checked; editing the text clears the checks. Candidate settings (switch, daily limit, merge thresholds) are on the administrator's "AI assistant" page, "Candidates" tab.
+
+**Working through the queue.** Enter words from the title and description in any order, or a ticket number such as SUP-1008. Filter by module, language, flagged text or number of sources. Status counts cover all matching pages. Open a candidate to compare its steps with source tickets. If a close match exists, check the published solution before merging. You can open the resulting solution if you have access. Rejected items show the reason, comment and new source count. Back to queue keeps your filters and page. Next candidate follows your sort order.
 
 ## 13. AI staff
 
@@ -190,6 +266,10 @@ The AI staff (Hermes Agent and other internal agents) works with the portal only
 **Digests.** The «Digests» section in the «Analytics» group: morning digests and other agent materials. Open a digest and press «Reviewed» once you have checked it. If the administrator set the team chat, the portal posts a short message with numbers and request numbers there; the agent's text never goes to the chat.
 
 ## 14. Code knowledge
+
+**Finding an error.** Search by message, code, key, cause or conditions. Filter by module, kind and change. Status counts use the current filters. All includes rejected and removed entries. Search for a screen in the module map and open the module to see its entries. Search the last 100 scans by scan name, repository or version.
+
+From a ticket, search approved entries and mark checks as you complete them. Marks are private and reset on reload. Use the ticket number to return. Technical details stay internal.
 
 Once a week the AI staff member reviews the Smartup code and sends conclusions: which errors exist, when they happen and what to check. The portal holds no code: the place in the code is only a reference (object, file, line). Clients, the AI assistant and suggestions never see these conclusions. «Code knowledge» in the «Knowledge» group is visible to the second line, Customer Care and the administrator.
 
@@ -222,3 +302,15 @@ A client can write in Telegram, WhatsApp, the chat of the portal, the widget or 
 **The «Unidentified» queue.** It receives emails from unknown addresses, requests of guests from messengers and of website chat visitors. Before linking, a guest gets only the request number. Check who it is and link the request to an organization: «Link and invite» for an email, «Link» for a website visitor. Not a client: «Not a client». Spam: «Spam». The linking deadline is 4 working hours. You can chat with a website visitor while their tab is open; linking ends their chat, after that contact is by phone. «Not a client» and «Spam» ask for confirmation. A long queue is split into pages; after linking you stay on the same page.
 
 **If a channel is unavailable.** Keep replying in the portal, choose another channel or «Portal only» and tell the head of the support department. Do not move the conversation to a personal messenger. The procedure: `docs/runbooks/channel-down.md`.
+
+## 16. Search and quick pick
+
+Press F3 to search the current list or F4 to reach its filters. Press Ctrl+K or F2 to open the command palette. Enter a request number, a person’s name or an organization. Check the group, organization and details, especially for similar sounding names. Use the arrow keys to select a row, then press Enter. Esc closes the dialog.
+
+If the palette suggests similar matches, select “Without corrections” to search again for the text you entered. Select “With corrections” to bring the suggestions back. If you have a group open, the search starts again on its first page.
+
+“Show all” opens more results in the group or takes you to the corresponding list. For incomplete results, select “Retry”. If ticket results are limited when you search without corrections or enter an address with @, you may also see “Open all tickets without filters”. This opens every ticket you can access in the queue and clears the search.
+
+In an internal note, type @ and part of a colleague’s name. Click a suggestion or use the arrow keys and Enter. Check the role, then select “Save note”. Colleagues with identical names and roles are hidden. Suggestions stay closed in email addresses and replies to clients.
+
+If access changes and the portal cannot verify a mention, check the recipient again. Select the person again with @ or remove the mention, then save the note.

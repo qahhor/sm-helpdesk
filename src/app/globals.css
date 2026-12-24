@@ -6,7 +6,7 @@
 
 @layer base {
   body {
-    @apply bg-background font-sans text-base text-foreground antialiased;
+    @apply bg-background font-sans font-medium text-base text-foreground antialiased;
   }
   /* Область прокрутки вбок держит внутри себя скрытые подписи (sr-only, position: absolute): иначе их место считается от
      страницы, они выходят за прокрутку и раздвигают страницу вбок на телефоне (план EXT1-1, матрица экранов: очередь

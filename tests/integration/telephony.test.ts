@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { processInbound } from '@/modules/hdh/api/jobs';
-import { bindCall, callFromTicket, canCallFromTicket, listCalls, myCallCard, receivePbxWebhook, setStaffExtension } from '@/modules/hdh/api/calls';
+import { bindCall, callForNewTicket, callFromTicket, canCallFromTicket, listCalls, myCallCard, receivePbxWebhook, setStaffExtension } from '@/modules/hdh/api/calls';
 import { callCardResponse } from '@/modules/hdh/api/call-card-http';
 import { MemoryPbx, setPbxForTests, webhookKeyHash } from '@/modules/hdh/testing';
 import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
@@ -149,7 +149,7 @@ test('"Не клиент": звонок закрыт без обращения, 
 });
 
 test('SC7: пропущенный с неизвестного номера даёт обращение в "Неопознанных" со сроком перезвона; повтор за час в то же обращение; сброс раньше 5 секунд не считается (CH-48)', async () => {
-  await seedTwoOrgs();
+  const f = await seedTwoOrgs();
   const account = await pbxAccount();
   pbx.known.add('call-e1');
   const started = nowS() - 30;
@@ -168,6 +168,18 @@ test('SC7: пропущенный с неизвестного номера да�
   await deliver(account, { event: 'call-missed', uuid: 'call-e2', direction: 'inbound', caller: '998901110241', callee: '712000000', date: nowS() });
   expect((await call('call-e2')).ticket_id).toBe(first.ticket_id);
   expect((await pools.root.query(`select count(*)::int as n from hdt_ticket_events where ticket_id = $1 and kind = 'missed_call'`, [first.ticket_id])).rows[0].n).toBe(2);
+  const staff = staffCtx(f.l1);
+  const callbacks = await listCalls(staff, { filter: 'callback', q: '41' });
+  expect(callbacks.counts).toMatchObject({ all: 2, missed: 2, callback: 1, unbound: 0 });
+  expect(callbacks.rows).toHaveLength(1);
+  expect(callbacks.rows[0]).toMatchObject({ number: '+998 90 *** ** 41', callback: 'pending', dueOn: ticket.first_response_due_on });
+  expect((await listCalls(staff, { q: 'SUP-' + callbacks.rows[0]!.ticketNumber })).rows).toHaveLength(2);
+  expect((await listCalls(staff, { q: '11' })).rows).toHaveLength(0);
+  expect(await callForNewTicket(staff, first.call_id)).toBeNull();
+  await expect(bindCall(staff, { callId: first.call_id, ticketNumber: f.tickets.aOrg.number })).rejects.toMatchObject({ code: 'already_bound' });
+  await pools.root.query('update hdt_tickets set first_responded_on=now() where ticket_id=$1', [first.ticket_id]);
+  expect((await listCalls(staff, { filter: 'callback' })).rows).toHaveLength(0);
+  expect((await listCalls(staff, { filter: 'missed' })).rows[0]?.callback).toBe('responded');
   // Сброшен через 2 секунды: пропущен, но без обращения.
   pbx.known.add('call-e3');
   await deliver(account, incoming('call-e3', '998901110243', { date: nowS() - 2 }));
@@ -297,6 +309,7 @@ test('внутренний номер: занятый называется, не
   await deliver(account, { event: 'call-end', uuid: 'call-j1', direction: 'outbound', caller: '105', callee: '998901110291', date: nowS(), call_duration: '50', dialog_duration: '44' });
   const card = await myCallCard(l1);
   expect(card).toMatchObject({ outcome: 'ticket', needsSummary: true, ticketNumber: f.tickets.aOrg.number });
+  await expect(bindCall(l1, { callId: card!.callId, ticketNumber: 2_147_483_647, summary: 'Не тот номер' })).rejects.toMatchObject({ code: 'already_bound' });
   await bindCall(l1, { callId: card!.callId, ticketNumber: f.tickets.aOrg.number, summary: 'Перезвонил, договорились об обновлении.' });
   expect((await pools.root.query(`select body from hdt_ticket_messages where ticket_id = $1 and source = 'phone'`, [f.tickets.aOrg.ticketId])).rows).toEqual([{ body: 'Перезвонил, договорились об обновлении.' }]);
   expect(await myCallCard(l1)).toBeNull();
@@ -316,4 +329,26 @@ test('карточка звонка обработчиком: без сесси�
   const none = await callCardResponse(staffCtx(f.l1), cardRequest());
   expect(none.status).toBe(200);
   expect(await none.json()).toBeNull();
+});
+
+test('журнал звонков фильтрует до страниц и не теряет 51-й звонок при одинаковом времени', async () => {
+  const f = await seedTwoOrgs();
+  const { accountId } = await pbxAccount();
+  const ctx = staffCtx(f.l1);
+  await pools.root.query(
+    `insert into hdh_calls (account_id,external_call_id,direction,client_number,extension,staff_user_id,status,started_on)
+     select $1, 'ux-' || n, case when n=1 then 'out' else 'in' end, '+998901110277', '105', $2,
+       case when n <= 2 then 'missed' else 'ended' end, now() - interval '2 days'
+     from generate_series(1,52) n`, [accountId, f.l1.userId],
+  );
+  const first = await listCalls(ctx, { q: '105', filter: 'mine' });
+  const next = await listCalls(ctx, { q: '105', filter: 'mine', page: 2 });
+  expect(first.counts).toMatchObject({ all: 52, mine: 52, unbound: 50, missed: 1, callback: 0 });
+  expect(first.hasMore).toBe(true);
+  expect(next.hasMore).toBe(false);
+  expect(new Set([...first.rows, ...next.rows].map((item) => item.callId)).size).toBe(52);
+  expect((await listCalls(ctx, { days: 1 })).rows).toHaveLength(0);
+  expect((await listCalls(ctx, { days: 7, direction: 'out' })).rows).toHaveLength(1);
+  expect((await listCalls(ctx, { q: '77' })).counts.all).toBe(52);
+  expect((await listCalls(ctx, { q: '02' })).rows).toHaveLength(0);
 });

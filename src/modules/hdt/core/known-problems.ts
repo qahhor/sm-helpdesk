@@ -1,5 +1,8 @@
 import 'server-only';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { searchText } from '@/db/search';
+import { ticketSearchNumber } from '@/lib/ticket-ref';
+import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { StaffActor, SystemActor } from '@/db/with-actor';
 import { HdtError } from '../error';
@@ -102,13 +105,27 @@ export async function problemTicketsTx(tx: Tx, problemId: string, opts: { limit?
     .limit(opts.limit ?? 5000);
 }
 
+function ticketConditions(q: string) {
+  const number = ticketSearchNumber(q, true);
+  return number ? [eq(tickets.number, number)] : [...new Set(q.split(/\s+/))].map((word) => searchText(tickets.title, word));
+}
+
+/** Короткая выдача для ручной привязки. При записи условия проверяются ещё раз под блокировкой. */
+export async function linkableProblemTicketsTx(tx: Tx, q: string) {
+  return tx.select({ number: tickets.number, title: tickets.title, orgId: tickets.orgId, status: tickets.status, createdOn: tickets.createdOn })
+    .from(tickets)
+    .where(and(isNull(tickets.knownProblemId), isNull(tickets.mergedIntoId), ne(tickets.status, 'closed'), ne(tickets.orgId, SERVICE_ORG_ID), ...ticketConditions(q)))
+    .orderBy(desc(tickets.createdOn), desc(tickets.number)).limit(10);
+}
+
 /**
  * Страница обращений проблемы для вкладки "Обращения" (план HDP1, часть Г, М1): новые сверху, по limit строк. after:
  * номер последнего обращения прошлой страницы; ключ страницы (момент создания, номер) берётся из его строки, поэтому
  * точность момента до микросекунд не теряется.
  */
-export async function problemTicketsPageTx(tx: Tx, problemId: string, opts: { after: number | null; limit: number }): Promise<ProblemTicketRow[]> {
+export async function problemTicketsPageTx(tx: Tx, problemId: string, opts: { after: number | null; limit: number; q?: string }): Promise<ProblemTicketRow[]> {
   const where = [eq(tickets.knownProblemId, problemId)];
+  if (opts.q) where.push(...ticketConditions(opts.q));
   if (opts.after !== null)
     where.push(sql`(${tickets.createdOn}, -${tickets.number}) < (select c.created_on, -c.number from hdt_tickets c where c.number = ${opts.after})`);
   return tx

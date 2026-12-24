@@ -44,6 +44,15 @@ test('администратор клиента видит и личные об�
   expect(embedded(scopeFor({ ...client, orgRole: 'client_admin' }, 'tickets', keys, now).value).filter_by).toBe(`org_id:=${client.orgId}`);
 });
 
+test('SRCH1: новый ключ проверяет организацию и в ветви автора, право администратора и сотрудника не меняется', () => {
+  const filter = (actor: ClientActor | StaffActor, extendedIndex: boolean) =>
+    embedded(scopeFor(actor, 'tickets', keys, now, { extendedIndex }).value).filter_by;
+  expect(filter(client, true)).toBe(`org_id:=${client.orgId} && (org_visibility:=o000000000000700080000000000000a1 || author_id:=${client.userId})`);
+  expect(filter(client, false)).toBe(`org_id:=${client.orgId} && (visibility:=org || author_id:=${client.userId})`);
+  expect(filter({ ...client, orgRole: 'client_admin' }, true)).toBe(`org_id:=${client.orgId}`);
+  expect(filter(staff, true)).toBeUndefined();
+});
+
 test('решения: клиенту public и clients (веха K0, решение владельца 0188), сотруднику clients и internal', () => {
   expect(embedded(scopeFor(client, 'solutions', keys, now).value).filter_by).toBe('audience:=[public,clients]');
   expect(embedded(scopeFor(staff, 'solutions', keys, now).value).filter_by).toBe('audience:=[clients,internal]');

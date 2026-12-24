@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { containsText } from '@/db/contains';
+import { searchText } from '@/db/search';
 import type { Tx } from '@/db/client';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
@@ -28,20 +29,22 @@ const columns = {
   isEnabled: replyTemplates.isEnabled,
 };
 
+/** Одинаковый отбор для отдельного списка и справочников карточки. */
+export function templateWhere({ q, moduleId }: { q?: string; moduleId?: string | null }) {
+  return and(
+    eq(replyTemplates.isEnabled, true),
+    moduleId ? or(isNull(replyTemplates.moduleId), eq(replyTemplates.moduleId, moduleId)) : isNull(replyTemplates.moduleId),
+    q ? or(containsText(replyTemplates.shortcut, q), searchText(replyTemplates.title, q)) : undefined,
+  );
+}
+
 /** Включённые шаблоны для поля ответа: общие и шаблоны модуля обращения, с поиском по коду и названию. */
 export async function listTemplatesTx(actor: StaffActor, opts: { q?: string; moduleId?: string | null }): Promise<ReplyTemplate[]> {
-  const q = opts.q;
   return withActor(actor, (tx) =>
     tx
       .select(columns)
       .from(replyTemplates)
-      .where(
-        and(
-          eq(replyTemplates.isEnabled, true),
-          opts.moduleId ? or(isNull(replyTemplates.moduleId), eq(replyTemplates.moduleId, opts.moduleId)) : isNull(replyTemplates.moduleId),
-          q ? or(containsText(replyTemplates.shortcut, q), containsText(replyTemplates.title, q)) : undefined,
-        ),
-      )
+      .where(templateWhere(opts))
       .orderBy(asc(replyTemplates.shortcut)),
   );
 }

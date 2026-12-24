@@ -1,4 +1,5 @@
 import 'server-only';
+import { searchRank } from '@/lib/search';
 import { and, asc, desc, eq, getTableColumns, inArray, isNull, isNotNull, or, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
@@ -65,6 +66,18 @@ export async function contactAccess(ctx: StaffContext, onlyCurrent = false) {
   };
 }
 
+/** Поиск участников открывается только команде в активной организации текущего пилота. */
+export async function canChooseParticipant(ctx: StaffContext, orgId: unknown) {
+  const access = await contactAccess(ctx, true);
+  if (!access.team || typeof orgId !== 'string' || !access.pilot.includes(orgId)) return false;
+  return withActor(ctx.actor, async tx => (await careOrgsTx(tx, [orgId])).length === 1);
+}
+
+export function visibleCampaign(ids: string[]) {
+  return sql`not exists(select 1 from jsonb_array_elements(${campaigns.rules}->'rows') as entry
+      where entry->>'orgId' is not null and not (${inArray(sql<string>`entry->>'orgId'`, ids)}))`;
+}
+
 export async function allowedOrgs(tx: Tx, ids: string[], orgId?: string) {
   const orgs = await careOrgsTx(tx, orgId ? ids.filter((id) => id === orgId) : ids);
   if (orgId && !orgs.length) throw new HdtError('not_found');
@@ -100,6 +113,8 @@ export async function contactCommand(ctx: StaffContext, input: unknown, resolve?
 }
 
 const filter = z.strictObject({
+  search: z.string().trim().max(100).optional(),
+  original: z.boolean().optional(),
   personId: z.uuid().optional(),
   orgId: z.uuid().optional(),
   id: z.uuid().optional(),
@@ -148,17 +163,27 @@ export async function contactBoard(ctx: StaffContext, input: unknown,
       const ids = new Set([...owned, ...assigned].map((o) => o.orgId));
       orgs = visible.filter((o) => ids.has(o.orgId));
     }
-    const ids = orgs.filter((o) => !q.category || o.category === q.category).map((o) => o.orgId);
+    // Только доступные организации, до LIMIT каждой ленты. Текст разговора не индексируем.
+    const needle = q.search?.toLowerCase();
+    const ticket = needle?.match(/^(?:sup-|#)?(\d{1,15})$/)?.[1];
+    const matching = orgs.filter(o => (!q.category || o.category === q.category)
+      && (!needle || ticket || searchRank(o.name, needle, q.original ? 'literal' : 'name') !== null));
+    const ids = matching.map(o => o.orgId);
+    const linked = ticket ? tx.select({ id: contacts.contactId }).from(contacts)
+      .innerJoin(tickets, and(eq(contacts.ticketId, tickets.ticketId), eq(contacts.orgId, tickets.orgId)))
+      .where(and(inArray(contacts.orgId, ids), eq(tickets.number, Number(ticket)))) : undefined;
     const tasksOnly = !!(q.result || q.contactLanguage || q.day || q.campaignId || q.taskId || q.status);
     const day = q.day ? new Date(q.day + 'T00:00:00+05:00') : undefined;
+    const duringDay = (column: typeof tickets.firstResponseDueOn | typeof contactTasks.dueOn) => day
+      ? sql`${column}>=${day.toISOString()}::timestamptz and ${column}<${new Date(+day + 86400000).toISOString()}::timestamptz`
+      : undefined;
     const owner = q.mine ? ctx.actor.userId : q.ownerId;
     // Источником срока и уведомлений остаётся само обращение.
     const callbacks =
       !q.id &&
       !q.wrap &&
-      !tasksOnly &&
-      !q.taskId &&
-      !q.status &&
+      !q.result && !q.contactLanguage && !q.campaignId && !q.taskId &&
+      (!q.status || q.status === 'overdue') &&
       (!q.channel || q.channel === 'phone') &&
       (!q.goal || q.goal === 'callback')
         ? await tx
@@ -175,6 +200,9 @@ export async function contactBoard(ctx: StaffContext, input: unknown,
               and(
                 inArray(tickets.orgId, ids),
                 isNotNull(tickets.callbackSlaOn),
+                ticket ? eq(tickets.number, Number(ticket)) : undefined,
+                duringDay(tickets.firstResponseDueOn),
+                q.status === 'overdue' ? sql`${tickets.firstResponseDueOn} < now()` : undefined,
                 isNull(tickets.firstRespondedOn),
                 isNull(tickets.mergedIntoId),
                 isNull(tickets.closedOn),
@@ -199,9 +227,8 @@ export async function contactBoard(ctx: StaffContext, input: unknown,
         ${contactTasks.contactId} in (${tx.select({id:contacts.contactId}).from(contacts)
           .leftJoin(tickets,eq(tickets.ticketId,contacts.ticketId)).where(and(eq(contacts.orgId,q.orgId!),personal))})))` : undefined,
       inArray(contactTasks.orgId, ids),
-      day
-        ? sql`${contactTasks.dueOn}>=${day.toISOString()}::timestamptz and ${contactTasks.dueOn}<${new Date(+day + 86400000).toISOString()}::timestamptz`
-        : undefined,
+      duringDay(contactTasks.dueOn),
+      linked ? or(inArray(contactTasks.contactId, linked), inArray(contactTasks.originId, linked)) : undefined,
       q.contactLanguage ? eq(contactTasks.contactLanguage, q.contactLanguage) : undefined,
       q.result ? eq(contactTasks.result, q.result) : undefined,
       q.taskId ? eq(contactTasks.taskId, q.taskId) : undefined,
@@ -243,6 +270,7 @@ export async function contactBoard(ctx: StaffContext, input: unknown,
             : undefined,
           q.wrap ? and(eq(contacts.status, 'open'), sql`${contacts.answers}->>'wrapOn' is not null`) : undefined,
           q.id ? eq(contacts.contactId, q.id) : undefined,
+          ticket ? eq(tickets.number, Number(ticket)) : undefined,
           q.channel ? eq(contacts.channel, q.channel) : undefined,
           q.goal ? eq(contacts.goal, q.goal) : undefined,
           q.callId ? eq(contacts.callId, q.callId) : undefined,
@@ -374,12 +402,14 @@ export async function contactBoard(ctx: StaffContext, input: unknown,
             .orderBy(desc(contactReviews.version))
         : [];
     return {
+      matches: needle && !ticket ? matching.slice(0, 6).map(o => o.orgId) : [],
       orgs: orgs.map(({ orgId, name, category }) => ({ orgId, name, category })),
       staff: access.staff,
       names: access.names,
       team: access.team,
       current: access.current,
       manager: access.manager,
+      allowCampaigns: access.allowCampaigns,
       cases,
       callbacks: callbacks.slice(0, 50),
       allowDial,

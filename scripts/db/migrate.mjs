@@ -10,6 +10,9 @@ import { resolve } from 'node:path';
 import pg from 'pg';
 import { installPgBoss } from './pgboss.mjs';
 
+// В standalone пакет входит в сборку мигратора. DBA получает план этой версии без запуска миграций.
+export { getRollbackPlans } from 'pg-boss';
+
 // Постоянный номер блокировки: два одновременных запуска миграций выполняются по очереди.
 const LOCK_KEY = 7_403_001;
 const FILE_NAME = /^\d{4}_[a-z0-9_]+\.sql$/;

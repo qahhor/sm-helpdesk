@@ -3,11 +3,10 @@ import { and, asc, desc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm'
 import type { Tx } from '@/db/client';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
-import type { Tag } from '@/modules/hdr/api';
+import { type Tag, tagsByIdTx } from '@/modules/hdr/api';
 import { attachments, lineTransfers, ticketEvents, ticketMessages, ticketReads, tickets } from '../schema';
 import { finalMainNumberTx } from './merged-into';
-import { ticketTagsTx } from './tags';
-import { type TimelineWindow, timelineWindowTx } from './timeline';
+import { agentTimelineTx, type TimelineWindow } from './timeline';
 
 // Модуль hdt, слой core: обращение глазами сотрудника (FR-AG-04, FR-AG-05, UX-A-15; план M3, задача 6).
 // Сотрудник видит всё: заметки, внутренние события, файлы любого состояния (5.3). Скачать можно только чистый файл.
@@ -23,19 +22,25 @@ export type AgentAttachmentRecord = Pick<
   'attachmentId' | 'messageId' | 'uploaderId' | 'fileName' | 'mime' | 'size' | 'scanStatus' | 'scanSignature' | 'isInternal' | 'createdOn'
 >;
 
+const due = sql<boolean>`(${ticketReads.viewLoggedOn} is null or ${ticketReads.viewLoggedOn} < now() - make_interval(mins => ${VIEW_LOG_EVERY_MIN}))`;
+
 /** След доступа к переписке в журнале. Возвращает прошлый визит, не меняя его. */
-export async function logStaffTicketAccessTx(tx: Tx, actor: StaffActor, ticket: Pick<AgentTicketRecord, 'ticketId' | 'orgId' | 'number'>) {
+export async function logStaffTicketAccessTx(
+  tx: Tx,
+  actor: StaffActor,
+  ticket: Pick<AgentTicketRecord, 'ticketId' | 'orgId' | 'number'>,
+  visit?: { seenOn: Date | null; due: boolean },
+) {
   // Чтение обращения сотрудником оставляет след в журнале аудита (аудит 23.11.2026, находка S8), не чаще раза
   // в час на пару сотрудник и обращение. Запись идёт на сервере в транзакции чтения: от действий страницы она
   // не зависит, её нельзя пропустить, отключив скрипты. Отметку "просмотрено" (seen_on) эта запись не трогает.
   // Пора ли писать, читается вместе с отметкой по времени базы: в пределах часа показ строку не пишет (аудит
   // удобства 06.12.2026, П11; план UX7, решение 13). Условие в самой вставке остаётся: два одновременных показа
   // увидят "пора" оба, а запись в журнал сделает только тот, чья вставка изменила строку.
-  const due = sql<boolean>`(${ticketReads.viewLoggedOn} is null or ${ticketReads.viewLoggedOn} < now() - make_interval(mins => ${VIEW_LOG_EVERY_MIN}))`;
-  const [read] = await tx
+  const read = visit ?? (await tx
     .select({ seenOn: ticketReads.seenOn, due })
     .from(ticketReads)
-    .where(and(eq(ticketReads.ticketId, ticket.ticketId), eq(ticketReads.userId, actor.userId)));
+    .where(and(eq(ticketReads.ticketId, ticket.ticketId), eq(ticketReads.userId, actor.userId))))[0];
   if (!read || read.due) {
     const logged = await tx
       .insert(ticketReads)
@@ -72,39 +77,35 @@ export async function readAgentTicketTx(
   modeChanges: { at: Date; from: 'async' | 'live'; to: 'async' | 'live' }[];
 } | null> {
   return withActor(actor, async (tx) => {
-    const [ticket] = await tx.select().from(tickets).where(eq(tickets.number, number)).limit(1);
-    if (!ticket) return null;
-    // Последние записи истории, а не вся переписка (аудит 23.11.2026, находка P11).
-    const window = await timelineWindowTx(tx, ticket.ticketId, limit, { skipCreated: true });
-    const messages = window.messageIds.length === 0 ? [] : await tx
-      .select({
-        messageId: ticketMessages.messageId,
-        authorId: ticketMessages.authorId,
-        authorType: ticketMessages.authorType,
-        body: ticketMessages.body,
-        isInternal: ticketMessages.isInternal,
-        createdOn: ticketMessages.createdOn,
-        isAuto: ticketMessages.isAuto,
-        agentNoteKind: ticketMessages.agentNoteKind,
-        source: ticketMessages.source,
-        aiKind: sql<string | null>`${ticketMessages.aiPayload} ->> 'kind'`,
-      })
-      .from(ticketMessages)
-      .where(inArray(ticketMessages.messageId, window.messageIds))
-      .orderBy(asc(ticketMessages.createdOn), asc(ticketMessages.messageId));
-    const events = window.eventIds.length === 0 ? [] : await tx
-      .select({
-        eventId: ticketEvents.eventId,
-        kind: ticketEvents.kind,
-        actorType: ticketEvents.actorType,
-        actorId: ticketEvents.actorId,
-        payload: ticketEvents.payload,
-        isInternal: ticketEvents.isInternal,
-        createdOn: ticketEvents.createdOn,
-      })
-      .from(ticketEvents)
-      .where(inArray(ticketEvents.eventId, window.eventIds))
-      .orderBy(asc(ticketEvents.createdOn), asc(ticketEvents.eventId));
+    // Последняя передача, отметка визита и теги в порядке постановки на момент чтения обращения.
+    const lastTransfer = tx.select({
+      toLine: lineTransfers.toLine,
+      pickupDueOn: lineTransfers.pickupDueOn,
+      pickedUpOn: lineTransfers.pickedUpOn,
+      createdOn: lineTransfers.createdOn,
+    }).from(lineTransfers).where(eq(lineTransfers.ticketId, tickets.ticketId)).orderBy(desc(lineTransfers.createdOn)).limit(1).as('transfer');
+    const [record] = await tx.select({
+      ticket: tickets,
+      seenOn: ticketReads.seenOn,
+      due,
+      transfer: {
+        toLine: lastTransfer.toLine,
+        pickupDueOn: lastTransfer.pickupDueOn,
+        pickedUpOn: lastTransfer.pickedUpOn,
+        createdOn: lastTransfer.createdOn,
+      },
+      tagIds: sql<string[]>`array(select tag_id from hdt_ticket_tags where ticket_id = ${tickets.ticketId}
+        order by created_on, ticket_tag_id)`,
+    })
+      .from(tickets)
+      .leftJoin(ticketReads, and(eq(ticketReads.ticketId, tickets.ticketId), eq(ticketReads.userId, actor.userId)))
+      .leftJoinLateral(lastTransfer, sql`true`)
+      .where(eq(tickets.number, number))
+      .limit(1);
+    if (!record) return null;
+    const { ticket } = record;
+    const { messages, events, window, lastClientSource, agentMemo, modeChanges } = await agentTimelineTx(tx, ticket.ticketId, limit);
+    const messageIds = messages.map(message => message.messageId);
     const files = await tx
       .select({
         attachmentId: attachments.attachmentId,
@@ -121,42 +122,12 @@ export async function readAgentTicketTx(
       .from(attachments)
       // Файлы показанных сообщений и файлы без сообщения, а не все файлы обращения (аудит удобства 06.12.2026, П7;
       // план UX7, решение 10): файлы сообщений вне окна страница не показывает.
-      .where(and(eq(attachments.ticketId, ticket.ticketId), window.messageIds.length === 0 ? isNull(attachments.messageId) : or(inArray(attachments.messageId, window.messageIds), isNull(attachments.messageId))))
+      .where(and(eq(attachments.ticketId, ticket.ticketId), messageIds.length === 0 ? isNull(attachments.messageId) : or(inArray(attachments.messageId, messageIds), isNull(attachments.messageId))))
       .orderBy(asc(attachments.createdOn), asc(attachments.attachmentId));
-    const [lastTransfer] = await tx
-      .select({ toLine: lineTransfers.toLine, pickupDueOn: lineTransfers.pickupDueOn, pickedUpOn: lineTransfers.pickedUpOn, createdOn: lineTransfers.createdOn })
-      .from(lineTransfers)
-      .where(eq(lineTransfers.ticketId, ticket.ticketId))
-      .orderBy(desc(lineTransfers.createdOn))
-      .limit(1);
-    const transfer = lastTransfer;
-    const seenOn = await logStaffTicketAccessTx(tx, actor, ticket);
+    const seenOn = await logStaffTicketAccessTx(tx, actor, ticket, record);
     const mergedIntoNumber = await finalMainNumberTx(tx, ticket.mergedIntoId);
-    const tags = (await ticketTagsTx(tx, [ticket.ticketId])).get(ticket.ticketId) ?? [];
-    // Записка второй линии, источник последнего сообщения клиента и смены режима одним запросом (план HDT1, М8): три
-    // подзапроса по индексам сообщений и событий обращения, без трёх отдельных обходов в базу.
-    // Смены режима всей истории, а не только окна: режим на момент старого сообщения (веха CA, CH-53).
-    const sideResult = await tx.execute<{ memo_body: string | null; memo_on: Date | string | null; last_client_source: string | null; modes: { at: string; payload: Record<string, unknown> | null }[] | null }>(sql`
-      select memo.body as memo_body, memo.created_on as memo_on,
-             (select m.source from hdt_ticket_messages m
-               where m.ticket_id = ${ticket.ticketId} and m.author_type = 'client'
-               order by m.created_on desc limit 1) as last_client_source,
-             (select coalesce(json_agg(json_build_object('at', e.created_on, 'payload', e.payload) order by e.created_on), '[]'::json)
-                from (select created_on, payload from hdt_ticket_events
-                       where ticket_id = ${ticket.ticketId} and kind = 'mode'
-                       order by created_on limit 500) e) as modes
-        from (select 1) one
-        left join lateral (select m.body, m.created_on from hdt_ticket_messages m
-                            where m.ticket_id = ${ticket.ticketId} and m.author_type = 'agent' and m.agent_note_kind = 'handoff_memo'
-                            order by m.created_on desc limit 1) memo on true`);
-    const side = sideResult.rows[0];
-    const memo = side?.memo_body != null && side.memo_on != null ? { body: side.memo_body, createdOn: new Date(side.memo_on) } : null;
-    const modeOf = (value: unknown) => (value === 'live' ? 'live' : 'async') as 'async' | 'live';
-    const modeChanges = (side?.modes ?? []).map((r) => {
-      const payload = (r.payload ?? {}) as Record<string, unknown>;
-      return { at: new Date(r.at), from: modeOf(payload.from), to: modeOf(payload.to) };
-    });
-    const lastClient = side?.last_client_source != null ? { source: side.last_client_source } : undefined;
+    const tagsById = await tagsByIdTx(tx, record.tagIds);
+    const tags = record.tagIds.flatMap(id => tagsById.get(id) ?? []);
     return {
       ticket,
       messages,
@@ -164,12 +135,12 @@ export async function readAgentTicketTx(
       attachments: files,
       seenOn,
       window,
-      transfer: transfer ?? null,
+      transfer: record.transfer,
       mergedIntoNumber,
       tags,
-      agentMemo: memo ?? null,
+      agentMemo,
       // Сообщений клиента ещё нет: обращение создано первым сообщением, источник у самого обращения.
-      lastClientSource: lastClient?.source ?? ticket.source,
+      lastClientSource: lastClientSource ?? ticket.source,
       modeChanges,
     };
   });

@@ -3,7 +3,7 @@ import { runCli } from '@/cli/commands';
 import type { SystemActor } from '@/db/with-actor';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { createDraftArticle, readPublishedSolution } from '@/modules/hdk/api/articles';
-import { regulationMatrix } from '@/modules/hdk/api/regulations';
+import { publishedChecklists, regulationMatrix } from '@/modules/hdk/api/regulations';
 import { bindRegulation, listRegulations, regulationForTicket, transferPlaybooks } from '@/modules/hdk/api/regulations';
 import { getPlaybook, savePlaybook } from '@/modules/hdr/api';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
@@ -74,6 +74,7 @@ test('перенос: черновик регламента на каждую п
   expect((await pools.root.query(`select count(*)::int as n from hdk_published where type = 'regulation'`)).rows[0].n).toBe(0);
   expect(await audit('kb.regulation_bound')).toHaveLength(2);
   // Экран памяток: привязки с заголовком черновика, не опубликованы, с памяткой-источником.
+  expect(await publishedChecklists(staffCtx(f.l1), 'ru')).toEqual([]);
   const listed = await listRegulations(staffCtx(f.l1));
   expect(listed).toEqual([
     { number: Number(bug.number), title: bug.title, published: false, moduleId: reports, type: 'bug', sourcePlaybookId: bug.source_playbook_id },
@@ -108,6 +109,11 @@ test('обращение: опубликованный регламент мод
   const [first, second, third] = await regulationMatrix(l1, { locale: 'uz', pairs: [
     { moduleId: reports, type: 'bug' }, { moduleId: stock, type: 'bug' }, { moduleId: reports, type: 'question' },
   ] });
+  const checklists = await publishedChecklists(l1, 'uz');
+  expect(checklists.find((item) => item.moduleId === reports && item.type === 'bug')).toMatchObject({
+    number: Number(moduleBug.number), locale: 'ru', items: ['Уточнён период отчёта'],
+  });
+  expect(checklists.every((item) => !('doc' in item))).toBe(true);
   expect(first).toMatchObject({ kind: 'regulation', general: false, locale: 'ru' });
   expect(second).toMatchObject({ kind: 'regulation', general: true });
   expect(third).toBeNull();

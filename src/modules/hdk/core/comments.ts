@@ -1,4 +1,5 @@
 import 'server-only';
+import { searchText } from '@/db/search';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
@@ -78,7 +79,7 @@ export async function shownCommentsTx(tx: Tx, articleNumber: number, locale: Loc
 }
 
 /** Комментарии, ждущие модерации, в пространствах, где у сотрудника уровень 3. Старый первым. */
-export async function pendingCommentsTx(tx: Tx, spaceIds: readonly string[]): Promise<PendingComment[]> {
+export async function pendingCommentsTx(tx: Tx, spaceIds: readonly string[], q?: string): Promise<PendingComment[]> {
   if (spaceIds.length === 0) return [];
   const rows = await tx
     .select({
@@ -93,7 +94,9 @@ export async function pendingCommentsTx(tx: Tx, spaceIds: readonly string[]): Pr
     })
     .from(kbComments)
     .innerJoin(kbArticles, eq(kbArticles.articleId, kbComments.articleId))
-    .where(and(eq(kbComments.status, 'pending'), inArray(kbArticles.spaceId, [...spaceIds])))
+    .where(and(eq(kbComments.status, 'pending'), inArray(kbArticles.spaceId, [...spaceIds]),
+      q ? searchText(sql`concat_ws(' ',${kbComments.articleNumber},${kbComments.authorName},${kbComments.body},
+        (select p.title from hdk_published p where p.article_id = ${kbComments.articleId} and p.locale = ${kbComments.locale}))`,q) : undefined))
     .orderBy(kbComments.createdOn, kbComments.commentId)
     .limit(COMMENTS_PAGE_LIMIT);
   return rows;

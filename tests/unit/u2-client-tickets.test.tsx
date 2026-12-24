@@ -37,10 +37,24 @@ test('О3: от 1024 px строки таблицей с заголовком "�
   expect(out).toMatch(/<span data-turn="client" class="[^"]*\bfont-bold\b[^"]*\btext-link\b[^"]*">Ваш ход<\/span>/);
 });
 
-test('без колонок (главная): прежние строки без заголовка таблицы', () => {
-  const out = renderToStaticMarkup(<TicketList items={[item]} />);
+test('без колонок (главная): видны действие клиента и время, вся строка ведёт в обращение', () => {
+  const out = renderToStaticMarkup(<TicketList items={[{ ...item, turn: { ...item.turn, action: 'Ответить' } }]} />);
+  expect(out).toContain('Ответить');
+  expect(out).toContain('сегодня 11:05');
+  expect(out.match(/<a /g)).toHaveLength(1);
   expect(out).not.toContain('data-ticket-head');
   expect(out).not.toContain('laptop:grid-cols-ticket-row');
+});
+
+test('в списке личное обращение отмечено отдельно, ход клиента пояснён действием', () => {
+  const row = { ...item, privateLabel: 'Личное', turn: { ...item.turn, action: 'Ответить' } };
+  const out = renderToStaticMarkup(
+    <TicketList items={[row]} columns={{ number: '№', title: 'Тема', status: 'Статус', turn: 'Чей ход', when: 'Обновлено' }} />,
+  );
+  expect(out).toContain('Ответить');
+  expect(out).toContain('Личное');
+  expect(out).toContain('data-status="waiting_customer"');
+  expect(out.match(/<a /g)).toHaveLength(1);
 });
 
 test('О1: "Мои" и "Организации" переключателем над фильтрами, без списка "Чьи обращения" в форме', () => {

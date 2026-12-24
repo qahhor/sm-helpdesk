@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isHdrError, saveTemplate } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { queryFor, readFilters } from './directory';
 import { type TemplateValues, templateValuesOf } from './template-values';
 
 // Сохранение шаблона ответа (FR-AG-06). Права и данные проверяет модуль hdr. Удача: переход на экран с итогом.
@@ -51,5 +52,6 @@ export async function saveTemplateAction(_previous: TemplateFormState, form: For
     }
     return { values, error: t(error.code === 'forbidden' || error.code === 'not_found' ? error.code : 'invalid_input') };
   }
-  redirect(`${page}?done=saved`);
+  const filters = readFilters(Object.fromEntries(form));
+  redirect(page + queryFor(filters, { done: 'saved', savedCode: values.shortcut.trim().toLowerCase() }));
 }

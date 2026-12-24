@@ -105,6 +105,7 @@ const auditQuery = z
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),
     action: z.enum(AUDIT_ACTIONS).optional(),
+    actorType: z.enum(['staff', 'client', 'agent', 'system']).optional(),
     actorId: z.string().trim().min(1).max(100).optional(),
     // Вид объекта из закрытого перечня (план HDC1, шаг 7; К5), а не любой шаблон.
     objectType: z.enum(AUDIT_OBJECT_TYPES).optional(),
@@ -193,6 +194,7 @@ function auditWhere(q: AuditQuery) {
     q.action ? eq(auditLog.action, q.action) : undefined,
     // Чтения скрыты, если их не просят флажком; отбор по самому действию чтения показывает его и без флажка.
     !q.action && q.reads !== 'show' ? notInArray(auditLog.action, [...AUDIT_READ_ACTIONS]) : undefined,
+    q.actorType ? eq(auditLog.actorType, q.actorType) : undefined,
     q.actorId ? eq(auditLog.actorId, q.actorId) : undefined,
     q.objectType ? eq(auditLog.objectType, q.objectType) : undefined,
     q.objectId ? eq(auditLog.objectId, q.objectId) : undefined,

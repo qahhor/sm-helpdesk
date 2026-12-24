@@ -196,6 +196,16 @@ test('отказ сервера по существу (400): повторов н
   expect(h.live()).toEqual([]);
 });
 
+test('после изменения вложений сбрасывается отказ по прежнему набору файлов', async () => {
+  const h = harness([{ kind: 'refused', status: 409, code: 'file_unavailable', keep: false }]);
+  h.sender.submit('Отчёт');
+  await h.flush();
+  expect(h.last()?.refused?.code).toBe('file_unavailable');
+  h.sender.drop();
+  expect(h.last()).toMatchObject({ phase: 'idle', refused: null, retryStatus: null, unsent: null });
+  expect(h.live()).toEqual([]);
+});
+
 test('истёкший вход (401): повторов нет, но текст на устройстве остаётся до входа', async () => {
   const h = harness([{ kind: 'refused', status: 401, code: null, keep: true }]);
   h.sender.submit('Вопрос');

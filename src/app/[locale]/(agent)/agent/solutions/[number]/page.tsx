@@ -1,3 +1,5 @@
+import { Archive, ArrowLeft, BookOpen, ClipboardCheck, Download, Eye, History as HistoryIcon, Settings2, Stamp } from 'lucide-react';
+import { STATE_TONE } from '../../kb/_flow/tones';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { after } from 'next/server';
 import { publicCopyPath } from '@/modules/hdk/api/public';
@@ -13,7 +15,7 @@ import { reviewPage } from '@/modules/hdk/api/review-page';
 import { solutionEditorState, solutionLanguages, staffArticleLinks } from '@/modules/hdk/api/editor';
 import { translationView } from '@/modules/hdk/api/translations';
 import { getContextLinks } from '@/modules/hdk/api/context-help';
-import { listBlocks } from '@/modules/hdk/api/reusable';
+import { documentBlockNames, listBlocks } from '@/modules/hdk/api/reusable';
 import { lockStatus } from '@/modules/hdk/api/locks';
 import { solutionSourceThreads } from '@/modules/hdk/api/from-ticket';
 import { canBindSolutionSignatures, solutionSignatures } from '@/modules/hdk/api/signatures';
@@ -212,6 +214,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
     metrics: load(() => articleMetrics(staff, { articleIds: [state.articleId], periodDays: period })),
     spaces: load(() => visibleSections(staff)),
     blocks: load(() => listBlocks(staff)),
+    documentBlocks: load(() => documentBlockNames(staff, state.current.doc)),
     // Теги у статьи, а не у языка: только на экране оригинала.
     tags: started(Promise.all([original ? run(() => listTags(staff)) : Promise.resolve([]), original ? run(() => articleTags(staff, { number: state.number })) : Promise.resolve([])])),
     notes: started(Promise.all([run(() => listNotes(staff, { number: state.number })), run(() => listStaffDirectory(staff))])),
@@ -248,6 +251,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   // Веха K1, задачи 1 и 6: повторно используемые блоки для выбора и заставки. Вставить можно действующий блок с
   // аудиторией не уже статьи (база проверит то же); названия нужны для всех видимых блоков, уже стоящих в документе.
   const kbBlocks = await getTranslations('agent.kb.blocks');
+  const quickSearch = await getTranslations('quickSearch');
   const kbPaste = await getTranslations('agent.kb.paste');
   const audienceRank = (audience: string) => (KB_AUDIENCES as readonly string[]).indexOf(audience);
   const visibleBlocks = await loads.blocks;
@@ -264,7 +268,10 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
           .map(([code]) => s(`locales.${code as Locale}`))
           .join(', '),
       })),
-    names: Object.fromEntries(visibleBlocks.map((block) => [block.blockId.toLowerCase(), block.name])),
+    names: {
+      ...Object.fromEntries(visibleBlocks.map((block) => [block.blockId.toLowerCase(), block.name])),
+      ...await loads.documentBlocks,
+    },
     blockPath: `/${locale}/agent/kb/blocks`,
     labels: {
       title: kbBlocks('picker.title'),
@@ -275,6 +282,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       insert: kbBlocks('picker.insert'),
       close: kbBlocks('picker.close'),
       notPublished: kbBlocks('picker.notPublished'),
+      loading: quickSearch('loading'),
+      retry: quickSearch('retry'),
     },
   };
   // Ссылки на статьи в предпросмотре (веха K1, задача 1): заголовки опубликованных копий, видимых сотруднику.
@@ -330,6 +339,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
     item.round === flow.review.round && item.kind === 'step' && item.state === 'requested') : undefined;
   const f = await getTranslations('agent.kb.flow');
   const flowReviewers = flow?.canSubmit ? await reviewersFor(staff, { number: state.number, locale: state.locale, step: 1 }) : [];
+  const desk = await getTranslations('agent.kb.desk');
   const inFlow = flow !== null && IN_FLOW.has(flow.version.state);
   const flowNames = Object.fromEntries(directory.map((person) => [person.userId, person.name]));
   const completedFlow = flowDone === 'scheduled' && flow?.version.state === 'published' ? 'published' : flowDone;
@@ -341,7 +351,9 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
     ) : null;
   const flowPanels = flow ? (
     <>
-      <FlowBar data={flow} reviewers={flowReviewers} back="editor" />
+      <div id="kb-approval" tabIndex={-1} className="min-w-0 scroll-mt-header">
+        <FlowBar data={flow} reviewers={flowReviewers} back="editor" />
+      </div>
       {flow.review.comments.length > 0 && <ReviewNotes data={flow} names={flowNames} userId={staff.actor.userId} back="editor" />}
     </>
   ) : null;
@@ -606,45 +618,87 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
     close: (await getTranslations('common'))('close'),
     released: k('lock.released', { name: '{name}' }),
   };
+  const workspace = state.canWrite && !inFlow;
+  const adminSolution = staff.actor.staffRole === 'admin' && state.type === 'solution';
+  const archiveAvailable = state.canPublish && published && !state.archived && !translation;
+  const editorLinks = [
+    { id: 'kb-content', label: desk('contents'), Icon: BookOpen },
+    ...(workspace ? [
+      { id: 'kb-settings', label: desk('setup'), Icon: Settings2 },
+      { id: 'kb-readiness', label: desk('ready'), Icon: ClipboardCheck },
+    ] : []),
+    ...(flow ? [{ id: 'kb-approval', label: desk('publish'), Icon: Stamp }] : []),
+    { id: 'kb-versions', label: desk('history'), Icon: HistoryIcon },
+    ...(adminSolution && archiveAvailable ? [{ id: 'kb-archive', label: t('settings.knowledge.desk.archive'), Icon: Archive }] : []),
+    ...(published && !state.archived ? [{ id: 'kb-export', label: desk('export'), Icon: Download }] : []),
+  ];
   const basedOn = state.current.state === 'draft' && state.current.basedOnVersionId ? state.versions.find((version) => version.versionId === state.current.basedOnVersionId) : undefined;
 
   return (
     <>
-      <PageHeader
-        title={title}
-        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title'), href: '/agent/solutions' }, { label: s('numberLabel', { number: state.number }) }]}
-        breadcrumbsLabel={t('breadcrumbs')}
-        action={
-          <div className="flex flex-wrap gap-2">
-            <Link href={`/agent/solutions/${state.number}/preview${lang ? '?lang=' + state.locale : ''}`} className={buttonVariants({ variant: 'secondary' })}>
-              {s('preview.open')}
-            </Link>
-            {publicCopy && <a href={publicCopy} className={buttonVariants({ variant: 'secondary' })}>{discoveryLabels('openArticle')}</a>}
+      <div className="max-tablet:[&_h1]:basis-full">
+        <PageHeader
+          title={title}
+          breadcrumbs={[{ label: k('list.title'), href: '/agent/kb' }, { label: s('title'), href: '/agent/solutions' }, { label: '#' + state.number }]}
+          breadcrumbsLabel={t('breadcrumbs')}
+          action={
+            <div className="flex max-w-full flex-wrap gap-2">
+              {adminSolution && (
+                <Link href="/agent/settings/knowledge" className={buttonVariants({ variant: 'ghost' })}>
+                  <ArrowLeft aria-hidden className="size-4" />{t('settings.knowledge.desk.manage')}
+                </Link>
+              )}
+              <Link href={`/agent/solutions/${state.number}/preview${lang ? '?lang=' + state.locale : ''}`} className={buttonVariants({ variant: 'secondary' })}>
+                <Eye className="size-4" aria-hidden />{s('preview.open')}
+              </Link>
+              {publicCopy && <a href={publicCopy} className={buttonVariants({ variant: 'secondary' })}>{discoveryLabels('openArticle')}</a>}
+            </div>
+          }
+        />
+      </div>
+      <div className="flex min-w-0 flex-col gap-4">
+        <Card className="flex min-w-0 flex-col gap-3 p-3 tablet:p-4">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="solution-labels">
+            <span className="text-sm text-secondary-foreground">{discoveryLabels('audience', { value: audiences(state.audience) })}</span>
+            {pendingReview && flow && <span className="text-sm text-secondary-foreground">{discoveryLabels('waiting', { step: pendingReview.step, total: flow.review.policy.steps })}</span>}
+            {state.agentDraft && !published && <AgentMark label={t('aiStaff.mark')} />}
+            {state.agentDraft?.revisesNumber && (
+              <Link href={`/agent/solutions/${state.agentDraft.revisesNumber}`} className="text-sm text-link underline underline-offset-2">
+                {t('aiStaff.revises', { ref: s('numberLabel', { number: state.agentDraft.revisesNumber }) })}
+              </Link>
+            )}
+            {inFlow && flow && !state.archived && <StatusLabel tone={STATE_TONE[flow.version.state]}>{f(`states.${flow.version.state}`)}</StatusLabel>}
+            {(!inFlow || published || state.archived) && <StatusLabel tone={state.archived ? 'orange' : published ? 'green' : 'gray'}>
+              {s(`statuses.${state.archived ? 'archived' : published ? 'published' : 'draft'}`)}
+            </StatusLabel>}
+            {state.current.state === 'draft' && published && <StatusLabel tone="blue">{s('hasChanges')}</StatusLabel>}
+            {basedOn && published && (
+              <span className="text-sm text-secondary-foreground" data-testid="draft-over-published">
+                {v('overPublished', { number: basedOn.number })}
+              </span>
+            )}
+            <span className="text-sm text-secondary-foreground max-tablet:sr-only">{s('languageOf', { language: s(`locales.${state.locale}`) })}</span>
           </div>
-        }
-      />
-      <div className="flex flex-col gap-4">
-        {published && !state.archived && <ExportActions target="article" number={state.number} locale={state.locale} />}
-        <div className="flex flex-wrap items-center gap-2" data-testid="solution-labels">
-          <span className="text-sm text-secondary-foreground">{discoveryLabels('audience', { value: audiences(state.audience) })}</span>
-          {pendingReview && flow && <span className="text-sm text-secondary-foreground">{discoveryLabels('waiting', { step: pendingReview.step, total: flow.review.policy.steps })}</span>}
-          {state.agentDraft && !published && <AgentMark label={t('aiStaff.mark')} />}
-          {state.agentDraft?.revisesNumber && (
-            <Link href={`/agent/solutions/${state.agentDraft.revisesNumber}`} className="text-sm text-link underline underline-offset-2">
-              {t('aiStaff.revises', { ref: s('numberLabel', { number: state.agentDraft.revisesNumber }) })}
-            </Link>
+          <LanguageTabs number={state.number} current={state.locale} languages={state.languages} />
+          {adminSolution && workspace && !state.archived && !readOnlyPublished && !otherHolder && (
+            <div className="flex flex-wrap items-center gap-3 rounded-control bg-card-soft p-3 text-sm">
+              <div className="min-w-0 flex-1 basis-64">
+                <p className="font-semibold">{t('settings.knowledge.desk.check')}</p>
+                <p className="mt-1 text-secondary-foreground">{t('settings.knowledge.desk.checkHint')}</p>
+              </div>
+              <a href="#kb-readiness" className={buttonVariants({ variant: 'secondary' })}>
+                <ClipboardCheck aria-hidden className="size-4" />{t('settings.knowledge.desk.readiness')}
+              </a>
+            </div>
           )}
-          <StatusLabel tone={state.archived ? 'orange' : published ? 'green' : 'gray'}>
-            {s(`statuses.${state.archived ? 'archived' : published ? 'published' : 'draft'}`)}
-          </StatusLabel>
-          {state.current.state === 'draft' && published && <StatusLabel tone="blue">{s('hasChanges')}</StatusLabel>}
-          {basedOn && published && (
-            <span className="text-sm text-secondary-foreground" data-testid="draft-over-published">
-              {v('overPublished', { number: basedOn.number })}
-            </span>
-          )}
-          <span className="text-sm text-secondary-foreground">{s('languageOf', { language: s(`locales.${state.locale}`) })}</span>
-        </div>
+          <nav aria-label={desk('jump')} className="grid grid-cols-2 gap-1 border-t border-border pt-2 tablet:flex tablet:flex-wrap">
+            {editorLinks.map(({ id, label, Icon }) => (
+              <a key={id} href={'#' + id} className="inline-flex min-h-control-small min-w-0 items-center gap-1.5 rounded-control px-1 text-xs font-medium wrap-anywhere text-link hover:bg-selected tablet:px-2 tablet:text-sm focus-visible:ring-2 focus-visible:ring-ring">
+                <Icon aria-hidden className="size-4 shrink-0" />{label}
+              </a>
+            ))}
+          </nav>
+        </Card>
         {done === 'restored' && (
           <FocusNotice className="scroll-mt-header" dropParams={RESULT_PARAMS}>
             <Alert tone="success">{s('versions.restored')}</Alert>
@@ -701,7 +755,6 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             <Alert tone="info">{t('ticket.code.solutionTaken')}</Alert>
           </FocusNotice>
         )}
-        <LanguageTabs number={state.number} current={state.locale} languages={state.languages} />
         {draftAi === 'pending' && (
           <DraftAiWatch number={state.number} locale={state.locale} text={threads.length > 0 ? s('fromTicket.pending') : ad('pending')}
             texts={{ status: { failed: ad('status.failed'), limited: ad('status.limited'), unavailable: ad('status.unavailable'), disabled: ad('status.disabled'), skipped: ad('status.skipped') }, overdue: ad('overdue') }}
@@ -751,7 +804,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
           // Версия на согласовании: только чтение (ТЗ 18.9 "Пока статья на проверке, текст не меняется").
           <div className="flex flex-col gap-4" data-testid="solution-in-flow" data-state={flow.version.state}>
             <Alert tone="info">{s('flowLocked', { state: f(`states.${flow.version.state}`) })}</Alert>
-            <Card className="flex flex-col gap-3 p-4">
+            <Card id="kb-content" tabIndex={-1} className="flex scroll-mt-header flex-col gap-3 p-4">
               <SectionTitle>{flow.version.title || s('untitled')}</SectionTitle>
               <DocView doc={flow.version.doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} videoFrames />
             </Card>
@@ -816,7 +869,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
           />
         ) : (
           <>
-            <Card className="p-4">
+            <Card id="kb-content" tabIndex={-1} className="scroll-mt-header p-4">
               <DocView doc={state.current.doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} videoFrames />
             </Card>
             {sidePanels}
@@ -854,10 +907,13 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
           )}
         </div>
 
- {state.canPublish && published && !state.archived && !translation && (
-          <form action={archiveAction} className="flex flex-wrap items-center gap-3" data-testid="solution-archive">
+        {archiveAvailable && (
+          <form id="kb-archive" tabIndex={-1} action={archiveAction} className="flex scroll-mt-header flex-wrap items-center gap-3 rounded-control border border-border bg-card p-4" data-testid="solution-archive">
             <input type="hidden" name="number" value={state.number} />
-            <p className="text-sm text-secondary-foreground">{s('archive.hint')}</p>
+            <div className="min-w-0 flex-1 basis-64 text-sm">
+              <h2 className="flex items-center gap-2 font-semibold"><Archive className="size-4" aria-hidden />{t('settings.knowledge.desk.archive')}</h2>
+              <p className="mt-1 text-secondary-foreground">{s('archive.hint')}</p>
+            </div>
             {/* Снятие с портала необратимо для клиентов до новой публикации: отдельная отметка, браузер не отправит форму без неё. */}
             <label className="flex items-center gap-2 text-sm">
               <Checkbox name="confirm" required />
@@ -1025,26 +1081,34 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
           }}
         />
 
-        <History
-          number={state.number}
-          locale={state.locale}
-          versions={state.versions.map((version) => ({
-            versionId: version.versionId,
-            number: version.number,
-            state: version.state,
-            title: version.title,
-            isMachine: version.isMachine,
-            modified: d.dateTime(version.modifiedOn),
-            changeNote: version.changeNote,
-            productVersion: version.productVersion,
-          }))}
-          canWrite={state.canWrite}
-          canPublish={state.canPublish && !state.archived}
-          followUpReviewers={followUpReviewers.map((m) => ({ userId: m.userId, name: m.name }))}
-          labels={historyLabels}
-          versionLabels={versionLabels}
-          filePath={filePath}
-        />
+        {published && !state.archived && (
+          <Card id="kb-export" tabIndex={-1} className="flex scroll-mt-header flex-wrap items-center justify-between gap-3 p-4">
+            <SectionTitle>{desk('export')}</SectionTitle>
+            <ExportActions target="article" number={state.number} locale={state.locale} />
+          </Card>
+        )}
+        <div id="kb-versions" tabIndex={-1} className="min-w-0 scroll-mt-header">
+          <History
+            number={state.number}
+            locale={state.locale}
+            versions={state.versions.map((version) => ({
+              versionId: version.versionId,
+              number: version.number,
+              state: version.state,
+              title: version.title,
+              isMachine: version.isMachine,
+              modified: d.dateTime(version.modifiedOn),
+              changeNote: version.changeNote,
+              productVersion: version.productVersion,
+            }))}
+            canWrite={state.canWrite}
+            canPublish={state.canPublish && !state.archived}
+            followUpReviewers={followUpReviewers.map((m) => ({ userId: m.userId, name: m.name }))}
+            labels={historyLabels}
+            versionLabels={versionLabels}
+            filePath={filePath}
+          />
+        </div>
       </div>
     </>
   );

@@ -55,6 +55,7 @@ export type SearchSpec = {
   /** Одна строка на значение поля (поле с facet); несколько полей через запятую: одна строка на их сочетание. */
   groupBy?: string;
   perPage: number;
+  page?: number;
   numTypos?: number;
   splitJoinTokens?: 'off' | 'fallback' | 'always';
   dropTokensThreshold?: number;
@@ -71,6 +72,7 @@ export type SearchHitId = {
   textMatch: number;
   /** Сколько слов запроса совпало (text_match_info.tokens_matched). */
   tokensMatched: number;
+  layout?: boolean;
 };
 
 export type SearchResult = { hits: SearchHitId[]; found: number };
@@ -84,6 +86,8 @@ export type SearchFallback = { kind: 'fallback'; reason: SearchFailure };
 
 export interface SearchReader {
   readonly name: 'typesense' | 'postgres' | 'stub';
+  /** При открытом выключателе проверить область до подготовки вариантов поиска. */
+  blocked?(scope: ScopedKey, searches: readonly SearchSpec[]): boolean;
   /** Поиски одним вызовом. Все поиски должны идти в коллекции области ключа. */
   searchIds(scope: ScopedKey, searches: readonly SearchSpec[], opts: { timeoutMs: number }): Promise<SearchIds | SearchFallback>;
 }

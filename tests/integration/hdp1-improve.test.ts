@@ -149,6 +149,9 @@ test('Г, М1: карточка без списка обращений; обра
   const second = await problemTickets(l2, { number, after: first.next });
   expect(second.items).toHaveLength(11);
   expect(second.next).toBeNull();
+  const q = 'sup-' + f.tickets.bOrg.number;
+  expect((await problemTickets(l2, { number, q })).items.map((t) => t.number)).toEqual([f.tickets.bOrg.number]);
+  expect((await listProblemsPage(l2, { q })).items.map((p) => p.number)).toEqual([number]);
   const all = [...first.items, ...second.items].map((t) => t.number);
   expect(new Set(all).size).toBe(61);
   // Новые сверху, самое старое (организация Б) последним; испорченный курсор даёт первую страницу.
@@ -161,6 +164,15 @@ test('Г, М1: карточка без списка обращений; обра
 test('Г, М2: список проблем отдаётся страницами по 50 со следующей страницей', async () => {
   const tag = `Страницы ${Date.now()}`;
   for (let i = 0; i < 55; i++) await createProblem(l2, { internalTitle: `${tag} ${i}` });
+  const drafts = await listProblemsPage(l2, { q: tag, status: 'draft', kind: 'bug', visibility: 'hidden' });
+  expect(drafts.items).toHaveLength(0);
+  expect(drafts.counts.investigating).toBe(55);
+  expect((await listProblemsPage(l2, { q: tag, visibility: 'shown' })).items).toHaveLength(0);
+  const impact = { q: tag.split(' ').reverse().join(' '), sort: 'impact' };
+  const top = await listProblemsPage(l2, impact);
+  const rest = await listProblemsPage(l2, { ...impact, after: top.next });
+  expect(rest.counts.investigating).toBe(55);
+  expect(new Set([...top.items, ...rest.items].map((p) => p.number)).size).toBe(55);
   const first = await listProblemsPage(l2, { q: tag });
   expect(first.items).toHaveLength(50);
   expect(first.next).not.toBeNull();

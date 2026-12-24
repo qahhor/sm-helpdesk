@@ -2,8 +2,9 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { bindCall, callFromTicket, isHdhError } from '@/modules/hdh/api/calls';
+import { bindCall, callFromTicket, isHdhError, previewCallTarget } from '@/modules/hdh/api/calls';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { callHref, callLocation, ticketInput } from './journal';
 
 // Телефония в рабочем месте (веха C6; ТЗ 19.14 "Карточка входящего звонка", CH-46, CH-47, CH-51; решение 0271).
 // Карточка читается от имени сотрудника по сигналу потока событий; разбор и звонок из обращения проверяет модуль hdh.
@@ -19,14 +20,12 @@ export type BindState = { done?: true; error?: string } | null;
 export async function bindCallAction(_previous: BindState, form: FormData): Promise<BindState> {
   const staff = await requireStaffActor(LINE);
   const notClient = form.get('notClient') === '1';
-  const ticket = String(form.get('ticketNumber') ?? '')
-    .trim()
-    .replace(/^SUP-/i, '');
+  const ticket = ticketInput(String(form.get('ticketNumber') ?? ''));
   try {
     await bindCall(staff, {
       callId: String(form.get('callId') ?? ''),
       notClient,
-      ticketNumber: notClient || ticket === '' ? null : ticket,
+      ticketNumber: notClient ? null : ticket,
       summary: String(form.get('summary') ?? ''),
     });
     return { done: true };
@@ -52,20 +51,18 @@ export async function callFromTicketAction(form: FormData): Promise<void> {
   redirect(`/${locale}/agent/tickets/SUP-${Number(number) || ''}?${outcome}`);
 }
 
-/** Разбор звонка из раздела "Звонки" (проверка C6): к обращению или "не клиент", итог в адресе. */
-export async function bindFromListAction(form: FormData): Promise<void> {
+/** Предпросмотр не меняет обращение и не отмечает его прочитанным. */
+export async function previewTargetAction(input: string) {
   const staff = await requireStaffActor(LINE);
+  const number = ticketInput(input);
+  return number ? previewCallTarget(staff, number) : null;
+}
+
+export async function bindFromListAction(previous: BindState, form: FormData): Promise<BindState> {
+  const result = await bindCallAction(previous, form);
+  if (!result?.done) return result;
   const locale = await getLocale();
-  const notClient = form.get('notClient') === '1';
-  const ticket = String(form.get('ticketNumber') ?? '')
-    .trim()
-    .replace(/^SUP-/i, '');
-  let outcome = 'done=bound';
-  try {
-    await bindCall(staff, { callId: String(form.get('callId') ?? ''), notClient, ticketNumber: notClient || ticket === '' ? null : ticket });
-  } catch (error) {
-    if (!isHdhError(error)) throw error;
-    outcome = `error=${error.code}`;
-  }
-  redirect(`/${locale}/agent/calls?filter=unbound&${outcome}`);
+  const params = Object.fromEntries(['q', 'days', 'direction', 'filter', 'page'].map((key) => [key, String(form.get(key) ?? '')]));
+  const path = callHref(callLocation(params));
+  redirect(`/${locale}${path}${path.includes('?') ? '&' : '?'}done=bound`);
 }

@@ -292,3 +292,14 @@ test("ListPage с колонкой раздела: путь и заголово�
   expect(out).toMatch(/href="\/agent\/kb"[^>]*aria-current="page"/);
   expect(out).toContain('data-testid="kb-list"');
 });
+
+test("настройки: совпадение в начале названия выше упоминания в описании, доступные разделы заданы вызывающим кодом", () => {
+  const items = [
+    { label: "Сотрудники", text: "Роли и почта" },
+    { label: "Почта", text: "Адреса поддержки SMTP" },
+  ];
+  expect(searchSettings(items, "почта")).toEqual([items[1], items[0]]);
+  expect(searchSettings(items, "а".repeat(100))).toEqual([]);
+  expect(searchSettings(items, "smtp адреса")).toEqual([items[1]]);
+  expect(searchSettings(items.slice(0, 1), "SMTP")).toEqual([]);
+});

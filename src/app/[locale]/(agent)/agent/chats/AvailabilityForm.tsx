@@ -31,7 +31,7 @@ export function AvailabilityForm({ value, labels, onSaved }: { value: string; la
     });
   };
   return (
-    <form action={setAvailabilityAction} className="flex min-w-0 flex-wrap items-center gap-1">
+    <form action={setAvailabilityAction} className="flex min-w-0 max-w-full flex-wrap items-center gap-1">
       <label htmlFor="chat-status" className="sr-only">
         {labels.label}
       </label>
@@ -48,7 +48,7 @@ export function AvailabilityForm({ value, labels, onSaved }: { value: string; la
           {labels.apply}
         </SubmitButton>
       )}
-      <span role="status" className="text-xs text-secondary-foreground empty:hidden" data-availability-state="">
+      <span role="status" className={cn('basis-full text-end text-xs empty:hidden', state === 'failed' ? 'text-destructive-on-bg' : 'text-secondary-foreground')} data-availability-state="">
         {pending ? labels.saving : state ? labels[state] : ''}
       </span>
     </form>

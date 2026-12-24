@@ -6,7 +6,7 @@ import 'server-only';
 // src/wiring.ts, как справочник контактов. Шаблон без проверки отправляется как раньше.
 
 /** Строка очереди с адресатом-пользователем: шаблон, получатель и данные письма. */
-export type MailAccessInput = { template: string; userId: string; payload: Record<string, unknown> };
+export type MailAccessInput = { template: string; userId: string; payload: Record<string, unknown>; ticketId?: string | null; messageId?: string | null };
 /** Истина: получателю всё ещё можно отправить это письмо. */
 export type MailAccessCheck = (input: MailAccessInput) => Promise<boolean>;
 

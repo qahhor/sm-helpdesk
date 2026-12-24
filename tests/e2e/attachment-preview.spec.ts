@@ -30,12 +30,16 @@ test('кабинет: миниатюра открывает окно просм�
   );
   await page.goto(`/ru/tickets/SUP-${ticket!.number}`);
   // PDF: ссылка скачивания и "Открыть PDF" на новой вкладке во встроенном просмотрщике браузера (выбор владельца 14.12).
-  await expect(page.getByRole('link', { name: 'акт.pdf' })).toHaveAttribute('href', `/api/attachments/${pdf!.attachment_id}`);
+  await expect(page.getByRole('link', { name: 'акт.pdf', exact: true })).toHaveAttribute('href', `/api/attachments/${pdf!.attachment_id}`);
   const openPdf = page.getByRole('link', { name: 'Открыть PDF' });
   await expect(openPdf).toHaveAttribute('href', `/api/attachments/${pdf!.attachment_id}?inline=1`);
   await expect(openPdf).toHaveAttribute('target', '_blank');
   const thumb = page.locator(`[data-image-preview="${file!.attachment_id}"]`);
   await expect(thumb).toHaveAttribute('href', `/api/attachments/${file!.attachment_id}`);
+  await page.getByRole('link', { name: 'Файлы (2)' }).click();
+  await expect(page.locator('#ticket-files')).toBeFocused();
+  await page.getByRole('link', { name: 'К файлу накладная.png' }).click();
+  await expect(page.locator(`#file-${file!.attachment_id}`)).toBeFocused();
   await thumb.click();
   const viewer = page.getByRole('dialog', { name: 'накладная.png' });
   await expect(viewer).toBeVisible();

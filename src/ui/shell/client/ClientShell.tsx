@@ -53,7 +53,7 @@ export async function ClientShell({
       >
         {t('common.skipToContent')}
       </a>
-      <header className="sticky top-0 z-header flex h-header shrink-0 items-center gap-2 bg-header px-4 text-header-foreground">
+      <header className="sticky top-0 z-header flex h-header shrink-0 items-center gap-1 bg-header px-2 text-header-foreground tablet:gap-2 tablet:px-4">
         <Link href="/" prefetch={false} className="inline-flex min-h-11 min-w-11 items-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {/* С организацией в шапке на телефоне не хватает места: название продукта читает программа экранного доступа. */}
           <Logo onDark live withProductName hideProductNameOnPhone={Boolean(org)} />
@@ -73,6 +73,7 @@ export async function ClientShell({
               light: t('common.theme.light'),
               dark: t('common.theme.dark'),
               system: t('common.theme.system'),
+              appearance: t.raw('common.theme.appearance'),
             }}
           />
           {chat}

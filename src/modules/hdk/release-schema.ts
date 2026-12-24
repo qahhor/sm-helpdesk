@@ -44,3 +44,10 @@ export const releaseItemTranslations = pgTable('hdk_release_item_translations', 
   locale: text('locale').$type<Locale>().notNull(),
   text: text('text').notNull(),
 }, (t) => [primaryKey({ columns: [t.itemId, t.locale] })]);
+
+export const releaseLinks = pgTable('hdk_release_links', {
+  linkId: uuid('link_id').primaryKey().default(sql`uuidv7()`),
+  releaseId: uuid('release_id').notNull(),
+  devTaskId: uuid('dev_task_id'),
+  ticketId: uuid('ticket_id'),
+});

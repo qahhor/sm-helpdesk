@@ -199,7 +199,7 @@ async function perform(
       // обращения на начало макроса: чужое изменение посреди макроса даёт ей changed, свои действия изменением не считаются.
       const draft = await loadDraft(ctx, number);
       const posted = await postStaffMessage(ctx, { number, body: action.text, internal: true, seenVersion: seenVersion ?? versions.atStart });
-      if (draft && draft.body !== '') await saveDraft(ctx, { number, body: draft.body, internal: draft.internal });
+      if (draft && draft.body !== '') await saveDraft(ctx, { number, body: draft.body, internal: draft.internal, mentionPicks: draft.mentionPicks });
       return posted.ok ? done() : refused('changed');
     }
     case 'reply_template': {

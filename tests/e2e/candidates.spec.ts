@@ -41,6 +41,10 @@ test('кандидат стал черновиком, опубликован п�
 
   await page.goto('/ru/agent/candidates');
   await expect(page.getByTestId('agent-candidates')).toBeVisible();
+  await page.locator('#candidates-q').fill('SUP-' + sourceNumber);
+  await page.getByRole('search', { name: 'Отбор кандидатов' }).getByRole('button', { name: 'Показать' }).click();
+  await expect(page.getByTestId('agent-candidates').locator('tbody tr')).toHaveCount(1);
+  await expect(page.getByTestId('agent-candidates')).toContainText(title);
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await fits(page), `${width}`).toBe(true);
@@ -102,6 +106,8 @@ test('отклонение кандидата спрашивает подтве�
   await dialog.getByLabel('Причина отклонения').selectOption({ label: 'Слишком частный случай' });
   await dialog.getByRole('button', { name: 'Отклонить' }).click();
   await expect(page.getByText('Кандидат отклонён')).toBeVisible();
+  await expect(page.getByText('Слишком частный случай', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('candidate-reject-open')).toHaveCount(0);
   expect(await dbRows(`select status, reject_reason from hda_solution_candidates where candidate_id = $1`, [row!.candidate_id])).toEqual([{ status: 'rejected', reject_reason: 'too_specific' }]);
   expect(await seriousAxe(page)).toEqual([]);
 });

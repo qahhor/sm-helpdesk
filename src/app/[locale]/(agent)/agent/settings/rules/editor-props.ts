@@ -2,7 +2,7 @@ import 'server-only';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { AI_HANDOFF_REASONS } from '@/modules/hdt/api/ai';
 import type { StaffContext } from '@/modules/hdu/api';
-import { builtinRule, RULE_NAME_MAX, type RuleRecord, ruleOptions } from '@/modules/hdw/api';
+import { builtinRule, MAX_ACTIONS, MAX_CONDITIONS, RULE_NAME_MAX, type RuleRecord, ruleOptions } from '@/modules/hdw/api';
 import { draftKey } from '@/ui/draft-key';
 import { editorDraftLabels } from '@/ui/automation/editor-draft-labels';
 import type { RuleEditorLabels, RuleEditorOptions } from './RuleEditor';
@@ -69,6 +69,9 @@ export async function ruleEditorProps(staff: StaffContext, rule: RuleRecord | nu
   /** Шаблон с подстановкой, которую заполняет редактор: {n}, {name}, {count}. */
   const template = (key: string, ...names: string[]) => r(key, Object.fromEntries(names.map((name) => [name, `{${name}}`])));
   const labels: RuleEditorLabels = {
+    ui: r.raw('ui'),
+    maxActions: MAX_ACTIONS,
+    maxConditions: MAX_CONDITIONS,
     name: e('name'),
     nameHint: e('nameHint'),
     when: e('when'),

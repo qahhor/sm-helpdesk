@@ -81,11 +81,16 @@ test('организация по телефону участника, явны�
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   expect(await seriousAxe(page)).toEqual([]);
 
+  const assignee = main(page).getByLabel('Исполнитель', { exact: true });
+  await expect(assignee).toHaveValue('');
+  await main(page).getByRole('button', { name: 'Назначить себе' }).click();
+  const assigned = await assignee.inputValue();
+  expect(assigned).toBeTruthy();
   await submit.click();
   await expect(page).toHaveURL(/\/ru\/agent\/tickets\/SUP-\d+\?done=created/);
   const number = Number(/SUP-(\d+)/.exec(page.url())?.[1]);
-  const [ticket] = await dbRows<{ author_id: string; org_id: string; intake_channel: string }>(`select author_id, org_id, intake_channel from hdt_tickets where number = $1`, [number]);
-  expect(ticket).toEqual({ author_id: callerRow!.user_id, org_id: callerRow!.org_id, intake_channel: 'phone' });
+  const [ticket] = await dbRows<{ author_id: string; org_id: string; intake_channel: string; assignee_id: string }>(`select author_id, org_id, intake_channel, assignee_id from hdt_tickets where number = $1`, [number]);
+  expect(ticket).toEqual({ author_id: callerRow!.user_id, org_id: callerRow!.org_id, intake_channel: 'phone', assignee_id: assigned });
   await context.close();
 });
 
@@ -100,6 +105,15 @@ test('поля под "Подробнее" раскрываются и сохр�
   await expect(main(page).getByLabel('Приоритет')).toHaveValue('');
   await expect(main(page).getByLabel('Кто видит')).toHaveValue('org');
   await expect(main(page).getByLabel('Язык ответов клиенту')).toHaveValue('ru');
+  await main(page).getByLabel('Влияние на работу').selectOption('blocker');
+  await expect(main(page).locator('[data-priority="p1"]')).toBeVisible();
+  await main(page).getByLabel('Приоритет').selectOption('p2');
+  await expect(main(page).locator('[data-priority="p2"]')).toBeVisible();
+  await main(page).getByText('Подробнее', { exact: true }).click();
+  await main(page).getByRole('button', { name: /Доступ клиента/ }).click();
+  await expect(main(page).getByLabel('Кто видит')).toBeFocused();
+  await main(page).getByLabel('Кто видит').selectOption('private');
+  await expect(main(page).getByRole('button', { name: /Доступ клиента/ })).toContainText('Автор и администраторы организации');
   expect(await seriousAxe(page)).toEqual([]);
   await context.close();
 });

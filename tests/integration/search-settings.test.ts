@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, expect, test } from 'vitest';
-import { prepareSearchIndex, runSearchSync, type SearchIndexWriter, SearchWriteError } from '@/modules/hdc/api';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import * as log from '@/lib/log';
+import { prepareSearchIndex, rateKey, runSearchSync, type SearchIndexWriter, SearchWriteError } from '@/modules/hdc/api';
 import { runSearchReindexJob, searchReconcile, setSearchJobWriterForTests } from '@/worker/search-jobs';
 import { MemoryJobQueue, setJobQueueForTests, createStubSearch, type StubSearch } from '@/modules/hdc/testing';
 import { cleanupSuggestMisses, maskQuery, noteSuggestOutcome, suggestMisses } from '@/modules/hdk/api/misses';
@@ -7,6 +8,7 @@ import { saveSearchSetting, searchSettingsText } from '@/modules/hdk/api/search-
 import { suggestForClient } from '@/modules/hdk/api/suggest';
 import { registerSearch } from '@/worker/search';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
+import { countQueriesDuring } from './helpers/bulk';
 import { asActor, pools, system } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
 
@@ -68,6 +70,82 @@ test('пустые подсказки: один клиент за сутки п�
   const other = await clientCtx(f.bUser);
   await noteSuggestOutcome(other.actor, { sessionId: '00000000-0000-7000-8000-0000000000ff', text: 'не печатается накладная склада', locale: 'ru', moduleId: null, found: false });
   expect((await pools.root.query(`select count(*)::int as n from hdk_suggest_misses`)).rows[0].n).toBe(21);
+});
+
+test('два одновременных первых запроса одной пустой сессии расходуют обе квоты один раз', async () => {
+  const { actor } = await clientCtx((await seedTwoOrgs()).aUser);
+  const input = { sessionId: crypto.randomUUID(), text: 'не открывается отчёт', locale: 'ru', moduleId: null, found: false } as const;
+  const user = rateKey('kb-miss:user', actor.userId);
+  const org = rateKey('kb-miss:org', actor.orgId);
+  const check = async () => {
+    const misses = await pools.root.query('select miss_id from hdk_suggest_misses where session_id = $1', [input.sessionId]);
+    expect(misses.rows).toHaveLength(1);
+    const counters = await pools.root.query('select code, hits from hdc_rate_limits where code in ($1, $2)', [user, org]);
+    expect(Object.fromEntries(counters.rows.map(r => [r.code, r.hits]))).toEqual({ [user]: 1, [org]: 1 });
+  };
+  await Promise.all([
+    noteSuggestOutcome(actor, input),
+    noteSuggestOutcome(actor, { ...input, sessionId: input.sessionId.toUpperCase(), text: 'отчёт не загрузился' }),
+  ]);
+  await check();
+  await noteSuggestOutcome(actor, { ...input, text: 'отчёт за октябрь' });
+  await check();
+});
+
+test('ошибка счётчика организации сохраняет попытку пользователя и не создаёт пустую сессию', async () => {
+  const { actor } = await clientCtx((await seedTwoOrgs()).aUser);
+  const sessionId = crypto.randomUUID();
+  const user = rateKey('kb-miss:user', actor.userId);
+  const org = rateKey('kb-miss:org', actor.orgId);
+  // Следующий hits + 1 в текущем окне вызовет переполнение integer только для этой организации.
+  const maxHits = 2_147_483_647;
+  await pools.root.query('insert into hdc_rate_limits (code, window_on, hits) values ($1, now(), $2)', [org, maxHits]);
+  const event = vi.spyOn(log, 'logEvent');
+  try {
+    await noteSuggestOutcome(actor, { sessionId, text: 'не открывается отчёт', locale: 'ru', moduleId: null, found: false });
+    expect(event).toHaveBeenCalledWith('warn', 'kb.miss_record_failed', { code: '22003' });
+  } finally {
+    event.mockRestore();
+  }
+  const counters = await pools.root.query('select code, hits from hdc_rate_limits where code in ($1, $2)', [user, org]);
+  expect(Object.fromEntries(counters.rows.map(r => [r.code, r.hits]))).toEqual({ [user]: 1, [org]: maxHits });
+  expect((await pools.root.query('select miss_id from hdk_suggest_misses where session_id = $1', [sessionId])).rows).toEqual([]);
+});
+
+test('ошибка внешнего ключа при записи пустой сессии сохраняет обе попытки, в журнале только код', async () => {
+  const { actor } = await clientCtx((await seedTwoOrgs()).aUser);
+  const sessionId = crypto.randomUUID();
+  const event = vi.spyOn(log, 'logEvent');
+  try {
+    await noteSuggestOutcome(actor, { sessionId, text: 'закрытый текст запроса', locale: 'ru', moduleId: crypto.randomUUID(), found: false });
+    expect(event).toHaveBeenCalledWith('warn', 'kb.miss_record_failed', { code: '23503' });
+  } finally {
+    event.mockRestore();
+  }
+  expect((await pools.root.query('select miss_id from hdk_suggest_misses where session_id = $1', [sessionId])).rows).toEqual([]);
+  const user = rateKey('kb-miss:user', actor.userId);
+  const org = rateKey('kb-miss:org', actor.orgId);
+  const counters = await pools.root.query('select code, hits from hdc_rate_limits where code in ($1, $2)', [user, org]);
+  expect(Object.fromEntries(counters.rows.map(r => [r.code, r.hits]))).toEqual({ [user]: 1, [org]: 1 });
+});
+
+test('уточнение пустой подсказки за одну команду меняет только свою строку и сохраняет маску', async () => {
+  const f = await seedTwoOrgs();
+  const { actor } = await clientCtx(f.aUser);
+  const first = { sessionId: crypto.randomUUID(), text: 'не открывается отчёт', locale: 'ru', moduleId: null, found: false } as const;
+  const second = { ...first, sessionId: crypto.randomUUID() };
+  await noteSuggestOutcome(actor, first);
+  await noteSuggestOutcome(actor, second);
+  let queries = 0;
+  await countQueriesDuring(() => noteSuggestOutcome(actor, { ...first, locale: 'en', text: 'invoice number 123456' }), () => queries++);
+  expect(queries).toBe(1);
+  const rows = async () => (await pools.root.query('select session_id, locale, query_text from hdk_suggest_misses')).rows;
+  const unchanged = { session_id: second.sessionId, locale: 'ru', query_text: second.text };
+  expect(await rows()).toEqual(expect.arrayContaining([
+    { session_id: first.sessionId, locale: 'en', query_text: 'invoice number ***' }, unchanged,
+  ]));
+  await noteSuggestOutcome(actor, { ...first, found: true });
+  expect(await rows()).toEqual([unchanged]);
 });
 
 test('настройки, сохранённые при поиске через PostgreSQL, доходят до Typesense при включении и переиндексации', async () => {

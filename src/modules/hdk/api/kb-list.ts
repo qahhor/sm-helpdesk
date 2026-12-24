@@ -5,7 +5,7 @@ import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import type { StaffContext } from '@/modules/hdc/api';
 import type { FlowListColumns } from '../core/flow-list';
-import { kbListTx, type KbListRow } from '../core/kb-list';
+import { KB_LIST_STATES, kbListTx, type KbListRow } from '../core/kb-list';
 import { levelsTx, type Names, type SectionRow, sectionsOfSpacesTx, spaceByCodeTx, spacesTx, spaceTextsTx } from '../core/spaces';
 import { HdkError, parseOrThrow } from '../error';
 import { ARTICLE_TYPES, type ArticleStatus, type ArticleType, KB_LIST_LIMIT, KB_LIST_QUERY_MAX, type KbLanguageState, SPACE_CODE_PATTERN, type SpaceAudience } from '../pref';
@@ -16,6 +16,7 @@ import { ARTICLE_TYPES, type ArticleStatus, type ArticleType, KB_LIST_LIMIT, KB_
 // (core/flow-list.ts). Фильтры приходят из адреса страницы и
 // проходят схему; организация и пользователь не берутся из запроса (владелец это фильтр по видимым статьям).
 
+export { KB_LIST_STATES };
 export type { KbLanguageState } from '../pref';
 
 export type VisibleSpace = {
@@ -55,12 +56,14 @@ function requireStaff(ctx: StaffContext): void {
 }
 
 const listInput = z.strictObject({
+  state: z.enum(KB_LIST_STATES).optional(),
   spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
   sectionId: z.uuid().optional(),
   type: z.enum(ARTICLE_TYPES).optional(),
   locale: z.enum(LOCALES).optional(),
   ownerId: z.uuid().optional(),
   q: z.string().trim().max(KB_LIST_QUERY_MAX).optional(),
+  original: z.boolean().optional(),
   needsVerification: z.boolean().optional(),
   /** План HDK2, У15: курсор следующей страницы из ответа прежней. */
   after: z.string().max(40).optional(),
@@ -120,7 +123,9 @@ export async function listKbArticles(ctx: StaffContext, input: unknown = {}): Pr
  * Страница списка статей (план HDK2, У15; ТЗ 8.11): KB_LIST_LIMIT строк после курсора after и курсор следующей
  * страницы (null: дальше строк нет).
  */
-export async function listKbArticlesPage(ctx: StaffContext, input: unknown = {}): Promise<{ rows: KbArticleRow[]; next: string | null }> {
+export async function listKbArticlesPage(ctx: StaffContext, input: unknown = {}, options: { lookahead?: boolean } = {}): Promise<{
+  rows: KbArticleRow[]; next: string | null; onlyRemainingNumber?: number;
+}> {
   requireStaff(ctx);
   const data = parseOrThrow(listInput, input);
   const cursor = data.after ? CURSOR.exec(data.after) : null;
@@ -133,19 +138,21 @@ export async function listKbArticlesPage(ctx: StaffContext, input: unknown = {})
     const found = await kbListTx(
       tx,
       {
+        ...(data.state ? { state: data.state } : {}),
         ...(space ? { spaceId: space.spaceId } : {}),
         ...(data.sectionId ? { sectionId: data.sectionId } : {}),
         ...(data.type ? { type: data.type } : {}),
         ...(data.locale ? { locale: data.locale } : {}),
         ...(data.ownerId ? { ownerId: data.ownerId } : {}),
-        ...(data.q ? { q: data.q } : {}),
+        ...(data.q ? { q: data.q, original: data.original } : {}),
         ...(data.needsVerification ? { needsVerification: true } : {}),
       },
-      { ...(cursor ? { after: { micros: cursor[1]!, number: Number(cursor[2]) } } : {}), limit: KB_LIST_LIMIT + 1 },
+      { ...(cursor ? { after: { micros: cursor[1]!, number: Number(cursor[2]) } } : {}), limit: KB_LIST_LIMIT + (options.lookahead ? 2 : 1) },
     );
     const rows = found.slice(0, KB_LIST_LIMIT);
     const next = found.length > KB_LIST_LIMIT ? cursorOf(rows[rows.length - 1]!) : null;
-    return { next, rows: rows.map((row) => {
+    const tail = options.lookahead && found.length === KB_LIST_LIMIT + 1 ? { onlyRemainingNumber: found[KB_LIST_LIMIT]!.number } : {};
+    return { next, ...tail, rows: rows.map((row) => {
       const home = bySpace.get(row.spaceId);
       const outcomes = row.helpedCount + row.notHelpedCount;
       return {

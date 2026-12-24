@@ -16,7 +16,7 @@ import {
 } from './types';
 
 // Заглушка Typesense в памяти процесса (план W6, задача 1): тесты и машина разработчика. Ищет по свёрнутым словам
-// (fold.ts) с опечатками до 1 правки для слов от 4 знаков и до 2 от 7, последнее слово запроса как начало слова,
+// (fold.ts) с опечатками до 1 правки для слов от 4 знаков и до 2 от 8, последнее слово запроса как начало слова,
 // применяет вложенный в ключ фильтр и условие запроса. Переключатель "сломать фильтр" отключает вложенный фильтр:
 // так тесты проверяют второй слой изоляции (строки читаются под RLS). Курирование: закреплённые документы ставятся
 // первыми, вложенный фильтр к ним применяется, как с filter_curated_hits: true.
@@ -40,8 +40,8 @@ function distance(a: string, b: string, limit: number): number {
 
 function tokenMatches(query: string, word: string, prefix: boolean, numTypos: number): boolean {
   if (query === word || (prefix && word.startsWith(query))) return true;
-  if (/^\d+$/.test(query)) return false;
-  const allowed = Math.min(numTypos, query.length >= 7 ? 2 : query.length >= 4 ? 1 : 0);
+  if (/\d/.test(query) || /\d/.test(word)) return false;
+  const allowed = Math.min(numTypos, query.length >= 8 ? 2 : query.length >= 4 ? 1 : 0);
   if (allowed === 0) return false;
   if (prefix && word.length > query.length && distance(query, word.slice(0, query.length), allowed) <= allowed) return true;
   return distance(query, word, allowed) <= allowed;
@@ -136,7 +136,7 @@ export function createStubSearch(): StubSearch {
     }
     // Как drop_tokens_threshold 1 по умолчанию: слова отбрасываются, только если со всеми словами ничего нет. Остаются
     // документы с наибольшим числом совпавших слов.
-    const best = Math.max(0, ...scored.map((x) => x.matched));
+    const best = spec.dropTokensThreshold === 0 ? queryWords.length : Math.max(0, ...scored.map((x) => x.matched));
     scored.splice(0, scored.length, ...scored.filter((x) => x.matched === best || spec.q === '*'));
     scored.sort((a, b) => b.matched - a.matched || a.doc.id.localeCompare(b.doc.id));
     // Курирование: закреплённые документы первыми, если правило совпало с запросом.
@@ -155,7 +155,7 @@ export function createStubSearch(): StubSearch {
         })
       : ordered;
     return {
-      hits: grouped.slice(0, spec.perPage).map((s) => ({ id: s.doc.id, textMatch: s.matched * 1000, tokensMatched: s.matched })),
+      hits: grouped.slice(((spec.page ?? 1) - 1) * spec.perPage, (spec.page ?? 1) * spec.perPage).map((s) => ({ id: s.doc.id, textMatch: s.matched * 1000, tokensMatched: s.matched })),
       found: grouped.length,
     };
   }

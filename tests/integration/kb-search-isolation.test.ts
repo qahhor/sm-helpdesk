@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { SystemActor } from '@/db/with-actor';
 import { runSearchSync, type SearchReader } from '@/modules/hdc/api';
 import { MemoryJobQueue, setJobQueueForTests, createStubSearch, setSearchForTests, setSearchKeysForTests, type StubSearch } from '@/modules/hdc/testing';
-import { createDraftArticle } from '@/modules/hdk/api/articles';
+import { createDraftArticle, readPublishedSolution } from '@/modules/hdk/api/articles';
 import { solutionEditorState } from '@/modules/hdk/api/editor';
 import { searchKb, suggestTitles } from '@/modules/hdk/api/kb-search';
 import { publicSearchKb, publicSuggestTitles } from '@/modules/hdk/api/public';
@@ -123,6 +123,31 @@ test('выдача: статья один раз с лучшей частью, "
     expect(numbers(await searchKb(client, { text: 'рекламация', locale: 'ru' })), path).toEqual([a.number]);
     expect((await searchKb(client, { text: 'я', locale: 'ru' })).articles, path).toEqual([]);
   });
+});
+
+test('SRCH1: доступ изменён между поиском и открытием, отставший индекс не возвращает статью и подсказку', async () => {
+  const title = 'Передача ведомости';
+  const item = await article(title, [p('Закрытый контрольный абзац.')], 'clients');
+  const client = await clientCtx(f.aUser);
+  await runSearchSync(system, stub);
+  setSearchForTests(stub);
+  setSearchKeysForTests({ client: 'stub-client-search-key', staff: 'stub-staff-search-key' });
+  const query = { text: title, locale: 'ru' } as const;
+  const prefix = { prefix: 'Передача', locale: 'ru' } as const;
+  const initial = await searchKb(client.actor, query);
+  expect(numbers(initial)).toEqual([item.number]);
+  expect((await suggestTitles(client.actor, prefix)).map(s => s.number)).toEqual([item.number]);
+  const open = { number: initial.articles[0]!.number, locale: 'ru' };
+  await pools.root.query("update hdk_articles set audience = 'internal' where article_id = $1", [item.articleId]);
+  stub.breakFilter(true);
+  const before = stub.calls;
+  expect(await readPublishedSolution(client, open)).toBeNull();
+  const result = await searchKb(client.actor, query);
+  expect(stub.calls).toBeGreaterThan(before);
+  expect(result.articles).toEqual([]);
+  expect(result.hits).toEqual([]);
+  expect(await suggestTitles(client.actor, prefix)).toEqual([]);
+  expect(await readPublishedSolution(staffCtx(f.care), open)).toMatchObject({ title });
 });
 
 test('сотрудник с уровнем 0 не находит статью пространства ни поиском, ни подсказкой', async () => {

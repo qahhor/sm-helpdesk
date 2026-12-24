@@ -1,3 +1,5 @@
+import { compileSearch } from '@/lib/search';
+
 // Поиск автора обращения за клиента в уже загруженном списке участников (аудит удобства 06.12.2026, Р-8; план UX8,
 // решение 7): имя и почта без учёта регистра, телефон по цифрам. Первой и второй линии номер приходит маской
 // (+998 90 *** ** 17, план C7, решение 13): ищутся только видимые цифры, скрытые не угадываются.
@@ -23,11 +25,17 @@ export function filterAuthors(members: AuthorOption[], query: string, selected: 
   const needle = query.trim().toLowerCase();
   if (needle === '') return members;
   const digits = digitsOf(needle);
+  const rank = compileSearch(needle, 'name');
   return members.filter(
     (member) =>
       member.value === selected ||
-      member.name.toLowerCase().includes(needle) ||
+      rank(member.name) !== null ||
       (member.email?.toLowerCase().includes(needle) ?? false) ||
       (digits.length >= PHONE_DIGITS_MIN && member.phone !== null && phoneGroups(member.phone).some((group) => group.includes(digits))),
-  );
+  ).sort((a,b) => (rank(a.name) ?? 0) - (rank(b.name) ?? 0));
+}
+
+/** Участник с изменившимся именем мог перейти через границу страницы. */
+export function appendAuthors(previous: AuthorOption[], page: AuthorOption[]): AuthorOption[] {
+  return [...new Map([...previous, ...page].map((member) => [member.value, member])).values()];
 }

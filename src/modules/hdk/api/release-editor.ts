@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
@@ -8,6 +8,7 @@ import { type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { releaseIdeaIdsTx, visibleIdeaNumbersTx } from '@/modules/hdi/api/board';
 import { problemNumbersTx, releaseProblemIdsTx } from '@/modules/hdp/api/agent-drafts';
 import { activeModuleIdsTx } from '@/modules/hdr/api';
+import { releaseLinksTx, saveReleaseLinksTx } from '../core/release-links';
 import { HdkError } from '../error';
 import { emptyReleaseTranslations, releaseDraftInput, type ReleaseDraft, type ReleaseDraftInput } from '../release-draft';
 import { releaseItems, releaseItemTranslations, releases, releaseTranslations } from '../release-schema';
@@ -22,13 +23,6 @@ export async function hasHiddenReleaseArticlesTx(tx: Tx, releaseId: string): Pro
   const rows = await tx.execute(sql`select 1 from hdk_release_items i where i.release_id=${releaseId}::uuid
     and i.article_id is not null and not exists (select from hdk_articles a where a.article_id=i.article_id) limit 1`);
   return rows.rows.length > 0;
-}
-
-export async function listEditorReleases(ctx: StaffContext) {
-  if (!canEditReleases(ctx)) throw new HdkError('forbidden');
-  return withActor(ctx.actor, (tx) => tx.select({
-    releaseId: releases.releaseId, version: releases.version, releasedAt: releases.releasedAt, status: releases.status,
-  }).from(releases).orderBy(desc(releases.releasedAt), desc(releases.releaseId)));
 }
 
 export async function getReleaseDraft(ctx: StaffContext, input: unknown): Promise<ReleaseDraft> {
@@ -51,7 +45,7 @@ export async function getReleaseDraft(ctx: StaffContext, input: unknown): Promis
     if (!row) throw new HdkError('not_found');
     const ideaNumbers = await visibleIdeaNumbersTx(tx, row.items.flatMap((i) => i.ideaId ? [i.ideaId] : []));
     const problemNumbers = await problemNumbersTx(tx, row.items.flatMap((i) => i.problemId ? [i.problemId] : []));
-    return { ...row, readOnlyLinks: await hasHiddenReleaseArticlesTx(tx, row.releaseId), translations: { ...emptyReleaseTranslations(), ...row.translations },
+    return { ...row, links: await releaseLinksTx(tx, row.releaseId), readOnlyLinks: await hasHiddenReleaseArticlesTx(tx, row.releaseId), translations: { ...emptyReleaseTranslations(), ...row.translations },
       items: row.items.map(({ ideaId, problemId, ...i }) => ({
         ...i, ideaNumber: ideaId ? ideaNumbers.get(ideaId) ?? null : null, problemNumber: problemId ? problemNumbers.get(problemId) ?? null : null,
         texts: { ...{ ru: '', uz: '', en: '' }, ...i.texts },
@@ -113,7 +107,8 @@ export async function saveReleaseDraft(ctx: StaffContext, input: unknown): Promi
           .map((locale) => ({ itemId, locale, text: d.items[position].texts[locale] })));
         if (texts.length) await tx.insert(releaseItemTranslations).values(texts);
       }
-      await writeAudit(tx, { action: 'kb.release_draft_saved', objectType: 'kb_release', objectId: releaseId, diff: { revision: row.revision } });
+      const links = d.links ? await saveReleaseLinksTx(tx, releaseId, d.links) : {};
+      await writeAudit(tx, { action: 'kb.release_draft_saved', objectType: 'kb_release', objectId: releaseId, diff: { revision: row.revision, ...links } });
       return row;
     });
   } catch (error) {

@@ -1,162 +1,189 @@
-import { localizedTitle } from '@/i18n/page-metadata';
+import { ArrowLeft, ArrowRight, ClipboardCheck, Eye, FileText, Plus, Search, Settings2 } from 'lucide-react';
+import Form from 'next/form';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
+import { isLocale, LOCALES } from '@/i18n/locales';
+import { Link } from '@/i18n/navigation';
+import { localizedTitle } from '@/i18n/page-metadata';
 import { aiDailyLimitSetting } from '@/modules/hda/api/settings';
 import { aiAuthoringSetting } from '@/modules/hdk/api/ai-authoring';
+import { KB_LIST_QUERY_MAX, KB_LEVELS } from '@/modules/hdk/api/constants';
+import { KB_LIST_STATES, listKbArticlesPage, visibleSections } from '@/modules/hdk/api/kb-list';
 import { allowedDomainsSetting } from '@/modules/hdk/api/publish';
 import { POPULAR_QUERIES_MAX, POPULAR_QUERY_MAX, popularQueriesSetting } from '@/modules/hdk/api/popular-queries';
 import { currentProductVersionSetting } from '@/modules/hdk/api/screenshots';
 import { requireStaffActor } from '@/modules/hdu/api';
-import { Alert } from '@/ui/components/alert';
-
+import { buttonVariants } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
+import { Checkbox } from '@/ui/components/checkbox';
 import { Input } from '@/ui/components/input';
-import { Card, CardContent } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { Select } from '@/ui/components/select';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
-import { Textarea } from '@/ui/components/textarea';
-import { settingsNav } from '../sections';
-import { saveAiAuthoringAction, saveAiLimitAction, saveAllowedDomainsAction, savePopularQueriesAction, saveProductVersionAction } from './actions';
+import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { Checkbox } from '@/ui/components/checkbox';
+import { STATE_TONE } from '../../kb/_flow/tones';
+import { spaceName } from '../../kb/spaces/names';
+import { settingsNav } from '../sections';
+import { Preference } from './Preference';
+import { directoryHref, directoryQuery, type Query, resultPage } from './view';
 
 export const generateMetadata = localizedTitle('agent.settings.knowledge.title');
+const path = '/agent/settings/knowledge';
 
-// "Решения" (план M5, задача 4; FR-SOL-04): разрешённые домены ссылок. Ссылка решения на другой домен не публикуется
-// вовсе; ссылки внутрь портала разрешены всегда. Пустой список: внешние ссылки не публикуются. Там же суточный предел
-// вызовов AI на черновики и переводы (план M5, решение 13). Веха K5: текущая версия Smartup для напоминания о старых
-// снимках (задача 13, UX-W-19) и включение проверки качества и черновиков с Claude (kb.ai_authoring_enabled).
-
-const ERRORS = new Set(['forbidden', 'invalid_input']);
-
-export default async function KnowledgeSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; value?: string }> }) {
+export default async function KnowledgeSettingsPage({ searchParams }: { searchParams: Promise<Query> }) {
   const staff = await requireStaffActor({ roles: ['admin'] });
-  const t = await getTranslations('agent');
+  const [query, locale, t, dates, nav, spaces, domains, limit, version, enabled, phrases] = await Promise.all([
+    searchParams, getLocale(), getTranslations('agent'), getDates(), settingsNav('knowledge'), visibleSections(staff),
+    allowedDomainsSetting(staff), aiDailyLimitSetting(staff), currentProductVersionSetting(staff),
+    aiAuthoringSetting(staff), popularQueriesSetting(staff),
+  ]);
+  const place = isLocale(locale) ? locale : 'ru';
   const k = await getTranslations('agent.settings.knowledge');
-  const locale = await getLocale();
-  const { done, error, value } = await searchParams;
-  const domains = await allowedDomainsSetting(staff);
-  const aiLimit = await aiDailyLimitSetting(staff);
-  const productVersion = await currentProductVersionSetting(staff);
-  const aiAuthoring = await aiAuthoringSetting(staff);
-  const popularQueries = await popularQueriesSetting(staff);
+  const s = await getTranslations('agent.solutions');
+  const l = await getTranslations('agent.kb.list');
+  const ui = await getTranslations('agent.settings.knowledge.desk');
+  const filters = directoryQuery(query, KB_LIST_STATES, spaces.map(space => space.code));
+  const { q, state, space, locale: language, verify, after } = filters;
+  const active = Boolean(q || state || space || language || verify || after);
+  const { rows: all, next } = await listKbArticlesPage(staff, filters.input);
+  const { page, rows, more } = resultPage(all, filters.page);
+  const states = {
+    draft: s('statuses.draft'), in_review: t('kb.flow.states.in_review'), approved: ui('approved'),
+    scheduled: ui('scheduled'), published: ui('published'), archived: s('statuses.archived'), changes: s('hasChanges'),
+  };
+  const max = { count: POPULAR_QUERIES_MAX, length: POPULAR_QUERY_MAX };
+  const labels = {
+    ...t.raw('settings.knowledge'),
+    popularQueries: { ...k.raw('popularQueries'), intro: k('popularQueries.intro', max), invalid: k('popularQueries.invalid', max) },
+  };
+  const preferences = { max, labels, reauth: `/${locale}/staff/login?reauth=1&next=${encodeURIComponent('/' + locale + path)}` };
   return (
     <>
-      <PageHeader
-        title={k('title')}
+      <PageHeader title={k('title')} breadcrumbsLabel={t('breadcrumbs')}
         breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('settings.title'), href: '/agent/settings' }, { label: k('title') }]}
-        breadcrumbsLabel={t('breadcrumbs')}
-      />
-      <SettingsLayout {...await settingsNav('knowledge')}>
-        {done === 'saved' && <Alert tone="success">{k('saved')}</Alert>}
-        {done === 'ai_limit' && <Alert tone="success">{k('aiLimit.saved')}</Alert>}
-        {error === 'ai_limit' && <Alert tone="danger">{k('aiLimit.invalid')}</Alert>}
-        {done === 'product_version' && <Alert tone="success">{k('productVersion.saved')}</Alert>}
-        {error === 'product_version' && <Alert tone="danger">{k('productVersion.invalid')}</Alert>}
-        {done === 'ai_authoring' && <Alert tone="success">{k('aiAuthoring.saved')}</Alert>}
-        {done === 'popular_queries' && <Alert tone="success">{k('popularQueries.saved')}</Alert>}
-        {error === 'popular_queries' && <Alert tone="danger">{k('popularQueries.invalid', { count: POPULAR_QUERIES_MAX, length: POPULAR_QUERY_MAX })}</Alert>}
-        {error === 'domain' && <Alert tone="danger">{k('errors.domain', { value: (value ?? '').slice(0, 100) })}</Alert>}
-        {error === 'stale_session' && (
-          <Alert tone="danger">
-            {k('errors.stale_session')}{' '}
-            <a href={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/settings/knowledge`)}`} className="font-semibold underline">
-              {k('reauth')}
-            </a>
-          </Alert>
+        action={spaces.some(item => item.level >= KB_LEVELS.author) && (
+          <Link href="/agent/kb/new?type=solution&from=knowledge" className={buttonVariants()}>
+            <Plus className="size-4" aria-hidden />{s('new')}
+          </Link>
         )}
-        {error && ERRORS.has(error) && <Alert tone="danger">{k(`errors.${error}`)}</Alert>}
-        <p className="text-secondary-foreground">{k('intro')}</p>
-        {domains.length === 0 && <Alert tone="info">{k('empty')}</Alert>}
-        <Card>
-          <CardContent className="pt-6">
-            <form action={saveAllowedDomainsAction} className="flex flex-col gap-2">
-              <Label htmlFor="allowed-domains">{k('label')}</Label>
-              <Textarea id="allowed-domains" name="domains" rows={6} defaultValue={domains.join('\n')} aria-describedby="allowed-domains-hint" />
-              <p id="allowed-domains-hint" className="text-sm text-secondary-foreground">
-                {k('hint')}
-              </p>
-              <SubmitButton variant="secondary" className="self-start">
-                {k('save')}
-              </SubmitButton>
-            </form>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex flex-col gap-2 pt-6">
-            <h2 className="text-lg font-semibold">{k('aiLimit.title')}</h2>
-            <p id="ai-limit-intro" className="text-sm text-secondary-foreground">
-              {k('aiLimit.intro')}
-            </p>
-            <form action={saveAiLimitAction} className="flex flex-wrap items-end gap-2">
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="ai-limit">{k('aiLimit.label')}</Label>
-                <Input id="ai-limit" name="limit" type="number" min={0} max={10000} step={1} required defaultValue={aiLimit} aria-describedby="ai-limit-intro" />
+      />
+      <SettingsLayout {...nav}>
+        <Card className="@container min-w-0 scroll-mt-header" id="directory">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3">
+            <h2 className="me-auto flex items-center gap-2 text-base font-semibold">
+              <FileText className="size-5 text-link" aria-hidden />{ui('directory')}
+            </h2>
+            <Link href="/agent/kb/tasks" className="inline-flex min-h-control items-center gap-2 rounded-control text-sm font-medium text-link hover:underline">
+              <ClipboardCheck className="size-4" aria-hidden />{ui('tasks')}
+            </Link>
+            <a href="#preferences" className="inline-flex min-h-control items-center gap-2 rounded-control text-sm font-medium text-link hover:underline">
+              <Settings2 className="size-4" aria-hidden />{ui('params')}
+            </a>
+          </div>
+          <Form id="solution-filters" role="search" aria-label={s('filters.label')} action={`/${locale}${path}`} scroll={false}
+            className="flex min-w-0 flex-col gap-2 p-4 pt-3" key={directoryHref(filters, 1, '')}>
+            <div className="grid min-w-0 gap-2 @md:grid-cols-2 @4xl:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
+              <div className="relative min-w-0 @md:col-span-2 @4xl:col-span-1">
+                <Label htmlFor="solutions-q" className="sr-only">{ui('q')}</Label>
+                <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-secondary-foreground" aria-hidden />
+                <Input id="solutions-q" type="search" name="q" autoComplete="off" data-live-search="" defaultValue={q}
+                  maxLength={KB_LIST_QUERY_MAX} placeholder={ui('placeholder')} className="min-w-0 ps-9" />
               </div>
-              <SubmitButton variant="secondary">
-                {k('aiLimit.save')}
-              </SubmitButton>
-            </form>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex flex-col gap-2 pt-6">
-            <h2 className="text-lg font-semibold">{k('productVersion.title')}</h2>
-            <p id="product-version-intro" className="text-sm text-secondary-foreground">
-              {k('productVersion.intro')}
-            </p>
-            <form action={saveProductVersionAction} className="flex flex-wrap items-end gap-2">
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="product-version">{k('productVersion.label')}</Label>
-                <Input id="product-version" name="version" maxLength={12} inputMode="decimal" autoComplete="off" defaultValue={productVersion ?? ''} aria-describedby="product-version-intro product-version-hint" />
-                <span id="product-version-hint" className="text-xs text-secondary-foreground">
-                  {k('productVersion.hint')}
-                </span>
-              </div>
-              <SubmitButton variant="secondary">
-                {k('productVersion.save')}
-              </SubmitButton>
-            </form>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex flex-col gap-2 pt-6">
-            <h2 className="text-lg font-semibold">{k('aiAuthoring.title')}</h2>
-            <p id="ai-authoring-intro" className="text-sm text-secondary-foreground">
-              {k('aiAuthoring.intro')}
-            </p>
-            <form action={saveAiAuthoringAction} className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox name="enabled" defaultChecked={aiAuthoring} aria-describedby="ai-authoring-intro" />
-                {k('aiAuthoring.label')}
+              <Select id="solutions-state" name="state" aria-label={s('filters.status')} defaultValue={state}>
+                <option value="">{ui('any')}</option>
+                {KB_LIST_STATES.map(key => <option key={key} value={key}>{states[key]}</option>)}
+              </Select>
+              <Select name="space" aria-label={l('filters.space')} defaultValue={space}>
+                <option value="">{ui('spaces')}</option>
+                {spaces.map(item => <option key={item.code} value={item.code}>{spaceName(item.names, place, item.code)}</option>)}
+              </Select>
+              <Select name="lang" aria-label={l('filters.locale')} defaultValue={language}>
+                <option value="">{ui('langs')}</option>
+                {LOCALES.map(lang => <option key={lang} value={lang}>{s(`locales.${lang}`)}</option>)}
+              </Select>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <label className="me-auto flex min-h-control items-center gap-2">
+                <Checkbox name="verify" value="1" defaultChecked={verify} />{l('filters.needsVerification')}
               </label>
-              <SubmitButton variant="secondary">
-                {k('aiAuthoring.save')}
-              </SubmitButton>
-            </form>
-          </CardContent>
+              {active && <Link href={path} scroll={false} className="inline-flex min-h-control items-center text-link hover:underline">{l('filters.reset')}</Link>}
+              <SubmitButton variant="secondary" className="max-tablet:grow">{s('filters.apply')}</SubmitButton>
+            </div>
+          </Form>
+          <div aria-live="polite" aria-atomic="true" className="sr-only">
+            {rows.length ? ui('directory') + ' ' + rows.length : ui('empty')}
+          </div>
+          {!rows.length ? (
+            <div className="flex flex-col items-center gap-2 border-t border-border p-6 text-center">
+              <Search aria-hidden className="size-5 text-secondary-foreground" />
+              <p className="font-semibold">{ui('empty')}</p>
+              <p className="text-sm text-secondary-foreground">{active ? ui('try') : ui('start')}</p>
+              {active && <Link href={path} className={buttonVariants({ variant: 'secondary' })}>{l('filters.reset')}</Link>}
+            </div>
+          ) : (
+            <ul aria-label={ui('directory')} className="text-sm">
+              {rows.map(row => {
+                const href = '/agent/solutions/' + row.number;
+                const archived = row.status === 'archived';
+                const title = row.title || s('untitled');
+                const home = spaceName(row.space.names, place, row.space.code);
+                const location = [home, ...row.sections.map(section => spaceName(section, place, ''))].filter(Boolean).join(' / ');
+                const status = archived ? 'archived' : row.flowState;
+                return (
+                  <li key={row.number} data-solution={row.number}
+                    className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-t border-border px-4 py-3 hover:bg-card-soft @3xl:grid-cols-[minmax(0,1fr)_minmax(0,auto)_auto]">
+                    <div className="col-span-2 flex min-w-0 flex-col gap-1 @3xl:col-span-1">
+                      <Link href={href} prefetch={false} className="w-fit max-w-full rounded-control font-semibold wrap-anywhere text-link underline-offset-2 hover:underline">
+                        {title}
+                      </Link>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs wrap-anywhere text-secondary-foreground">
+                        <span className="tabular-nums">#{row.number}</span>
+                        <span>{location}</span>
+                        <span>{s(`locales.${row.originalLocale}`)}</span>
+                        <span>{ui('updated')} {dates.date(row.updatedOn)}</span>
+                      </div>
+                    </div>
+                    <div className="flex min-w-0 flex-col items-start gap-1">
+                      <StatusLabel className="max-w-full whitespace-normal" tone={status === 'archived' ? 'gray' : status === 'scheduled' ? 'purple' : STATE_TONE[status]}>
+                        {states[status]}
+                      </StatusLabel>
+                      {status === 'published' && row.hasDraft && <span className="text-xs font-semibold text-label-blue-fg">{s('hasChanges')}</span>}
+                      {!archived && row.verificationReason && <span className="text-xs font-semibold text-destructive-on-bg">{l('verification')}</span>}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {!archived && <Link href={href + '/preview'} prefetch={false} title={s('preview.open')} aria-label={s('preview.open') + ' · ' + title}
+                        className={buttonVariants({ variant: 'ghost', size: 'icon' })}>
+                        <Eye className="size-4" aria-hidden />
+                      </Link>}
+                      <Link href={href} prefetch={false} aria-label={ui('open') + ' · ' + title}
+                        className={buttonVariants({ variant: 'secondary', size: 'small' })}>
+                        {ui('open')}<ArrowRight className="size-4" aria-hidden />
+                      </Link>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {(page > 1 || after || more || next) && <nav className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-2" aria-label={ui('directory')}>
+            {(page > 1 || after) && <Link href={directoryHref(filters, 1, '')} className="me-auto inline-flex min-h-control items-center text-sm text-link">{ui('first')}</Link>}
+            {page > 1 && <Link href={directoryHref(filters, page - 1)} className={buttonVariants({ variant: 'secondary' })}><ArrowLeft className="size-4" aria-hidden />{ui('prev')}</Link>}
+            {(more || next) && <Link href={more ? directoryHref(filters, page + 1) : directoryHref(filters, 1, next ?? '')} className={buttonVariants({ variant: 'secondary' })}>{ui('next')}<ArrowRight className="size-4" aria-hidden /></Link>}
+          </nav>}
         </Card>
-        {/* "Часто ищут" на главной открытой справки (холст, экран "Справка"; решение 0389 п. 29): фраза на строку, по языкам. */}
-        <Card>
-          <CardContent className="flex flex-col gap-2 pt-6">
-            <h2 className="text-lg font-semibold">{k('popularQueries.title')}</h2>
-            <p id="popular-queries-intro" className="text-sm text-secondary-foreground">
-              {k('popularQueries.intro', { count: POPULAR_QUERIES_MAX, length: POPULAR_QUERY_MAX })}
-            </p>
-            <form action={savePopularQueriesAction} className="flex flex-col gap-3" data-testid="popular-queries-form">
-              <div className="grid grid-cols-1 gap-3 laptop:grid-cols-3">
-                {(['ru', 'uz', 'en'] as const).map((lang) => (
-                  <div key={lang} className="flex flex-col gap-1">
-                    <Label htmlFor={`popular-queries-${lang}`}>{k(`popularQueries.locales.${lang}`)}</Label>
-                    <Textarea id={`popular-queries-${lang}`} name={lang} lang={lang} rows={POPULAR_QUERIES_MAX} defaultValue={popularQueries[lang].join('\n')} aria-describedby="popular-queries-intro" />
-                  </div>
-                ))}
-              </div>
-              <SubmitButton variant="secondary" className="self-start">
-                {k('popularQueries.save')}
-              </SubmitButton>
-            </form>
-          </CardContent>
-        </Card>
+
+        <div id="preferences" className="@container flex min-w-0 scroll-mt-header flex-col gap-3">
+          <h2 className="flex items-center gap-2 pt-2 text-base font-semibold"><Settings2 className="size-5 text-link" aria-hidden />{ui('params')}</h2>
+          <div className="grid min-w-0 gap-4 @3xl:grid-cols-2">
+            <Preference {...preferences} initial={{ kind: 'links', domains: domains.join('\n') }} />
+            <Preference {...preferences} initial={{ kind: 'version', version: version ?? '' }} />
+            <Preference {...preferences} initial={{ kind: 'authoring', enabled }} />
+            <Preference {...preferences} initial={{ kind: 'limit', limit: String(limit) }} />
+          </div>
+          <Preference {...preferences} initial={{ kind: 'phrases', ru: phrases.ru.join('\n'), uz: phrases.uz.join('\n'), en: phrases.en.join('\n') }} />
+        </div>
       </SettingsLayout>
     </>
   );

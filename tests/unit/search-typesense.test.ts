@@ -1,5 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import type { ClientActor, StaffActor } from '@/db/with-actor';
+import * as search from '@/lib/search';
+import { readBatch } from '@/modules/hdc/search/batch';
 import { BREAKER_OPEN_MS, createBreaker } from '@/modules/hdc/search/breaker';
 import { scopeFor } from '@/modules/hdc/search/scoped-key';
 import { createStubSearch } from '@/modules/hdc/search/stub';
@@ -36,6 +38,8 @@ test('запрос: многократный поиск ключом с обла
     synonym_num_typos: 0,
     demote_synonym_match: true,
     per_page: 250,
+    min_len_1typo: 4,
+    min_len_2typo: 8,
   });
   // Организация не приходит из запроса: её несёт только ключ.
   expect(JSON.stringify(body)).not.toContain(client.orgId);
@@ -93,6 +97,42 @@ test('выключатель: после 5 сбоев за 30 секунд 60 с
     fetch.mockImplementation(async () => ok({ results: [{ found: 0, hits: [] }] }));
     expect(await reader.searchIds(scopeFor(staff, 'tickets', keys, new Date()), [spec], { timeoutMs: 50 })).toEqual({ kind: 'ids', results: [{ found: 0, hits: [] }] });
   } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('SRCH1: открытый выключатель проверяет область без перебора раскладок, через 60 с снова ищет', async () => {
+  vi.useFakeTimers({ now: new Date('2026-11-26T10:00:00Z') });
+  const layouts = vi.spyOn(search, 'layoutVariants');
+  try {
+    const fetch = vi.fn(async () => new Response('', { status: 503 }));
+    const breaker = createBreaker();
+    const reader = createTypesenseReader({ url: 'http://typesense:8108', fetch, breaker });
+    const batch = () => readBatch(reader, scopeFor(client, 'tickets', keys), [spec], 100);
+    const start = Date.now();
+    for (const ms of [0, 7000, 14000, 21000, 29999]) {
+      vi.setSystemTime(start + ms);
+      expect(await batch()).toEqual({ kind: 'fallback', reason: 'http_503' });
+    }
+    const until = Date.now() + 60_000;
+    expect(breaker.state()).toEqual({ open: true, openUntil: until, recentFailures: 0 });
+    layouts.mockClear();
+    const scope = scopeFor(client, 'tickets', keys);
+    await expect(readBatch(reader, { ...scope }, [spec], 100)).rejects.toThrow(/без области/);
+    await expect(readBatch(reader, scope, [{ ...spec, collection: 'ticket_texts' }], 100)).rejects.toThrow(/вне области/);
+    expect(await batch()).toEqual({ kind: 'fallback', reason: 'breaker_open' });
+    vi.setSystemTime(until - 1);
+    expect(await batch()).toEqual({ kind: 'fallback', reason: 'breaker_open' });
+    expect(fetch).toHaveBeenCalledTimes(5);
+    expect(layouts).not.toHaveBeenCalled();
+    vi.setSystemTime(until);
+    fetch.mockImplementation(async () => ok({ results: [{ found: 0, hits: [] }] }));
+    expect(await readBatch(reader, scopeFor(client, 'tickets', keys), [{ ...spec, page: 1 }], 100))
+      .toEqual({ kind: 'ids', results: [{ found: 0, hits: [] }] });
+    expect(fetch).toHaveBeenCalledTimes(6);
+    expect(breaker.state()).toEqual({ open: false, openUntil: null, recentFailures: 0 });
+  } finally {
+    layouts.mockRestore();
     vi.useRealTimers();
   }
 });

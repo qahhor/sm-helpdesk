@@ -30,7 +30,7 @@ import { SidePanel } from './workspace/SidePanel';
 import { LockBanner, type LockLabels } from './workspace/panels/LockBanner';
 import type { MediaPickerLabels } from './workspace/panels/MediaPicker';
 import type { ReusableChoice, ReusablePickerLabels } from './workspace/panels/ReusablePicker';
-import { productVersionValid, type VersionFieldValues, VersionFields } from './workspace/panels/VersionFields';
+import { ArticleIntro, productVersionValid, type VersionFieldValues, VersionFields } from './workspace/panels/VersionFields';
 import type { VersionLabels } from './workspace/version-labels';
 
 // Рабочая область редактора решения (план M5, задача 3; UX-W-01..04): заголовок, модуль, флаг "только через
@@ -774,10 +774,11 @@ function WorkspaceBody({
     [],
   );
   const reusableNames = reusable?.names;
+  const pickedNames = useRef(new Map<string, string>());
   const reusablePath = reusable?.blockPath;
   const reusableBlock = useCallback(
     (blockId: string) => {
-      const name = reusableNames?.[blockId.toLowerCase()];
+      const name = reusableNames?.[blockId.toLowerCase()] ?? pickedNames.current.get(blockId.toLowerCase());
       return name ? { name, href: `${reusablePath}/${blockId.toLowerCase()}` } : null;
     },
     [reusableNames, reusablePath],
@@ -876,15 +877,35 @@ function WorkspaceBody({
         ? `${labels.status.error} (${errorCode ?? ''})`
         : labels.status[status];
 
-  return (
-    <div className="flex flex-col gap-4" data-testid="solution-workspace" data-save-status={status}>
+  const versionProps = {
+    values: fields,
+    readOnly: !canWrite,
+    labels: versionLabels.fields,
+    onChange: (next: Partial<VersionFieldValues>) => {
+      const value = { ...latest.current.fields, ...next };
+      setFields(value);
+      changed({ fields: value });
+    },
+  };
+  const intro = (
+    <ArticleIntro
+      {...versionProps}
+      title={title}
+      titleLabel={labels.title}
+      onTitle={(value) => {
+        setTitle(value);
+        changed({ title: value });
+      }}
+    />
+  );
+  const settings = (
+    <Card id="kb-settings" tabIndex={-1} className="flex min-w-0 scroll-mt-header flex-col gap-4 p-4 tablet:p-5">
+      {!canWriteProp && intro}
       <Header
         labels={labels}
-        canWrite={canWrite}
         editable={meta.editable}
         modules={modules}
         spaces={spaces}
-        title={title}
         moduleId={moduleId}
         internal={internal}
         type={type}
@@ -895,10 +916,6 @@ function WorkspaceBody({
         placeChanged={placeChanged}
         moved={moved}
         metaError={metaError}
-        onTitle={(value) => {
-          setTitle(value);
-          changed({ title: value });
-        }}
         onModule={(value) => void saveMeta({ moduleId: value })}
         onInternal={(value) => {
           forcedByMove.current = false;
@@ -916,16 +933,16 @@ function WorkspaceBody({
           setSectionId(savedPlace.sectionId);
         }}
       />
-      <VersionFields
-        values={fields}
-        readOnly={!canWrite}
-        labels={versionLabels.fields}
-        onChange={(next) => {
-          const value = { ...latest.current.fields, ...next };
-          setFields(value);
-          changed({ fields: value });
-        }}
-      />
+      <VersionFields {...versionProps} />
+    </Card>
+  );
+
+  return (
+    <div className="group flex min-w-0 flex-col gap-4" data-testid="solution-workspace" data-save-status={status}>
+      <ActionBar labels={labels} canWrite={canWrite} conflict={status === 'conflict'} statusText={statusText}>
+        {actions}
+      </ActionBar>
+      {canWriteProp && <Card className="flex min-w-0 flex-col gap-3 p-4">{intro}</Card>}
       <LockBanner
         number={number}
         locale={locale}
@@ -958,10 +975,7 @@ function WorkspaceBody({
       )}
       {start.restored && <Alert tone="info">{labels.status.restored}</Alert>}
       {start.stale && <StaleBackup storageKey={staleKeyOf(backupKey)} backup={start.stale} labels={labels.stale} />}
-      <ActionBar labels={labels} canWrite={canWrite} conflict={status === 'conflict'} statusText={statusText}>
-        {actions}
-      </ActionBar>
-      {
+      <div id="kb-content" tabIndex={-1} className="min-w-0 scroll-mt-header">
         <SolutionEditor
           initial={start.doc}
           labels={labels.editor}
@@ -981,7 +995,8 @@ function WorkspaceBody({
           // даёт простые данные, те же, что лягут в базу и в копию браузера.
           onChange={(doc) => changed({ doc: JSON.parse(JSON.stringify(doc)) as SolutionDoc })}
         />
-      }
+      </div>
+      {settings}
       <SidePanel
         review={{
           review,
@@ -1024,10 +1039,13 @@ function WorkspaceBody({
       {canWrite && reusable && picking && (
         <ReusablePicker
           open={picking}
+          number={number}
+          locale={locale}
           blocks={reusable.choices}
           labels={reusable.labels}
           onDone={(choice) => {
             setPicking(false);
+            if (choice) pickedNames.current.set(choice.blockId.toLowerCase(), choice.name);
             pickDone.current?.(choice ? { blockId: choice.blockId, name: choice.name } : null);
             pickDone.current = null;
           }}

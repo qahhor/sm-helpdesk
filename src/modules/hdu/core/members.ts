@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { type Actor, type ClientActor, type StaffActor, withActor } from '@/db/with-actor';
-import { containsText } from '@/db/contains';
+import { searchText } from '@/db/search';
 import { withIdentity } from '@/db/with-identity';
 import { writeAudit } from '@/modules/hdc/api';
 import { authUser } from '../auth-schema';
@@ -47,7 +47,7 @@ export async function pageOrgMembers(
           eq(memberships.orgId, orgId),
           opts.state ? eq(memberships.state, opts.state) : undefined,
           // Знаки шаблона в поиске ищутся как текст: шаблон собирает общий помощник (решение 0041).
-          q ? containsText(userProfiles.name, q) : undefined,
+          q ? searchText(userProfiles.name, q, 'name') : undefined,
           after ? sql`(${memberships.state}, ${userProfiles.name}, ${memberships.userId}) > (${after.state}, ${after.name}, ${after.userId}::uuid)` : undefined,
         ),
       )

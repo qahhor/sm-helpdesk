@@ -2,9 +2,12 @@ import 'server-only';
 import { searchable } from '@/modules/hdc/pref';
 import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import { containsText } from '@/db/contains';
+import { searchText } from '@/db/search';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import { withIdentity } from '@/db/with-identity';
+import { compileSearch, SOUND_RANK } from '@/lib/search';
 import { authUser } from '../auth-schema';
+import { uuidInput } from '../input';
 import { organizations, servers, staff, staffAway } from '../schema';
 import { TIME_ZONE } from '@/i18n/locales';
 import { isSyntheticEmail } from '../util';
@@ -14,45 +17,73 @@ import { directoryOrgIds, directoryPersonIds } from './directory-search';
 // Организации читаются под актором сотрудника. Имена и адреса лежат в таблицах идентичности: их читает
 // withIdentity под ролью hub_auth (разрешённое исключение CLAUDE.md), и только для сотрудника.
 
-const LOOKUP_LIMIT = 200;
 
-/** Организации по названию или ИНН: Typesense с опечатками и свёрткой (план W6), иначе прежний containsText. */
-export async function findOrgIdsTx(actor: StaffActor, query: string): Promise<string[]> {
+/** Организации по названию или ИНН: Typesense с опечатками и свёрткой (план W6), иначе подбор по имени и точным реквизитам в SQL. */
+export async function findOrgIdsTx(actor: StaffActor, query: string, original = false): Promise<string[]> {
   if (!searchable(query)) return [];
-  const found = await directoryOrgIds(actor, query);
-  if (found) return found.ids.slice(0, LOOKUP_LIMIT);
+  const found = original ? null : await directoryOrgIds(actor, query);
+  if (found && !found.truncated && found.ids.length) return found.ids;
   const rows = await withActor(actor, (tx) =>
     tx
       .select({ orgId: organizations.orgId })
       .from(organizations)
-      .where(or(containsText(organizations.name, query), containsText(organizations.inn, query)))
-      .limit(LOOKUP_LIMIT),
+      .where(or(searchText(organizations.name, query, original ? 'literal' : 'name'), containsText(organizations.inn, query))),
   );
   return rows.map((row) => row.orgId);
 }
 
-/**
- * Люди по имени или подтверждённому адресу. Служебные адреса без почты не ищутся. Имя ищет Typesense (план W6), адрес
- * почты всегда PostgreSQL: адресов в индексе нет. Typesense не ответил: имя тоже прежним containsText.
- */
-export async function findUserIdsTx(actor: StaffActor, query: string): Promise<string[]> {
+// Свёртка объединяет одинаковые соседние буквы. Если между ними пропущена
+// согласная, в свёрнутом слове уже две правки. Проверяем только такие разрывы.
+// У слов от пяти букв хотя бы одна половина подходит для индекса триграмм.
+function repeatedLetterMatch(query: string) {
+  const term = query.toLowerCase();
+  if (!/^[a-zа-яёўғқҳõğşç]{5,64}$/u.test(term)) return undefined;
+  const gaps = [];
+  for (let i = 1; i < term.length; i++) {
+    if (term[i] !== term[i - 1]) continue;
+    gaps.push(and(containsText(authUser.name, term.slice(0, i)), containsText(authUser.name, term.slice(i))));
+  }
+  const candidate = or(...gaps);
+  if (!candidate) return undefined;
+  // Внешнее условие доступно индексу. CASE не даёт планировщику запустить
+  // дорогую проверку раньше отбора двух частей имени.
+  return and(candidate, sql`case when length(${authUser.name}) <= 512 and ${candidate}
+    then app.srch_typo(${authUser.name}, ${term}) else false end`);
+}
+
+/** Люди по имени или подтверждённому адресу. Адреса и проверка ID остаются в PostgreSQL. */
+export async function findUserIdsTx(actor: StaffActor, query: string, original = false): Promise<string[]> {
   if (!searchable(query)) return [];
-  const byName = (await directoryPersonIds(actor, query))?.ids ?? null;
+  const found = original || query.includes('@') ? null : await directoryPersonIds(actor, query);
+  const byName = found && !found.truncated ? found.ids.filter(id => uuidInput.safeParse(id).success) : [];
+  const gap = original ? undefined : repeatedLetterMatch(query);
+  const names = byName.length
+    ? or(sql`${authUser.id} = any(${sql.param(byName)}::uuid[])`, gap)!
+    : searchText(authUser.name, query, original ? 'literal' : 'name');
+  const email = and(eq(authUser.emailVerified, true), containsText(authUser.email, query))!;
   const rows = await withIdentity(actor, (tx) =>
     tx
-      .select({ id: authUser.id, email: authUser.email, emailVerified: authUser.emailVerified, name: authUser.name })
+      .select({
+        id: authUser.id,
+        byName: names,
+        exact: sql<boolean>`lower(${authUser.name}) = lower(${query})`,
+        name: gap ? authUser.name : sql<null>`null`,
+        email: sql<string | null>`case when ${email} then ${authUser.email} end`,
+      })
       .from(authUser)
-      .where(
-        byName
-          ? and(eq(authUser.emailVerified, true), containsText(authUser.email, query))
-          : or(containsText(authUser.name, query), and(eq(authUser.emailVerified, true), containsText(authUser.email, query))),
-      )
-      .limit(LOOKUP_LIMIT),
+      .where(or(names, email)),
   );
-  const byEmail = rows
-    .filter((row) => (!byName && row.name.toLowerCase().includes(query.toLowerCase())) || (row.emailVerified && !isSyntheticEmail(row.email)))
-    .map((row) => row.id);
-  return [...new Set([...(byName ?? []), ...byEmail])].slice(0, LOOKUP_LIMIT);
+  // Добавленная опечатка выше фонетики. Внутри группы сохраняем порядок индекса.
+  const rank = gap ? compileSearch(query, 'name') : null;
+  const indexed = new Map(byName.map((id, i) => [id, i]));
+  return rows.filter(row => row.byName || (row.email && !isSyntheticEmail(row.email)))
+    .map(row => ({
+      id: row.id,
+      score: row.exact ? -1 : (rank && row.name ? rank(row.name) : null) ?? SOUND_RANK + 1,
+      position: indexed.get(row.id) ?? indexed.size,
+    }))
+    .sort((a, b) => a.score - b.score || a.position - b.position || a.id.localeCompare(b.id))
+    .map(row => row.id);
 }
 
 export type OrgSummary = { orgId: string; name: string; inn: string | null; category: 'A' | 'B' | 'C' | 'D' | null; serverName: string; smartupVersion: string | null };

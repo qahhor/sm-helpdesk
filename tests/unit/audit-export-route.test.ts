@@ -24,7 +24,7 @@ vi.mock('@/modules/hdc/api', () => ({
 }));
 vi.mock('@/modules/hdt/api', () => ({ buildCsv: () => 'csv' }));
 vi.mock('@/modules/hdu/api', () => ({ currentStaff: async () => ({ actor: { type: 'user' } }), exportAuditNamed: (...args: unknown[]) => exportAuditNamed(...args) }));
-vi.mock('@/app/[locale]/(agent)/agent/settings/audit/query', () => ({ auditInput: async () => ({}), readAuditFilters: () => ({}) }));
+vi.mock('@/app/[locale]/(agent)/agent/settings/audit/query', () => ({ auditInput: async () => ({}), auditPeriodError: () => null, readAuditFilters: () => ({}) }));
 
 const call = async () => {
   const { GET } = await import('@/app/[locale]/(agent)/agent/settings/audit/export/route');

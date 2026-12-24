@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { firstParam } from '@/lib/search-params';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { BASE, macroFilters, macroQuery } from '../directory';
 import { readMacro } from '@/modules/hdw/api';
 import { Alert } from '@/ui/components/alert';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -27,12 +28,13 @@ export default async function MacroPage({ params, searchParams }: PageProps<'/[l
   const macro = await readMacro(staff, macroId);
   if (!macro) notFound();
   const query = await searchParams;
+  const filters = macroFilters(query);
   const done = firstParam(query.done);
   const error = firstParam(query.error);
   const t = await getTranslations('agent');
   const m = await getTranslations('agent.settings.macros');
   const locale = await getLocale();
-  const here = `/${locale}/agent/settings/macros/${macro.macroId}`;
+  const here = `/${locale}/agent/settings/macros/${macro.macroId}${macroQuery(filters)}`;
   const { options, labels, draftKey } = await macroEditorProps(staff, macro.macroId);
   return (
     <>
@@ -41,7 +43,7 @@ export default async function MacroPage({ params, searchParams }: PageProps<'/[l
         breadcrumbs={[
           { label: t('home.title'), href: '/agent' },
           { label: t('settings.title'), href: '/agent/settings' },
-          { label: m('title'), href: '/agent/settings/macros' },
+          { label: m('title'), href: BASE + macroQuery(filters) },
           { label: macro.name },
         ]}
         breadcrumbsLabel={t('breadcrumbs')}
@@ -54,6 +56,7 @@ export default async function MacroPage({ params, searchParams }: PageProps<'/[l
         <MacroEditor
           key={macro.modifiedOn.toISOString()}
           initial={{ macroId: macro.macroId, name: macro.name, isEnabled: macro.isEnabled, actions: actionDrafts(macro.actions) }}
+          filters={filters}
           options={options}
           labels={labels}
           reauthHref={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(here)}`}
@@ -61,7 +64,7 @@ export default async function MacroPage({ params, searchParams }: PageProps<'/[l
         />
         <ConfirmDialog
           action={deleteMacroAction}
-          fields={{ macroId: macro.macroId }}
+          fields={{ macroId: macro.macroId, ...filters }}
           labels={{ open: m('delete.open'), title: m('delete.title', { name: macro.name }), text: m('delete.text'), confirm: m('delete.confirm'), cancel: m('delete.cancel'), close: m('delete.close') }}
         />
       </SettingsLayout>

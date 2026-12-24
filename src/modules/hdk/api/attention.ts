@@ -1,4 +1,5 @@
 import 'server-only';
+import { searchText } from '@/db/search';
 import { type SQL, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { type SystemActor, withActor } from '@/db/with-actor';
@@ -43,6 +44,7 @@ export type AttentionRow = {
 };
 
 const listInput = z.strictObject({
+  q: z.string().trim().max(100).optional(),
   spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
   mine: z.boolean().optional(),
   reason: z.enum(ATTENTION_REASONS).optional(),
@@ -62,7 +64,7 @@ export async function listAttention(ctx: StaffContext, input: unknown): Promise<
   if (ctx?.actor?.type !== 'staff') throw new HdkError('forbidden');
   const parsed = listInput.safeParse(input ?? {});
   if (!parsed.success) throw new HdkError('invalid_input');
-  const { spaceCode, mine, reason } = parsed.data;
+  const { spaceCode, mine, reason, q } = parsed.data;
   const flags = await articleFlags(ctx, spaceCode, mine);
   // Статьи и признаки, которые видны по политикам: от актора сотрудника, только пространства с уровнем 2. Отбор по
   // причинам, порядок и предел считает база (план HDK2, М23): код получает не больше ATTENTION_LIST_MAX + 1 строк.
@@ -81,6 +83,7 @@ export async function listAttention(ctx: StaffContext, input: unknown): Promise<
              ${articleTitle}
         from flags r
        where (${anyReason})
+         ${q ? sql`and ${searchText(sql`concat_ws(' ',r.number,${titleValue},r.locale)`,q)}` : sql``}
          ${reason ? sql`and r.${sql.identifier(reason)}` : sql``}
        order by (${reasonCount}) desc, r.modified_on desc, r.number
        limit ${ATTENTION_LIST_MAX + 1}`),
@@ -98,8 +101,9 @@ export async function listAttention(ctx: StaffContext, input: unknown): Promise<
   }));
 }
 
-const articleTitle = sql`coalesce((select p.title from hdk_published p where p.article_id = r.article_id and p.locale = r.locale limit 1),
-                      (select v.title from hdk_article_versions v where v.article_id = r.article_id and v.locale = r.locale order by v.number desc limit 1), '') as title`;
+const titleValue = sql`coalesce((select p.title from hdk_published p where p.article_id = r.article_id and p.locale = r.locale limit 1),
+                      (select v.title from hdk_article_versions v where v.article_id = r.article_id and v.locale = r.locale order by v.number desc limit 1), '')`;
+const articleTitle = sql`${titleValue} as title`;
 
 async function articleFlags(ctx: StaffContext, spaceCode?: string, mine?: boolean) {
   const userId = ctx.actor.userId;

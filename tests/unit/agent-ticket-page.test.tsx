@@ -180,7 +180,9 @@ test('"Ответ из решения" стоит рядом со вставко
 test('перевод ответа (CMP1-1, часть В): кнопки отправки заблокированы, пока перевод не проверен', () => {
   const dir = join(process.cwd(), 'src/app/[locale]/(agent)/agent/tickets/[number]');
   const composer = readFileSync(join(dir, 'Composer.tsx'), 'utf8');
-  expect(composer.match(/disabled=\{pending \|\| uploading \|\| blocked\}/g)).toHaveLength(2);
+  // В чате после гидратации обе кнопки используют canSend, до неё и в обращении проверяют blocked напрямую.
+  expect(composer).toContain('(!internal && translationBlocked)');
+  expect(composer.match(/<SubmitButton [^>]*disabled=\{chat && ready \? !canSend : pending \|\| uploading \|\| blocked\}/g)).toHaveLength(2);
   expect(composer).toMatch(/const canSend = [^;]*!blocked;/);
   const field = readFileSync(join(dir, 'ReplyTranslationField.tsx'), 'utf8');
   expect(field).toMatch(/const blocked = translation !== null && \(!reviewed \|\| stale \|\| translation\.text\.trim\(\) === ''\);/);

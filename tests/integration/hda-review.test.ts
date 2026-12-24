@@ -267,3 +267,27 @@ test('разбор ответов AI: курсор у выборки и оцен
   expect(low2.rows.map((r) => r.number)).toEqual([older.number]);
   expect((await aiReviewList(l1, { list: 'sample' })).rows).toEqual([]);
 });
+
+test('Разбор. Фильтры и поиск действуют до листания, итоги охватывают весь выбранный список', async () => {
+  const one = await answered();
+  const two = await answered();
+  const l1 = staffCtx(f.l1);
+  await flagAiAnswer(l1, {messageId:one.messageId,reason:'should_handoff',comment:'Приоритет доставки'});
+  await flagAiAnswer(l1, {messageId:two.messageId,reason:'wrong_solution'});
+  await pools.root.query('update hdt_tickets set title = $1 where ticket_id = $2', ['Пересчёт склада', two.ticketId]);
+  await reviewAiAnswer(staffCtx(await staffWithRole('agent_l2')), {runId:one.runId, expected:null, result:'threshold_raised'});
+  const result = await aiReviewList(l1, {scope:'all',limit:1});
+  expect(result.totals).toEqual({open:1,threshold_raised:1,solution_fixed:0,no_change:0});
+  expect(result.nextBefore).toBeTruthy();
+  const page = await aiReviewList(l1, {scope:'all',limit:1,before:result.nextBefore});
+  expect(page.nextBefore).toBeNull();
+  expect(page.totals).toEqual(result.totals);
+  expect(page.rows[0]?.runId).not.toBe(result.rows[0]?.runId);
+  expect((await aiReviewList(l1,{q:'склада'})).rows[0]).toMatchObject({number:two.number,title:'Пересчёт склада',solutionNumber:7});
+  expect((await aiReviewList(l1,{q:'SUP-'+two.number})).rows.map(r=>r.runId)).toEqual([two.runId]);
+  expect((await aiReviewList(l1,{q:'доставки',scope:'reviewed'})).rows.map(r=>r.number)).toEqual([one.number]);
+  expect((await aiReviewList(l1,{reason:'should_handoff',scope:'threshold_raised'})).rows.map(r=>r.number)).toEqual([one.number]);
+  expect((await aiReviewList(l1,{decision:'clarify'})).rows).toHaveLength(0);
+  expect((await aiReviewList(l1,{reason:'wrong_solution'})).totals.threshold_raised).toBe(0);
+  await expect(aiReviewList(l1,{before:'2026-22-33T00:00:00Z,'+one.runId})).rejects.toMatchObject({code:'invalid_input'});
+});

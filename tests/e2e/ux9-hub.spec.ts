@@ -58,7 +58,8 @@ test.describe('UX9. Кабинет', () => {
     const form = page.getByTestId('home-describe');
     const box = form.getByRole('textbox');
     await expect(box).toBeVisible();
-    await expect(form.locator('button[type=submit]')).toBeInViewport();
+    await expect(form.getByRole('button', { name: 'Сообщить о проблеме' })).toBeInViewport();
+    await expect(form.getByRole('button', { name: 'Найти' })).toBeInViewport();
     await expect(page.getByRole('main').locator('[data-tez]').first()).toBeVisible();
     const question = 'Что делать, если не загружаются заказы? ' + 'Проверка '.repeat(40).trim();
     await box.fill(question);
@@ -69,11 +70,24 @@ test.describe('UX9. Кабинет', () => {
     );
     expect(issues.map((v) => v.id)).toEqual([]);
     await form.getByRole('link', { name: 'Чат с поддержкой' }).click();
-    const message = page.getByLabel('Сообщение', { exact: true });
+    // Новый чат показывает первое сообщение. Открытый чат продолжает переписку в своём обращении.
+    const message = page.getByLabel('Сообщение', { exact: true }).or(page.locator('#field-body'));
     await expect(message).toHaveValue(question);
-    await expect(page.getByRole('button', { name: 'Отправить', exact: true })).toBeEnabled();
-    await message.fill('   ');
-    await expect(page.getByRole('button', { name: 'Отправить', exact: true })).toBeDisabled();
+    if (await page.locator('#field-body').count()) {
+      await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+#field-body$/);
+      await expect(message).toBeInViewport();
+      await message.fill('Мой черновик');
+      await page.goto('/ru');
+      await box.fill('Уточнение с главной');
+      await form.getByRole('link', { name: 'Чат с поддержкой' }).click();
+      await expect(message).toHaveValue('Мой черновик');
+      await page.getByRole('button', { name: 'Добавить вопрос с главной' }).click();
+      await expect(message).toHaveValue('Мой черновик\nУточнение с главной');
+    } else {
+      await expect(page.getByRole('button', { name: 'Отправить', exact: true })).toBeEnabled();
+      await message.fill('   ');
+      await expect(page.getByRole('button', { name: 'Отправить', exact: true })).toBeDisabled();
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   });
 });

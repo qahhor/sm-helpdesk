@@ -1,3 +1,4 @@
+import { ChevronDown, History, Save, Search, UserPlus } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -9,11 +10,13 @@ import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { FormField } from '@/ui/components/form-field';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
-import { SectionCard } from '@/ui/components/SectionCard';
+import { StatusLabel } from '@/ui/components/StatusLabel';
+import { cn } from '@/ui/cn';
 import { SectionTitle } from '@/ui/components/typography';
 import { anonymizeMemberAction, changeRoleAction, inviteStaffAction, revokeStaffAction, setMemberPhoneAction, setMemberStateStaffAction } from './actions';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { Table, THead, Th } from '@/ui/components/DataTable';
+import { orgPath } from '../desk';
+import { Table, THead, Th, Td, Tr } from '@/ui/components/DataTable';
 
 // Вкладка "Люди" карточки организации (FR-ID-13, FR-ADM-02; решение 0306): приглашение над списком (проверка
 // интерфейса, U8), участники страницами по ключу с поиском по имени (Q20), приглашения. Участники видны всем
@@ -21,12 +24,15 @@ import { Table, THead, Th } from '@/ui/components/DataTable';
 // Смена роли, отключение и обезличивание подтверждаются окном у кнопки строки (ConfirmDialog, без скриптов раскрывающийся
 // блок), а не карточкой вверху страницы по параметру адреса (аудит 08.12.2026, Н-14).
 
-const cell = 'px-3';
+const cell = 'min-w-0 wrap-anywhere @max-5xl:block @max-5xl:h-auto @max-5xl:p-0';
+const row = '@max-5xl:grid @max-5xl:gap-3 @max-5xl:p-4 @md:@max-5xl:grid-cols-2';
 const link = 'text-sm font-medium text-link underline-offset-2 hover:underline';
 
 export async function OrgPeople({
   staff,
   orgId,
+  listHref,
+  channels,
   memberQuery,
   memberAfter,
   canManage,
@@ -34,6 +40,8 @@ export async function OrgPeople({
 }: {
   staff: StaffContext;
   orgId: string;
+  listHref: string;
+  channels: boolean;
   memberQuery: string;
   memberAfter: string | null;
   canManage: boolean;
@@ -50,16 +58,26 @@ export async function OrgPeople({
   // Номера участников (веха C1, решение 5): по ним бот узнаёт человека, поделившегося номером в Telegram.
   const phones = await memberPhones(staff, members.map((m) => m.userId));
   const base = `/agent/organizations/${orgId}`;
-  const ids = { orgId };
+  const list = listHref.slice(orgPath.length + 1);
+  const ids = { orgId, list, mq: memberQuery };
+  const unfiltered = base + '?' + new URLSearchParams({ tab: 'people', ...(list ? { list } : {}) });
+  const back = new URLSearchParams({ ...(memberQuery ? { mq: memberQuery } : {}), ...(memberAfter ? { after: memberAfter } : {}), ...(list ? { list } : {}) });
+  const keepQuery = memberQuery && <input type="hidden" name="mq" value={memberQuery} />;
+  const keepList = list && <input type="hidden" name="list" value={list} />;
 
   return (
     <>
       {canManage && (
-        <SectionCard title={t('orgs.inviteTitle')}>
-          <form action={inviteStaffAction} className="flex flex-wrap items-end gap-3">
+        <details className="group rounded-card border border-border bg-card">
+          <summary className="flex min-h-field cursor-pointer list-none items-center gap-2 rounded-card px-4 py-2 text-sm font-semibold text-link hover:bg-accent">
+            <UserPlus aria-hidden className="size-4" />{t('orgs.inviteTitle')}
+            <ChevronDown aria-hidden className="ms-auto size-4 group-open:rotate-180" />
+          </summary>
+          <form action={inviteStaffAction} className="flex flex-wrap items-end gap-3 border-t border-border p-4">
             <input type="hidden" name="orgId" value={orgId} />
-            <FormField name="email" label={t('orgs.inviteEmail')} type="email" autoComplete="off" maxLength={254} required className="min-w-64 flex-1" />
-            <fieldset className="flex items-center gap-4">
+            {keepList}{keepQuery}
+            <FormField name="email" label={t('orgs.inviteEmail')} type="email" autoComplete="off" maxLength={254} required className="min-w-0 grow basis-64" />
+            <fieldset className="flex min-w-0 flex-wrap items-center gap-x-4">
               <legend className="sr-only">{t('orgs.role')}</legend>
               <label className="inline-flex min-h-11 items-center gap-2 text-sm">
                 <input type="radio" name="role" value="client_user" defaultChecked className="size-5 shrink-0 accent-primary" />
@@ -72,23 +90,22 @@ export async function OrgPeople({
             </fieldset>
             <SubmitButton>{t('orgs.invite')}</SubmitButton>
           </form>
-        </SectionCard>
+        </details>
       )}
 
-      {/* Широкая таблица прокручивается внутри карточки, а не растягивает страницу (проверка интерфейса, U9). relative:
-          скрытая подпись столбца действий стоит absolute и без этого выходила за карточку, растягивая страницу на 768. */}
-      <Card className="relative min-w-0 overflow-x-auto" data-testid="org-members">
-        <CardHeader className="flex flex-col gap-3">
+      <Card className="@container relative min-w-0" data-testid="org-members">
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
           <SectionTitle>{t('orgs.membersTitle')}</SectionTitle>
-          <form method="get" role="search" className="flex flex-wrap items-end gap-2">
+          <form key={memberQuery} method="get" role="search" className="flex min-w-0 grow basis-72 flex-wrap items-center gap-2 @lg:max-w-lg">
             <input type="hidden" name="tab" value="people" />
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <Label htmlFor="field-member-q">{t('orgs.memberSearch')}</Label>
-              <Input id="field-member-q" name="mq" type="search" maxLength={100} defaultValue={memberQuery} />
+            {keepList}
+            <div className="relative min-w-0 grow basis-36">
+              <Label htmlFor="field-member-q" className="sr-only">{t('orgs.memberSearch')}</Label>
+              <Search aria-hidden className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input id="field-member-q" name="mq" type="search" maxLength={100} defaultValue={memberQuery} placeholder={t('orgs.record.personFind')} className="h-control ps-9" />
             </div>
-            <SubmitButton variant="secondary">
-              {t('orgs.memberSearchSubmit')}
-            </SubmitButton>
+            <SubmitButton>{t('orgs.memberSearchSubmit')}</SubmitButton>
+            {memberQuery && <Link className={link} href={unfiltered}>{t('orgs.record.memberClear')}</Link>}
           </form>
         </CardHeader>
         {members.length === 0 && (
@@ -96,38 +113,44 @@ export async function OrgPeople({
             <p className="text-sm text-secondary-foreground">{t(memberQuery ? 'orgs.membersEmpty' : 'orgs.membersNone')}</p>
           </CardContent>
         )}
-        <Table hidden={members.length === 0}>
-          <THead>
+        {members.length > 0 && <Table className="@max-5xl:block">
+          <THead className="@max-5xl:sr-only">
             <tr>
               <Th>{t('orgs.memberName')}</Th>
-              <Th>{t('orgs.email')}</Th>
+              <Th>{t('orgs.record.memberGroup')}</Th>
               <Th>{t('orgs.phone')}</Th>
-              <Th>{t('orgs.role')}</Th>
-              <Th>{t('orgs.source')}</Th>
-              <Th>{t('orgs.memberState')}</Th>
-              {canManage && (
-                <Th>
-                  <span className="sr-only">{t('orgs.actions')}</span>
-                </Th>
-              )}
+              {canManage && <Th className="text-end">{t('orgs.actions')}</Th>}
             </tr>
           </THead>
-          <tbody>
+          <tbody className="@max-5xl:block">
             {members.map((member) => {
               const toUser = member.role === 'client_admin';
               return (
-                <tr key={member.userId} className="h-row border-b border-border last:border-b-0">
-                  <td className={`${cell} font-medium`}>
-                    {/* Имя ведёт в карточку клиента: его каналы, обращения и звонки (веха C7, CH-52). */}
-                    <Link href={`${base}/members/${member.userId}`} className="text-link underline-offset-2 hover:underline" data-member-card={member.userId}>
-                      {member.name}
-                    </Link>
-                  </td>
-                  <td className={cell}>{member.email ?? <span className="text-secondary-foreground">{t('orgs.emailNone')}</span>}</td>
-                  <td className={`${cell} py-1`} data-member-phone={member.userId}>
+                <Tr key={member.userId} className={row}>
+                  <Td className={cn(cell, '@5xl:w-1/4')}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link href={`${base}/members/${member.userId}` + (back.size ? '?' + back : '')} className="font-semibold text-link hover:underline" data-member-card={member.userId}>
+                        {member.name}
+                      </Link>
+                      <StatusLabel tone={member.state === 'active' ? 'green' : 'gray'}>{t(`orgs.memberStates.${member.state}`)}</StatusLabel>
+                    </div>
+                    <span className="mt-1 block text-xs text-secondary-foreground">{member.email ?? <>{t('orgs.email')} · {t('orgs.emailNone')}</>}</span>
+                  </Td>
+                  <Td className={cell}>
+                    <div className={toUser ? 'font-semibold' : 'font-medium'}>{t(`orgs.roles.${member.role}`)}</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-secondary-foreground">
+                      {t(`orgs.sources.${member.source}`)}
+                      {channels && <Link href={base + '?' + new URLSearchParams({ tab: 'channels', person: member.userId, ...(list ? { list } : {}) }) + '#history'}
+                        className="inline-flex items-center gap-1 font-medium text-link underline-offset-2 hover:underline" prefetch={false}>
+                        <History className="size-3.5" aria-hidden />{t('orgs.record.viewHistory')}
+                      </Link>}
+                    </div>
+                  </Td>
+                  <Td className={cn(cell,canManage && "@5xl:w-72")} data-member-phone={member.userId}>
                     {canManage ? (
-                      <form action={setMemberPhoneAction} className="flex items-center gap-2">
+                      <form action={setMemberPhoneAction} className="flex min-w-0 items-center gap-1">
                         <input type="hidden" name="orgId" value={orgId} />
+                        {keepList}{keepQuery}
                         <input type="hidden" name="userId" value={member.userId} />
                         <Input
                           name="phone"
@@ -137,22 +160,19 @@ export async function OrgPeople({
                           defaultValue={phones.get(member.userId) ?? ''}
                           placeholder={t('orgs.phonePlaceholder')}
                           aria-label={t('orgs.phoneOf', { name: member.name })}
-                          className="min-w-48"
+                          className="h-control min-w-0 flex-1 tabular-nums"
                         />
-                        <SubmitButton variant="ghost" size="small" aria-label={t('orgs.phoneSaveOf', { name: member.name })}>
-                          {t('orgs.phoneSave')}
+                        <SubmitButton variant="ghost" size="small" title={t('orgs.phoneSave')} className="size-control shrink-0 text-link" aria-label={t('orgs.phoneSaveOf', { name: member.name })}>
+                          <Save className="size-4" aria-hidden />
                         </SubmitButton>
                       </form>
                     ) : (
                       (phones.get(member.userId) ?? <span className="text-secondary-foreground">{t('orgs.phoneNone')}</span>)
                     )}
-                  </td>
-                  <td className={cell}>{t(`orgs.roles.${member.role}`)}</td>
-                  <td className={cell}>{t(`orgs.sources.${member.source}`)}</td>
-                  <td className={cell}>{t(`orgs.memberStates.${member.state}`)}</td>
+                  </Td>
                   {canManage && (
-                    <td className={`${cell} py-1`}>
-                      <div className="flex justify-end gap-2">
+                    <Td className={cell}>
+                      <div className="flex flex-wrap items-center gap-1.5 @5xl:justify-end [&_button]:max-w-full [&_button]:whitespace-normal">
                         {/* Назначение и снятие администратора организации с последствием в окне (аудит 06.12.2026, Н1). */}
                         <ConfirmDialog
                           action={changeRoleAction}
@@ -186,6 +206,7 @@ export async function OrgPeople({
                         ) : (
                           <form action={setMemberStateStaffAction}>
                             <input type="hidden" name="orgId" value={orgId} />
+                            {keepList}{keepQuery}
                             <input type="hidden" name="userId" value={member.userId} />
                             <input type="hidden" name="state" value="active" />
                             <SubmitButton variant="secondary" size="small">
@@ -211,22 +232,22 @@ export async function OrgPeople({
                           />
                         )}
                       </div>
-                    </td>
+                    </Td>
                   )}
-                </tr>
+                </Tr>
               );
             })}
           </tbody>
-        </Table>
+        </Table>}
         {(membersNext || memberAfter) && (
           <CardContent className="flex flex-wrap gap-4 pt-3">
             {memberAfter && (
-              <Link href={`${base}?${new URLSearchParams({ tab: 'people', ...(memberQuery ? { mq: memberQuery } : {}) }).toString()}`} className={link}>
+              <Link href={`${base}?${new URLSearchParams({ tab: 'people', ...(list ? { list } : {}), ...(memberQuery ? { mq: memberQuery } : {}) }).toString()}`} className={link}>
                 {t('orgs.membersFirst')}
               </Link>
             )}
             {membersNext && (
-              <Link href={`${base}?${new URLSearchParams({ tab: 'people', ...(memberQuery ? { mq: memberQuery } : {}), after: membersNext }).toString()}`} className={link} data-testid="members-next">
+              <Link href={`${base}?${new URLSearchParams({ tab: 'people', ...(list ? { list } : {}), ...(memberQuery ? { mq: memberQuery } : {}), after: membersNext }).toString()}`} className={link} data-testid="members-next">
                 {t('orgs.membersNext')}
               </Link>
             )}
@@ -235,7 +256,7 @@ export async function OrgPeople({
       </Card>
 
       {canManage && (
-        <Card className="relative min-w-0 overflow-x-auto">
+        <Card className="@container relative min-w-0">
           <CardHeader>
             <SectionTitle>{t('orgs.invitationsTitle')}</SectionTitle>
           </CardHeader>
@@ -244,8 +265,8 @@ export async function OrgPeople({
               <p className="text-sm text-secondary-foreground">{t('orgs.invitationsEmpty')}</p>
             </CardContent>
           ) : (
-            <Table>
-              <THead>
+            <Table className="@max-5xl:block">
+              <THead className="@max-5xl:sr-only">
                 <tr>
                   <Th>{t('orgs.email')}</Th>
                   <Th>{t('orgs.role')}</Th>
@@ -256,25 +277,26 @@ export async function OrgPeople({
                   </Th>
                 </tr>
               </THead>
-              <tbody>
+              <tbody className="@max-5xl:block">
                 {invitations.map((invitation) => (
-                  <tr key={invitation.invitationId} className="h-row border-b border-border last:border-b-0">
-                    <td className={cell}>{invitation.email}</td>
-                    <td className={cell}>{t(`orgs.roles.${invitation.role}`)}</td>
-                    <td className={cell}>{d.date(invitation.expiresOn)}</td>
-                    <td className={cell}>{t(`orgs.invitationStates.${invitation.status}`)}</td>
-                    <td className={`${cell} py-1 text-end`}>
+                  <Tr key={invitation.invitationId} className={row}>
+                    <Td className={cell}>{invitation.email}</Td>
+                    <Td className={cell}>{t(`orgs.roles.${invitation.role}`)}</Td>
+                    <Td className={cell}><span className="@5xl:sr-only">{t('orgs.expires')} </span>{d.date(invitation.expiresOn)}</Td>
+                    <Td className={cell}><StatusLabel tone={invitation.status === 'accepted' ? 'green' : invitation.status === 'pending' ? 'orange' : 'gray'}>{t(`orgs.invitationStates.${invitation.status}`)}</StatusLabel></Td>
+                    <Td className={`${cell} py-1 text-end`}>
                       {invitation.status === 'pending' && (
                         <form action={revokeStaffAction}>
                           <input type="hidden" name="orgId" value={orgId} />
+                          {keepList}{keepQuery}
                           <input type="hidden" name="invitationId" value={invitation.invitationId} />
                           <SubmitButton variant="secondary" size="small">
                             {t('orgs.revoke')}
                           </SubmitButton>
                         </form>
                       )}
-                    </td>
-                  </tr>
+                    </Td>
+                  </Tr>
                 ))}
               </tbody>
             </Table>

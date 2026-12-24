@@ -1,5 +1,6 @@
 'use server';
 
+import { digestFilters, digestQuery } from './filters';
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { isHdaError } from '@/modules/hda/api/agent-admin';
@@ -20,5 +21,8 @@ export async function markReviewedAction(form: FormData): Promise<void> {
     if (!isHdaError(error)) throw error;
     status = `error-${error.code}`;
   }
-  redirect(`/${locale}/agent/digests/${encodeURIComponent(id)}?status=${status}`);
+  // Возврат только к собственному списку. Статус фильтра и результат действия независимы.
+  const params = digestQuery(digestFilters(Object.fromEntries(new URLSearchParams(String(form.get('filters') ?? '')))));
+  params.set('result', status);
+  redirect(`/${locale}/agent/digests/${encodeURIComponent(id)}?${params}`);
 }

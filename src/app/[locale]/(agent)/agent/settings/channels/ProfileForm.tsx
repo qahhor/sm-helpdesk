@@ -1,3 +1,5 @@
+import { channelHref, type ChannelFilters } from './directory';
+import { FilterInputs } from './ChannelDirectory';
 import { getTranslations } from 'next-intl/server';
 import type { Locale } from '@/i18n/locales';
 import type { HelpSiteChoice } from '@/modules/hdk/api/help-sites';
@@ -14,16 +16,17 @@ import { saveChannelProfileAction } from './actions';
 // для любого вида канала: в списке каналов и у каждого чата на сайте. back: вкладка, на которую вернуться.
 // sites: у чата на сайте выбор справки (EXT1-4d, решение 0347): поиск и ответ справки только в ней.
 
-export async function ProfileForm({ accountId, profile, back, sites, locale }: { accountId: string; profile: AccountProfile; back: 'accounts' | 'site'; sites?: HelpSiteChoice[]; locale?: Locale }) {
+export async function ProfileForm({ accountId, profile, back, sites, locale, filters }: { accountId: string; profile: AccountProfile; back: 'accounts' | 'site'; sites?: HelpSiteChoice[]; locale?: Locale; filters?: ChannelFilters }) {
   const c = await getTranslations('agent.settings.channels.profile');
   const lines = await getTranslations('agent.ticket.lines');
   const ch = await getTranslations('agent.settings.channels');
   const id = (name: string) => `profile-${accountId}-${name}`;
   return (
-    <form action={saveChannelProfileAction} className="flex flex-col gap-3" data-channel-profile={accountId}>
+    <form action={saveChannelProfileAction} className="@container flex min-w-0 flex-col gap-3" data-channel-profile={accountId}>
       <input type="hidden" name="accountId" value={accountId} />
+      {filters && <FilterInputs filters={filters} />}
       <input type="hidden" name="back" value={back} />
-      <div className="flex flex-wrap gap-3">
+      <div className="grid gap-3 @xl:grid-cols-2">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <Label htmlFor={id('purpose')}>{c('purpose')}</Label>
           <Select id={id('purpose')} name="purpose" defaultValue={profile.purpose}>
@@ -64,7 +67,7 @@ export async function ProfileForm({ accountId, profile, back, sites, locale }: {
           </span>
         </div>
       )}
-      <label className="flex items-start gap-2">
+      <label className="flex items-start gap-3 rounded-control bg-card-soft p-3">
         <Checkbox name="aiEnabled" defaultChecked={profile.aiEnabled} aria-describedby={id('ai-hint')} />
         <span className="flex flex-col gap-1">
           <span>{c('ai')}</span>
@@ -74,12 +77,12 @@ export async function ProfileForm({ accountId, profile, back, sites, locale }: {
         </span>
       </label>
       <div className="flex flex-wrap gap-2">
-        <SubmitButton size="small" variant="secondary">
+        <SubmitButton size="small" variant={back === 'accounts' ? 'primary' : 'secondary'}>
           {c('save')}
         </SubmitButton>
         {/* Профиль из списка каналов открыт отдельной карточкой: "Отмена" закрывает её без сохранения (HDH1, У11). */}
         {back === 'accounts' && (
-          <Link href="/agent/settings/channels" className={buttonVariants({ variant: 'ghost', size: 'small' })}>
+          <Link href={filters ? channelHref(filters) : '/agent/settings/channels'} className={buttonVariants({ variant: 'ghost', size: 'small' })}>
             {ch('cancel')}
           </Link>
         )}

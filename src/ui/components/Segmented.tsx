@@ -12,13 +12,13 @@ export type SegmentedItem = {
   active?: boolean;
 };
 
-export function Segmented({ label, items, className }: { label: string; items: SegmentedItem[]; className?: string }) {
+export function Segmented({ label, items, className, soft }: { label: string; items: SegmentedItem[]; className?: string; soft?: boolean }) {
   // Один вид ничего не переключает.
   if (items.length < 2) return null;
   return (
     <nav
       aria-label={label}
-      className={cn('inline-flex max-w-full gap-0.5 overflow-x-auto rounded-control bg-card p-0.75 ring-1 ring-input ring-inset', className)}
+      className={cn('inline-flex max-w-full gap-0.5 overflow-x-auto rounded-control p-0.75', soft ? 'bg-card-soft ring-1 ring-inset ring-border' : 'bg-card ring-1 ring-input ring-inset', className)}
     >
       {items.map((item) => (
         <Link
@@ -27,7 +27,10 @@ export function Segmented({ label, items, className }: { label: string; items: S
           aria-current={item.active ? 'page' : undefined}
           className={cn(
             'inline-flex min-h-control-small shrink-0 items-center rounded-control px-3 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            item.active ? 'bg-foreground text-card' : 'text-secondary-foreground hover:bg-card-soft hover:text-foreground',
+            soft && 'focus-visible:ring-inset',
+            item.active
+              ? soft ? 'bg-selected text-selected-foreground shadow-primary-ring' : 'bg-foreground text-card'
+              : 'text-secondary-foreground hover:bg-card-soft hover:text-foreground',
           )}
         >
           {item.label}

@@ -1,31 +1,49 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { getLocale } from 'next-intl/server';
-import { deleteTag, isHdrError, updateTag } from '@/modules/hdr/api';
-import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { createTag, deleteTag, isHdrError, TAG_COLORS, updateTag } from '@/modules/hdr/api';
+import { requireStaffActor } from '@/modules/hdu/api';
+import { queryFor, readFilters, TAGS_PATH } from './directory';
 
-// Изменение и удаление тега (FR-AUTO-13). Права, свежий вход и данные проверяет модуль hdr, итог показывается кодом
-// в адресе страницы.
+export type TagState = { error?: string; reauth?: boolean; name?: string; color?: string };
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '');
 
-async function run(action: (staff: StaffContext) => Promise<void>, done: string): Promise<never> {
+// FR-AUTO-13. Все изменения проходят через hdr со свежим входом и записью аудита.
+// После операции возвращаем только проверенные параметры отбора, адрес страницы фиксирован.
+export async function saveTagAction(_previous: TagState, form: FormData): Promise<TagState> {
   const staff = await requireStaffActor({ roles: ['admin'] });
-  const page = `/${await getLocale()}/agent/settings/tags`;
+  const page = '/' + await getLocale() + TAGS_PATH;
+  const input = { name: text(form, 'name'), color: text(form, 'color') };
+  const tagId = text(form, 'tagId');
+  let selected: string;
   try {
-    await action(staff);
+    if (tagId) {
+      await updateTag(staff, { tagId, ...input });
+      selected = tagId;
+    } else {
+      selected = (await createTag(staff, input)).tagId;
+    }
   } catch (error) {
     if (!isHdrError(error)) throw error;
-    redirect(`${page}?error=${error.code}`);
+    const t = await getTranslations('agent.settings.tags.errors');
+    const code = ['stale_session', 'forbidden', 'tag_taken', 'not_found'].includes(error.code) ? error.code : 'invalid_input';
+    return { ...input, error: t(code), reauth: code === 'stale_session' };
   }
-  redirect(`${page}?done=${done}`);
-}
-
-export async function updateTagAction(form: FormData): Promise<void> {
-  await run((staff) => updateTag(staff, { tagId: text(form, 'tagId'), name: text(form, 'name'), color: text(form, 'color') }), 'saved');
+  const filters = readFilters({ ...Object.fromEntries(form), color: text(form, 'filterColor') }, TAG_COLORS);
+  redirect(page + queryFor(filters, { done: tagId ? 'saved' : 'created', selected }));
 }
 
 export async function deleteTagAction(form: FormData): Promise<void> {
-  await run((staff) => deleteTag(staff, { tagId: text(form, 'tagId') }), 'deleted');
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const page = '/' + await getLocale() + TAGS_PATH;
+  const filters = readFilters(Object.fromEntries(form), TAG_COLORS);
+  try {
+    await deleteTag(staff, { tagId: text(form, 'tagId') });
+  } catch (error) {
+    if (!isHdrError(error)) throw error;
+    redirect(page + queryFor(filters, { error: error.code }));
+  }
+  redirect(page + queryFor(filters, { done: 'deleted' }));
 }

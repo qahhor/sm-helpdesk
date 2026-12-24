@@ -10,6 +10,9 @@ import { channelMessages } from './messages';
 
 const TITLE_MAX = 60;
 
+export type ForwardRecipient = { userId: string; role: string };
+type SuggestRecipient = { userId: string; orgId: string; role: 'client_user' | 'client_admin'; verified: 'linked' | 'phone_match' };
+
 /** Данные сообщения бота в строке очереди (channel_notice). */
 export type ChannelNotice =
   | { notice: 'created'; number: number; due?: string }
@@ -36,7 +39,7 @@ export type ChannelNotice =
   | { notice: 'phone_prompt' }
   | { notice: 'new_prompt' }
   // Новое обращение в диалоге (CH-23, SC1; план C1, решение 7): подсказка решения, вопрос о влиянии, итог.
-  | { notice: 'suggest'; anchor: string; number: number; title: string }
+  | { notice: 'suggest'; anchor: string; number: number; title: string; recipient?: SuggestRecipient }
   | { notice: 'impact'; anchor: string }
   | { notice: 'deflected' }
   // Итог кнопки под ответом AI-помощника (решение 8).
@@ -56,11 +59,11 @@ export type ChannelNotice =
   // Пересылка от сотрудника (CH-29; решение 12).
   | { notice: 'staff_help' }
   | { notice: 'forward_empty' }
-  | { notice: 'forward_search'; anchor: string; guest: boolean; name?: string }
-  | { notice: 'forward_choose'; anchor: string; guest: boolean; options: { person: string; org: string }[] }
-  | { notice: 'forward_nothing'; anchor: string; guest: boolean }
-  | { notice: 'forward_created'; number: number; person: string }
-  | { notice: 'forward_created_guest'; number: number }
+  | { notice: 'forward_search'; anchor: string; guest: boolean; name?: string; recipient: ForwardRecipient }
+  | { notice: 'forward_choose'; anchor: string; guest: boolean; options: { person: string; org: string }[]; recipient: ForwardRecipient }
+  | { notice: 'forward_nothing'; anchor: string; guest: boolean; recipient: ForwardRecipient }
+  | { notice: 'forward_created'; number: number; person: string; recipient: ForwardRecipient }
+  | { notice: 'forward_created_guest'; number: number; recipient: ForwardRecipient }
   | { notice: 'forward_expired' }
   | { notice: 'forward_hidden' }
   | { notice: 'forward_failed' }

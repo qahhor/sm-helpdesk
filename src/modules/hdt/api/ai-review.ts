@@ -1,6 +1,8 @@
 import 'server-only';
 import { and, desc, eq, gt, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import * as z from 'zod';
+import { searchText } from '@/db/search';
+import { ticketSearchNumber } from '@/lib/ticket-ref';
 import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdu/api';
 import { ticketMessages, tickets } from '../schema';
@@ -8,6 +10,14 @@ import { requireStaff } from '../guard';
 
 // Модуль hdt, слой api: данные обращений для разбора ответов помощника (план M5b, задача 8; FR-AI-16). Только
 // сотрудники; модуль hda по ним находит строку журнала вызова и показывает список разбора.
+
+/** Подзапрос той же транзакции withActor. Поиск по обращению работает до подсчёта и листания. */
+export function reviewTicketIds(ctx: StaffContext, query?: string) {
+  requireStaff(ctx);
+  const number = query ? ticketSearchNumber(query, true) : null;
+  const match = number ? eq(tickets.number, number) : query ? searchText(tickets.title, query) : undefined;
+  return sql`select ${tickets.ticketId} from ${tickets} ${match ? sql`where ${match}` : sql``}`;
+}
 
 export type AiMessageRef = { messageId: string; ticketId: string; orgId: string; number: number; createdOn: Date; runId: string | null };
 
@@ -28,16 +38,16 @@ export async function aiAnswerMessage(ctx: StaffContext, messageId: string): Pro
 }
 
 /** Номер, оценка и причина передачи обращений по идентификаторам: строки списка разбора (HDA2, У6). */
-export async function ticketsForAiReview(ctx: StaffContext, ticketIds: readonly string[]): Promise<Map<string, { number: number; rating: number | null; aiHandoffReason: string | null }>> {
+export async function ticketsForAiReview(ctx: StaffContext, ticketIds: readonly string[]): Promise<Map<string, { number: number; title: string; rating: number | null; aiHandoffReason: string | null }>> {
   requireStaff(ctx);
   if (ticketIds.length === 0) return new Map();
   const rows = await withActor(ctx.actor, (tx) =>
     tx
-      .select({ ticketId: tickets.ticketId, number: tickets.number, rating: tickets.csatScore, aiHandoffReason: tickets.aiHandoffReason })
+      .select({ ticketId: tickets.ticketId, number: tickets.number, title: tickets.title, rating: tickets.csatScore, aiHandoffReason: tickets.aiHandoffReason })
       .from(tickets)
       .where(inArray(tickets.ticketId, [...new Set(ticketIds)])),
   );
-  return new Map(rows.map((r) => [r.ticketId, { number: r.number, rating: r.rating, aiHandoffReason: r.aiHandoffReason }]));
+  return new Map(rows.map((r) => [r.ticketId, { number: r.number, title: r.title, rating: r.rating, aiHandoffReason: r.aiHandoffReason }]));
 }
 
 const runRefs = z.array(z.strictObject({ runId: z.uuid(), ticketId: z.uuid(), createdOn: z.date() })).max(200);
@@ -46,13 +56,14 @@ const runRefs = z.array(z.strictObject({ runId: z.uuid(), ticketId: z.uuid(), cr
  * Сообщение помощника для каждого вызова списка разбора (HDA2, У6): по идентификатору вызова в сообщении (HDA2, К4), у
  * сообщений до HDA2 ответ или вопрос того же обращения, ближайший по времени к вызову. Не нашлось: вызова нет в карте.
  */
-export async function aiMessagesOfRuns(ctx: StaffContext, runs: readonly { runId: string; ticketId: string; createdOn: Date }[]): Promise<Map<string, string>> {
+type ReviewMessage = {messageId: string; solution: {id: string; number: number} | null};
+export async function aiMessagesOfRuns(ctx: StaffContext, runs: readonly { runId: string; ticketId: string; createdOn: Date }[]): Promise<Map<string, ReviewMessage>> {
   requireStaff(ctx);
   const parsed = runRefs.safeParse(runs);
   if (!parsed.success || parsed.data.length === 0) return new Map();
   const rows = await withActor(ctx.actor, (tx) =>
     tx
-      .select({ messageId: ticketMessages.messageId, ticketId: ticketMessages.ticketId, createdOn: ticketMessages.createdOn, runId: sql<string | null>`${ticketMessages.aiPayload} ->> 'runId'` })
+      .select({ messageId: ticketMessages.messageId, ticketId: ticketMessages.ticketId, createdOn: ticketMessages.createdOn, payload: ticketMessages.aiPayload, runId: sql<string | null>`${ticketMessages.aiPayload} ->> 'runId'` })
       .from(ticketMessages)
       .where(
         and(
@@ -62,14 +73,20 @@ export async function aiMessagesOfRuns(ctx: StaffContext, runs: readonly { runId
         ),
       ),
   );
-  const result = new Map<string, string>();
+  const result = new Map<string, ReviewMessage>();
   for (const run of parsed.data) {
-    const own = rows.find((m) => m.runId === run.runId);
+    const own = rows.find((m) => m.ticketId === run.ticketId && m.runId === run.runId);
     const nearest = rows
       .filter((m) => m.ticketId === run.ticketId && m.runId === null)
       .sort((a, b) => Math.abs(a.createdOn.getTime() - run.createdOn.getTime()) - Math.abs(b.createdOn.getTime() - run.createdOn.getTime()))[0];
     const found = own ?? nearest;
-    if (found) result.set(run.runId, found.messageId);
+    if (found) {
+      const answer = found.payload;
+      result.set(run.runId, {
+        messageId: found.messageId,
+        solution: answer?.kind === 'answer' ? {id:answer.articleId, number:answer.articleNumber} : null,
+      });
+    }
   }
   return result;
 }

@@ -24,13 +24,17 @@ Smartup Hub - Smartup qõllab-quvvatlaş portali. Bu yerda muammo haqida xabar b
 2. Kompaniyangizning õz Smartup serveri bõlsa, «Bizda õz Smartup serverimiz bor» ni bosing, «Smartup manzilingiz» ni kiriting va «Davom etiş» ni bosing. Portal serverni şu brauzerda eslab qoladi. Boşqasini tanlaş: «Serverni õzgartiriş».
 3. Birinçi kirişda portal email kõrsatişni taklif qiladi. «Havolani yuboriş» ni bosing va xatdagi havola orqali manzilni tasdiqlang: şundan keyin poçtaga kelgan havola orqali kiriş mumkin. Kerak bõlmasa, «Õtkazib yuboriş» ni bosing, manzilni keyin profilda kõrsatiş mumkin.
 
-**Poçtadagi havola orqali kiriş.** Smartup işlamayotgan bõlsa va email tasdiqlangan bõlsa: kiriş sahifasida «Havola bilan kiriş» ni bosing, manzilni kiriting va «Havolani oliş» ni bosing. Havola 15 daqiqa amal qiladi va bir marta işlaydi.
+**Poçtadagi havola orqali kiriş.** «Poçtaga kelgan havola bilan kiriş» ni bosing, portalda tasdiqlagan email manzilingizni kiriting va «Havolani oliş» ni bosing. Havola 15 daqiqa amal qiladi va bir marta işlaydi. Manzilni xato kiritgan bõlsangiz, «Boşqa manzilni kiritiş» ni bosing.
 
-**Telegram orqali kiriş.** Telegram boğlangan bõlsa, kiriş sahifasida «Smartup Hub botini oçiş» havolasi bor. Bot kiriş havolasini yuboradi, u 10 daqiqa amal qiladi.
+**Telegram orqali kiriş.** Telegramni hisobingizga boğlagan bõlsangiz, «Telegram orqali kiriş» ni tanlang va botda «Kiriş» tugmasini bosing. Bot yuborgan kiriş havolasi 10 daqiqa amal qiladi.
 
 Seans portalga 30 kun kirilmasa va har holda 90 kundan keyin tugaydi: şunda qaytadan kiring.
 
 ## 2. Yangi murojaat
+
+Boş sahifada savolingizni yozing. Maslahatni oçing yoki Yordamdagi natijalarni kõriş uçun «Qidiriş» ni bosing. Enter qidirişni boşlaydi, Shift + Enter yangi qator qõşadi. Qidiriş uçun 200 ta, boş sahifadan murojaat uçun 500 ta belgigaça kiriting.
+
+Yordam kerak bõlsa, «Muammo haqida xabar beriş» ni yoki mavjud bõlsa, «Qõllab-quvvatlaş bilan çat» ni tanlang. Oçiq çatda qoralama bõlsa, ikkala matnni saqlaş uçun «Boş sahifadagi savolni qõşiş» ni bosing. Xabarni yuborişdan oldin tekşiring. «Mening murojaatlarim» dagi «Navbat sizda» orqali javobingizni yoki yeçimni tekşirişingizni kutayotgan murojaatlarni kõrasiz.
 
 1. Boş sahifada «Muammo haqida xabar beriş» ni bosing yoki «Murojaatlar» bõlimida «Yangi murojaat» ni bosing.
 2. «Nima bõldi?» maydonini tõldiring: nima qildingiz, nimani kutdingiz, nima çiqdi. Hujjat raqami va ombor nomi tezroq javob berişga yordam beradi.
@@ -111,3 +115,7 @@ Agar xato qõllab-quvvatlaşga allaqaçon ma'lum bõlsa, yangi murojaat formasi 
 Ma'lum muammo bilan boğlangan murojaatda uning holati bilan blok bor. Muammo bõyiça yangiliklar murojaatga, poçtaga va Telegramga oddiy javoblar kabi keladi. Muammo tuzatilgaç, murojaat «Hal qilindi» holatiga õtadi: hammasi işlayotganini tasdiqlang yoki murojaatni qayta oçing. Ma'lum muammolar va oxirgi 30 kunda tuzatilganlar rõyxati: boş sahifadagi «Ma'lum muammolar» sahifasi.
 
 Rejali işlar, nosozliklar va yangiliklar haqida qõllab-quvvatlaş e'lonlar orqali xabar beradi: kabinet sahifalari ustida, boş sahifada va qõllab-quvvatlaş oynasida banner. Bannerni xoç bilan yopiş mumkin: u sizda kabinetda ham, Smartup Webda ham boşqa çiqmaydi, hamkasblaringizda qoladi. Amaldagi va 90 kun içida tugagan e'lonlar: boş sahifadagi «E'lonlar» sahifasi. Nosozlik paytida Tez bu haqda murojaatda xabar beradi va murojaatni darhol xodimga topşiradi.
+
+## 11. Murojaatni topiş
+
+Murojaatlar rõyxatini oçing. Raqamni, masalan, SUP-1042 yoki mavzudan bir neçta sõz kiriting. Kirill va lotin yozuvlaridan foydalaniş mumkin. Klaviatura tili almaşib qolgan bõlsa, matnni qayta termasdan natijani tekşiring. Barça murojaatlarni kõriş uçun qidiruv maydonini tozalang va filtrlarni tekşiring.

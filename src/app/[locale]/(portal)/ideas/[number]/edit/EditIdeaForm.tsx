@@ -56,7 +56,7 @@ export function EditIdeaForm({ number, initial, modules, titleMax, bodyMax, labe
   }, [state]);
   const warned = state.findings && warnedFor === `${title}\n${body}` ? state.findings : null;
   return (
-    <form action={action} onSubmit={(event) => submitKept(event, action)} className="flex flex-col gap-4" noValidate data-testid="idea-edit-form">
+    <form action={action} onSubmit={(event) => submitKept(event, action)} className="flex flex-col gap-5" noValidate data-testid="idea-edit-form">
       <input type="hidden" name="number" value={number} />
       {state.error && (
         <FormError ref={errorRef} testId="idea-edit-error">
@@ -64,11 +64,17 @@ export function EditIdeaForm({ number, initial, modules, titleMax, bodyMax, labe
         </FormError>
       )}
       <div className="flex flex-col gap-1">
-        <Label htmlFor="idea-title">{labels.title}</Label>
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor="idea-title">{labels.title}</Label>
+          <span className="text-caption tabular-nums text-muted-foreground">{title.length} / {titleMax}</span>
+        </div>
         <Input id="idea-title" name="title" required maxLength={titleMax} value={title} onChange={(event) => setTitle(event.target.value)} />
       </div>
       <div className="flex flex-col gap-1">
-        <Label htmlFor="idea-body">{labels.body}</Label>
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor="idea-body">{labels.body}</Label>
+          <span className="text-caption tabular-nums text-muted-foreground">{body.length} / {bodyMax}</span>
+        </div>
         <Textarea id="idea-body" name="body" required rows={8} maxLength={bodyMax} value={body} onChange={(event) => setBody(event.target.value)} aria-describedby="idea-body-hint" />
         <p id="idea-body-hint" className="text-sm text-secondary-foreground">
           {labels.bodyHint}
@@ -102,7 +108,7 @@ export function EditIdeaForm({ number, initial, modules, titleMax, bodyMax, labe
           <input type="hidden" name="confirm" value="1" />
         </div>
       )}
-      <div className="flex flex-col gap-3 tablet:flex-row">
+      <div className="flex flex-col gap-3 border-t border-border pt-4 tablet:flex-row">
         <Button type="submit" disabled={pending}>
           {warned ? labels.saveAnyway : labels.save}
         </Button>

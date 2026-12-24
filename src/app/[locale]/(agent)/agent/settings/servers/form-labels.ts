@@ -9,6 +9,7 @@ export async function serverFormLabels(mode: 'new' | 'edit'): Promise<ServerForm
   const t = await getTranslations('agent.settings.servers');
   const f = (key: string) => t(`fields.${key}`);
   return {
+    ui: t.raw('ui'),
     code: f('code'),
     codeHint: f('codeHint'),
     name: f('name'),
@@ -38,6 +39,7 @@ export async function widgetFormLabels(): Promise<WidgetFormLabels> {
   const t = await getTranslations('agent.settings.servers');
   const w = (key: string) => t(`widget.${key}`);
   return {
+    ui: t.raw('ui'),
     mode: w('mode'),
     modeHint: w('modeHint'),
     modes: { none: w('modes.none'), jwks: w('modes.jwks'), secret: w('modes.secret') },
@@ -72,6 +74,7 @@ export async function pushFormLabels(): Promise<PushFormLabels> {
   const t = await getTranslations('agent.settings.servers');
   const p = (key: string) => t(`push.${key}`);
   return {
+    ui: t.raw('ui'),
     pushUrl: p('pushUrl'),
     pushUrlHint: p('pushUrlHint'),
     save: p('save'),

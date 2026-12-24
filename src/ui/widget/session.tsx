@@ -1,6 +1,7 @@
 'use client';
 
-import { createContext, useContext } from 'react';
+import { createContext, useCallback, useContext, useRef, useState } from 'react';
+import { EMBED_SESSION_HEADER } from '@/lib/embed-session';
 import type { WidgetHints } from './protocol';
 
 // Общее состояние страницы виджета (план M6, задачи 5-7): токен виджета в памяти, подсказки хозяина, тексты, переходы.
@@ -19,8 +20,12 @@ export type WidgetLabels = Record<string, string>;
 export type WidgetTab = 'help' | 'report' | 'tickets' | 'whatsNew' | 'chat';
 export type WidgetNav = Record<WidgetTab, () => void> & { ticket(number: number): void; portalHref(path: string): string };
 
+type WidgetRequestInit = { method?: string; body?: unknown; signal?: AbortSignal | null; accept?: string | null };
+
 export type WidgetSession = {
   status: WidgetStatus;
+  /** После 401 фрейм скрыт до продления. При возврате обновляется счётчик выпусков. */
+  renewing?: boolean;
   platform: 'web' | 'android' | 'ios' | null;
   locale: string;
   /** Пользователь и организация из токена виджета: только для ключа черновика на устройстве, не для прав. */
@@ -30,9 +35,7 @@ export type WidgetSession = {
   hints: WidgetHints;
   labels: WidgetLabels;
   /** Запрос к API портала с токеном виджета. 401: поставщик просит новый токен контекста. */
-  request(path: string, init?: { method?: string; body?: unknown }): Promise<Response>;
-  /** Заголовок Authorization для загрузки файлов. */
-  authHeaders(): Record<string, string>;
+  request(path: string, init?: WidgetRequestInit): Promise<Response>;
   /**
    * Справочник модулей формы "Сообщить", один на сессию (аудит удобства 06.12.2026, П10; план UX7, решение 12). Есть у
    * фрейма (EmbedSession); нет: форма спрашивает справочник сама при каждом показе.
@@ -80,12 +83,14 @@ export function fill(template: string, values: Record<string, string | number>):
   return template.replace(/\{(\w+)\}/g, (match, name: string) => (name in values ? String(values[name]) : match));
 }
 
-/** Пользователь и организация из полезной части токена виджета (без проверки подписи: только для ключа черновика). */
-export function draftScopeOf(token: string): string | null {
+// Граница состояния экрана и повторных запросов. Подпись и право доступа проверяет только сервер.
+function widgetScope(token: string | null) {
+  if (!token) return null;
   try {
     const part = token.split('.')[1] ?? '';
-    const json = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/'))) as { sub?: unknown; org?: unknown; plt?: unknown };
-    return typeof json.sub === 'string' && typeof json.org === 'string' ? `${json.sub}:${json.org}` : null;
+    const { sub, org, srv } = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/')));
+    if (![sub, org, srv].every(value => typeof value === 'string' && value.length)) return null;
+    return { key: JSON.stringify([sub, org, srv]), draft: `${sub}:${org}` };
   } catch {
     return null;
   }
@@ -122,15 +127,16 @@ export async function exchangeContextToken(contextToken: string, current: string
   if (response.status === 403) return { failed: 'denied' };
   if (!response.ok) return { failed: 'unavailable' };
   const body = (await response.json().catch(() => null)) as { embedToken?: unknown; expiresIn?: unknown; chatEnabled?: unknown } | null;
-  if (typeof body?.embedToken !== 'string' || typeof body.expiresIn !== 'number') return { failed: 'unavailable' };
+  if (typeof body?.embedToken !== 'string' || !widgetScope(body.embedToken) || typeof body.expiresIn !== 'number') return { failed: 'unavailable' };
   return { token: body.embedToken, expiresIn: body.expiresIn, chatEnabled: body.chatEnabled === true };
 }
 
 /** Запрос к API виджета с токеном. Без кук: credentials omit. */
-export function widgetFetch(token: string | null, path: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
+export function widgetFetch(token: string | null, path: string, init: WidgetRequestInit = {}): Promise<Response> {
   return fetch(path, {
     method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
-    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(init.accept ? { Accept: init.accept } : {}) },
+    signal: init.signal,
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
     credentials: 'omit',
     cache: 'no-store',
@@ -142,9 +148,55 @@ export function widgetFetch(token: string | null, path: string, init: { method?:
  * не срабатывает. renew просит у хозяина новый токен и ждёт его; нет токена: странице уходит прежний ответ 401.
  * Ответ 401 значит, что сервер отказал до выполнения запроса, поэтому повтор не создаст обращение дважды.
  */
-export async function requestWithRenewal(send: (token: string | null) => Promise<Response>, current: string | null, renew: () => Promise<string | null>): Promise<Response> {
+export async function requestWithRenewal(
+  send: (token: string | null) => Promise<Response>, current: string | null,
+  renew: () => Promise<string | null>, active: () => boolean = () => true,
+  latest: () => string | null = () => current,
+): Promise<Response> {
+  const stale = () => new Response(null, { status: 401 });
+  if (!active()) return stale();
   const response = await send(current);
+  if (!active()) return stale();
   if (response.status !== 401) return response;
-  const fresh = await renew();
-  return fresh ? send(fresh) : response;
+  // Пока шёл запрос, плановое продление могло уже закончиться.
+  const installed = latest();
+  const fresh = installed !== current ? installed : await renew();
+  if (!active()) return stale();
+  const scope = widgetScope(current);
+  if (!fresh || !scope || scope.key !== widgetScope(fresh)?.key) return response;
+  const retry = await send(fresh);
+  return active() ? retry : stale();
+}
+
+const noRenewal = async () => null;
+
+/** При смене пользователя, организации или сервера старые обработчики больше не получают токен.
+ * При обычном продлении сохраняются и экран, и привязка незавершённых запросов. */
+export function useWidgetAccess(setStatus: (status: WidgetStatus) => void, renew: () => Promise<string | null> = noRenewal) {
+  const token = useRef<string | null>(null);
+  const live = useRef<ReturnType<typeof widgetScope>>(null);
+  const [scope, setScope] = useState<ReturnType<typeof widgetScope>>(null);
+  const install = useCallback((value: string | null) => {
+    token.current = value;
+    const next = widgetScope(value);
+    if (live.current?.key === next?.key) return;
+    live.current = next;
+    setScope(next);
+  }, []);
+  const active = useCallback(() => scope !== null && live.current === scope, [scope]);
+  const request = useCallback<WidgetSession['request']>(async (path, init) => {
+    let sent = token.current;
+    const response = await requestWithRenewal(value => {
+      sent = value;
+      return widgetFetch(value, path, init);
+    }, sent, renew, active, () => token.current);
+    // Один и тот же 403 у отказа сессии и отказа отдельной операции. Признак ставит проверка актора.
+    const denied = response.status === 403 && response.headers.get(EMBED_SESSION_HEADER) === 'denied';
+    if (active() && token.current === sent && (response.status === 401 || denied)) {
+      install(null);
+      setStatus(denied ? 'denied' : 'expired');
+    }
+    return response;
+  }, [active, install, renew, setStatus]);
+  return { token, install, scope, active, request };
 }

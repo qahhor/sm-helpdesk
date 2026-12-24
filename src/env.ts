@@ -287,6 +287,7 @@ const schema = z
     // решение 0070), typesense ходит в локальный Typesense за идентификаторами, stub держит индекс в памяти процесса
     // (тесты и машина разработчика). Ключи поиска только documents:search: клиентский не видит переписку и
     // справочники, ключ сотрудника видит. Ключа записи у портала нет: его разбирает parseSearchWriteEnv.
+    SEARCH_EXTENDED_INDEX: z.enum(['on','off']).default('off'),
     SEARCH_PROVIDER: z.enum(['postgres', 'typesense', 'stub'], { error: 'ожидается postgres, typesense или stub' }).default('postgres'),
     TYPESENSE_URL: internalUrl('http://typesense:8108').optional(),
     TYPESENSE_SEARCH_KEY: typesenseKey.optional(),
@@ -588,6 +589,7 @@ export function parseAiEnv(source: Record<string, string | undefined>): AiEnv {
 
 const searchWriteSchema = z
   .object({
+    SEARCH_EXTENDED_INDEX: z.enum(['on','off']).default('off'),
     SEARCH_PROVIDER: z.enum(['postgres', 'typesense', 'stub'], { error: 'ожидается postgres, typesense или stub' }).default('postgres'),
     TYPESENSE_URL: internalUrl('http://typesense:8108').optional(),
     TYPESENSE_WRITE_KEY: typesenseKey.optional(),

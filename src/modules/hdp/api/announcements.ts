@@ -228,7 +228,7 @@ export type StaffAnnouncement = {
 
 const stateOf = (row: { startsOn: Date; endsOn: Date }, now: Date): AnnouncementState => (row.startsOn > now ? 'scheduled' : row.endsOn > now ? 'active' : 'ended');
 
-const staffListInput = z.strictObject({ scope: z.enum(['current', 'ended']).optional(), after: z.uuid().optional() });
+const staffListInput = z.strictObject({ q: z.string().trim().max(100).optional(), scope: z.enum(['current', 'ended']).optional(), after: z.uuid().optional() });
 const STAFF_ANNOUNCEMENTS_PAGE = 50;
 
 /**
@@ -240,7 +240,7 @@ export async function listStaffAnnouncements(ctx: StaffContext, input: unknown =
   const data = parseInput(staffListInput, input);
   const now = new Date();
   const { rows: found, texts } = await withActor(ctx.actor, (tx) =>
-    staffAnnouncementsTx(tx, { scope: data.scope ?? 'current', after: data.after ?? null, limit: STAFF_ANNOUNCEMENTS_PAGE + 1, now }),
+    staffAnnouncementsTx(tx, { q: data.q, scope: data.scope ?? 'current', after: data.after ?? null, limit: STAFF_ANNOUNCEMENTS_PAGE + 1, now }),
   );
   const rows = found.slice(0, STAFF_ANNOUNCEMENTS_PAGE);
   return {

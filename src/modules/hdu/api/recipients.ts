@@ -2,6 +2,7 @@ import 'server-only';
 import * as z from 'zod';
 import { adminIdsTx, staffIdsWithRoleTx, lineLeadsTx, type MailRecipient, mailAddressesTx, mailRecipientTx, markTelegramBlockedTx, organizationNameTx, replyRolesTx, replyRoleTx, telegramChatTx, telegramLinkedManyTx } from '../core/recipients';
 import type { Locale } from '@/i18n/locales';
+import { findStaff } from '../core/staff';
 import { snapshotOrgName, snapshotRoles, snapshotTelegramLinked } from './identity-snapshot';
 
 // Модуль hdu, слой api: адрес для письма пользователю (решение 2 вехи M4), руководители линии, администраторы
@@ -13,6 +14,14 @@ export type { MailRecipient };
 export async function mailRecipient(userId: string): Promise<MailRecipient | null> {
   const id = z.uuid().safeParse(userId);
   return id.success ? mailRecipientTx(id.data) : null;
+}
+
+/** Подтверждённая почта остаётся и у отключённого сотрудника. */
+export async function canReceiveMention(userId: string): Promise<boolean> {
+  const id = z.uuid().safeParse(userId);
+  if (!id.success) return false;
+  const staff = await findStaff(id.data);
+  return staff?.state === 'active' && staff.role !== 'agent_bot';
 }
 
 export function lineLeads(line: 'l1' | 'l2' | 'sales'): Promise<string[]> {

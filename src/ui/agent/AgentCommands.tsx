@@ -34,14 +34,16 @@ export default function AgentCommands({ locale, sections, labels, palette, help,
 
   return (
     <>
-      <CommandPalette
+      {palette && <CommandPalette
         open={palette}
+        locale={locale}
+        go={go}
         onOpenChange={setPalette}
         commands={commands}
         openTicket={(number) => go(ticketPath(number))}
         openTicketLabel={labels.openTicket}
         labels={labels}
-      />
+      />}
       <ShortcutsHelp open={help} onOpenChange={setHelp} items={helpItems} title={labels.helpTitle} close={labels.close} />
     </>
   );

@@ -69,6 +69,10 @@ test('форма входа по ссылке отвечает одинаков�
   await page.getByLabel('Email', { exact: true }).fill(`nobody-${uniqueSub()}@example.test`);
   await page.getByRole('button', { name: 'Получить ссылку' }).click();
   await expect(main(page).getByRole('status')).toContainText('Если адрес подтверждён');
+  await expect(main(page).getByLabel('Email', { exact: true })).toHaveCount(0);
+  await main(page).getByRole('link', { name: 'Указать другой адрес' }).click();
+  await expect(main(page).getByLabel('Email', { exact: true })).toBeVisible();
+  await expect(main(page).getByRole('status')).toHaveCount(0);
 });
 
 test('шаг первого входа показывается один раз', async ({ page }) => {

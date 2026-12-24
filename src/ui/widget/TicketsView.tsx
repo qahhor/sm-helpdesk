@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Input } from '@/ui/components/input';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
@@ -22,23 +23,51 @@ type Row = { number: number; title: string; status: keyof typeof STATUS_TONE; mo
 // с кнопкой "Повторить", в том числе у "Показать ещё".
 
 export function TicketsView() {
+  const l = useWidget().labels;
+  const [q,setQ] = useState('');
+  const [composing,setComposing] = useState(false);
+  const [query,setQuery] = useState('');
+  useEffect(() => {
+    if (composing) return;
+    const timer = setTimeout(() => setQuery(q.trim()),250);
+    return () => clearTimeout(timer);
+  },[q,composing]);
+  const short = q.trim().length > 0 && q.trim().length < 3 && !/^\d+$/.test(q.trim());
+  return <section className="flex flex-col gap-3" data-testid="widget-tickets">
+    <PageTitle>{l['tickets.title']}</PageTitle>
+    <Input type="search" value={q} aria-label={l['tickets.searchTickets']} placeholder={l['tickets.searchTickets']}
+      maxLength={100} onChange={e=>setQ(e.target.value)} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}
+      onKeyDown={e=>{if(e.key==='Enter' && !e.nativeEvent.isComposing) setQuery(q.trim());}}/>
+    {short ? <p role="status">{l['tickets.searchHint']}</p> : query !== q.trim() ? <p role="status">{l['panel.waiting']}</p> :
+      <MatchingTickets key={query} query={query}/>}
+  </section>;
+}
+
+type TicketPage = { items: Row[]; nextCursor: string | null; searchBasic?: boolean };
+
+function MatchingTickets({query}:{query:string}) {
   const w = useWidget();
   const l = w.labels;
   const device = useDeviceTimeZone();
   const locale = w.locale === 'uz' || w.locale === 'en' ? w.locale : 'ru';
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [basic, setBasic] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
   // Что повторить после сбоя: первую страницу (null) или следующую по курсору.
   const [failed, setFailed] = useState<{ after: string | null } | null>(null);
 
-  const fetchPage = async (after: string | null): Promise<{ items: Row[]; nextCursor: string | null } | null> => {
-    const response = await w.request(`/api/embed/tickets${after ? `?cursor=${encodeURIComponent(after)}` : ''}`).catch(() => null);
-    return response?.ok ? ((await response.json()) as { items: Row[]; nextCursor: string | null }) : null;
+  const fetchPage = async (after: string | null): Promise<TicketPage | null> => {
+    const params = new URLSearchParams();
+    if (after) params.set('cursor',after);
+    if (query) params.set('q',query);
+    const response = await w.request('/api/embed/tickets' + (params.size ? '?' + params : '')).catch(() => null);
+    return response?.ok ? ((await response.json()) as TicketPage) : null;
   };
-  const show = (page: { items: Row[]; nextCursor: string | null } | null, after: string | null) => {
+  const show = (page: TicketPage | null, after: string | null) => {
     if (!page) return setFailed({ after });
     setFailed(null);
     setRows((current) => [...(after ? (current ?? []) : []), ...page.items]);
+    setBasic(!!page.searchBasic);
     setCursor(page.nextCursor);
   };
   const load = (after: string | null) => void fetchPage(after).then((page) => show(page, after));
@@ -54,8 +83,7 @@ export function TicketsView() {
   }, []);
 
   return (
-    <section className="flex flex-col gap-3" data-testid="widget-tickets">
-      <PageTitle>{l['tickets.title']}</PageTitle>
+    <>
       {failed && (
         <div role="alert" className="flex flex-col items-start gap-2">
           <p className="text-sm text-destructive-on-bg">{l['tickets.loadFailed']}</p>
@@ -65,7 +93,9 @@ export function TicketsView() {
         </div>
       )}
       {rows === null && !failed && <p role="status" className="text-secondary-foreground">{l['panel.waiting']}</p>}
-      {rows?.length === 0 && <EmptyState title={l['tickets.emptyTitle'] ?? ''} text={l['tickets.emptyText'] ?? ''} />}
+      {basic && <p role="status" className="text-sm text-secondary-foreground">{l['tickets.searchBasic']}</p>}
+      {query && rows?.length === 0 && <p role="status">{l['tickets.notFoundSearch']}</p>}
+      {!query && rows?.length === 0 && <EmptyState title={l['tickets.emptyTitle'] ?? ''} text={l['tickets.emptyText'] ?? ''} />}
       {rows && rows.length > 0 && (
         <ul className="flex flex-col gap-2">
           {rows.map((row) => (
@@ -91,6 +121,6 @@ export function TicketsView() {
           {l['tickets.more']}
         </Button>
       )}
-    </section>
+    </>
   );
 }

@@ -46,7 +46,7 @@ export async function typesenseWords(
   kind: 'solutions' | 'ideas' | 'kb',
   text: string,
   locales: readonly Locale[],
-  opts: { listedOnly?: boolean; spaces?: { only?: readonly string[]; except?: readonly string[] } } = {},
+  opts: { listedOnly?: boolean; preview?: boolean; spaces?: { only?: readonly string[]; except?: readonly string[] } } = {},
 ): Promise<WordHit[] | null> {
   const folded = foldText(text);
   const articles = kind !== 'ideas';
@@ -69,7 +69,11 @@ export async function typesenseWords(
     ...(folded ? [{ spec: { ...common, q: folded, queryBy: ['title_fold', 'body_fold'], queryByWeights: [3, 1] }, weight: FOLD_WEIGHT }] : []),
   ];
   const spaceIds = articles && actor.type === 'staff' ? await staffSpaces(actor) : undefined;
-  const res = await searchAs(actor, kind, searches.map((s) => s.spec), { timeoutMs: SEARCH_TIMEOUT_MS[kind === 'solutions' ? 'suggest' : kind], ...(spaceIds ? { spaceIds } : {}) });
+  const res = await searchAs(actor, kind, searches.map((s) => s.spec), {
+    timeoutMs: SEARCH_TIMEOUT_MS[kind === 'solutions' ? 'suggest' : kind],
+    preview: opts.preview === true,
+    ...(spaceIds ? { spaceIds } : {}),
+  });
   if (res.kind === 'fallback') return null;
   const words = wordsOf(text);
   // Прямой и свёрнутый списки могут назвать разные части одной статьи: очки складываются по статье и языку, частью
@@ -84,7 +88,7 @@ export async function typesenseWords(
       const parsed = parseDocId(hit.id, locales);
       if (!parsed) continue;
       const key = `${parsed.refId}_${parsed.locale}`;
-      const every = words >= 2 && hit.tokensMatched >= words;
+      const every = !hit.layout && words >= 2 && hit.tokensMatched >= words;
       const prev = chosen.get(key);
       if (!prev) chosen.set(key, { ...parsed, allWords: every });
       else if (every && !prev.allWords) chosen.set(key, { ...parsed, allWords: true });

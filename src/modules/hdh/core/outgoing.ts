@@ -1,17 +1,22 @@
 import 'server-only';
 import { createTranslator } from 'next-intl';
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
 import type { AiChannelAnswer, ReplyChannels, ThreadOutboxRow, ThreadSender, ThreadSendOutcome } from '@/modules/hdc/api';
+import { readPublishedSolution } from '@/modules/hdk/api/articles';
+import { localeChain } from '@/modules/hdk/api/suggest';
+import { isListedType } from '@/modules/hdk/pref';
 import { whatsappConsentTx } from '@/modules/hdn/api/notifications';
 import { enqueueThreadTx, threadNoticeSinceTx } from '@/modules/hdn/api/outbox';
+import { canDeliverAiAnswer } from '@/modules/hdt/api/ai';
 import { messageForChannel, replyFilesForChannel, ticketBriefs } from '@/modules/hdt/api/channel-intake';
 import { channelOwnerInTx, whatsappAccountInTx } from '@/modules/hdu/api/channel-senders';
+import { staffContextOfTelegram } from '@/modules/hdu/api/forward';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import { usesEnvBot } from './telegram-bots';
-import { markTelegramBlocked } from '@/modules/hdu/api/recipients';
+import { markTelegramBlocked, replyRole } from '@/modules/hdu/api/recipients';
 import type { OutboundFile, OutboundMessage } from '../adapter';
 import { adapterFor } from '../adapters';
 import { type ChannelNotice, type NoticeText, noticeText } from '../notice-text';
@@ -122,14 +127,19 @@ async function privateThreadStillFits(ticketId: string, thread: { threadId: stri
  */
 export async function replyChannelChoice(actor: StaffActor, input: { ticketId: string; authorId: string; lastClientFromChannel: boolean; visibility?: 'org' | 'private'; orgId?: string }): Promise<ReplyChannelChoice> {
   const found = await withActor(actor, async (tx) => {
-    const linked = await tx.select({ threadId: ticketChannelLinks.threadId }).from(ticketChannelLinks).where(and(eq(ticketChannelLinks.ticketId, input.ticketId), eq(ticketChannelLinks.isActive, true))).limit(50);
+    // Связь уникальна для пары обращение и диалог (hdh_ticket_links_u1). Сначала ограничиваем
+    // связи обращения, затем вместе с личными диалогами автора читаем до 20 вариантов.
+    const linked = tx.select({ threadId: ticketChannelLinks.threadId }).from(ticketChannelLinks)
+      .where(and(eq(ticketChannelLinks.ticketId, input.ticketId), eq(ticketChannelLinks.isActive, true)))
+      .limit(50).as('linked');
     const all = await tx
-      .select({ threadId: channelThreads.threadId, externalId: channelThreads.externalId, threadStatus: channelThreads.status, threadKind: channelThreads.kind, threadOrgId: channelThreads.orgId, settings: channelThreads.settings, lastInboundOn: channelThreads.lastInboundOn, kind: channelAccounts.kind, accountId: channelAccounts.accountId, accountName: channelAccounts.name, accountStatus: channelAccounts.status })
+      .select({ linked: isNotNull(linked.threadId).mapWith(Boolean), threadId: channelThreads.threadId, externalId: channelThreads.externalId, threadStatus: channelThreads.status, threadKind: channelThreads.kind, threadOrgId: channelThreads.orgId, settings: channelThreads.settings, lastInboundOn: channelThreads.lastInboundOn, kind: channelAccounts.kind, accountId: channelAccounts.accountId, accountName: channelAccounts.name, accountStatus: channelAccounts.status })
       .from(channelThreads)
       .innerJoin(channelAccounts, eq(channelAccounts.accountId, channelThreads.accountId))
+      .leftJoin(linked, eq(linked.threadId, channelThreads.threadId))
       .where(
         or(
-          linked.length > 0 ? inArray(channelThreads.threadId, linked.map((l) => l.threadId)) : undefined,
+          isNotNull(linked.threadId),
           and(eq(channelThreads.kind, 'private'), eq(channelThreads.userId, input.authorId)),
         ),
       )
@@ -137,7 +147,7 @@ export async function replyChannelChoice(actor: StaffActor, input: { ticketId: s
     // Личный диалог, который больше не принадлежит автору, в поле ответа не предлагается.
     const rows: typeof all = [];
     for (const row of all) {
-      if (row.threadKind === 'private' && isMessaging(row.kind) && !(await privateThreadOfAuthorTx(tx, { kind: row.kind, externalId: row.externalId }, input, linked.some((l) => l.threadId === row.threadId)))) continue;
+      if (row.threadKind === 'private' && isMessaging(row.kind) && !(await privateThreadOfAuthorTx(tx, { kind: row.kind, externalId: row.externalId }, input, row.linked))) continue;
       rows.push(row);
     }
     const last = input.lastClientFromChannel
@@ -328,6 +338,38 @@ async function replyTargetOf(row: ThreadOutboxRow, thread: { threadId: string; k
   return link?.root ?? null;
 }
 
+/** Кнопки пересылки, подтверждения с номером обращения и подсказки доступны только исходному адресату. У старых строк его нет. */
+async function noticeForDelivery(notice: ChannelNotice, thread: { kind: string; externalId: string; userId: string | null }, kind: string, locale: NonNullable<ThreadOutboxRow['locale']>): Promise<ChannelNotice | null> {
+  switch (notice.notice) {
+    case 'forward_choose':
+    case 'forward_search':
+    case 'forward_nothing':
+    case 'forward_created':
+    case 'forward_created_guest':
+    case 'suggest':
+      break;
+    default:
+      return notice;
+  }
+  if (thread.kind !== 'private' || kind !== 'telegram_bot' || !notice.recipient) return null;
+  if (notice.notice !== 'suggest') {
+    const staff = await staffContextOfTelegram(thread.externalId);
+    return staff && staff.actor.userId === notice.recipient.userId && staff.actor.staffRole === notice.recipient.role ? notice : null;
+  }
+  const { userId, orgId, role, verified } = notice.recipient;
+  if (thread.userId !== userId) return null;
+  const owner = await withActor(SYSTEM, (tx) => channelOwnerInTx(tx, 'telegram', thread.externalId));
+  if (!owner || owner.userId !== userId || owner.verified === 'none' || owner.verified !== verified) return null;
+  const orgRole = await replyRole(userId, orgId);
+  if (!orgRole || orgRole !== role) return null;
+  for (const language of localeChain(locale)) {
+    const current = await readPublishedSolution({ actor: { type: 'client', userId, orgId, orgRole } }, { number: notice.number, locale: language });
+    if (current && isListedType(current.type) && current.title === notice.title) return notice;
+  }
+  // Адресат подтверждён, но решение изменилось. Продолжаем создание обращения без старой подсказки.
+  return { notice: 'impact', anchor: notice.anchor };
+}
+
 function aiAnswerOf(payload: Record<string, unknown>): AiChannelAnswer | null {
   const ai = payload.ai as Partial<AiChannelAnswer> | undefined;
   if (!ai || typeof ai.solutionTitle !== 'string' || !Array.isArray(ai.lines) || typeof ai.articleNumber !== 'number') return null;
@@ -434,6 +476,7 @@ export const threadSenderImpl: ThreadSender = {
       if (thread.kind === 'group' && thread.orgId !== reply.orgId) return { kind: 'blocked', reason: 'group_moved' };
       const t = createTranslator({ locale, messages: channelMessages(locale), namespace: 'channels.bot' });
       const answer = aiAnswerOf(row.payload);
+      if (reply.authorType === 'ai' && (!answer || !(await canDeliverAiAnswer(SYSTEM, { ticketId: row.ticketId, messageId: row.messageId, payload: answer })))) return { kind: 'skipped' };
       if (answer?.clarify && reply.authorType === 'ai') {
         // Уточняющий вопрос: в группу не уходит (кнопки нажал бы любой участник), в личный диалог кнопками.
         if ((row.payload as { ai?: { group?: unknown } }).ai?.group === true) return { kind: 'skipped' };
@@ -459,10 +502,12 @@ export const threadSenderImpl: ThreadSender = {
         message = reply.orgId === SERVICE_ORG_ID ? { text, files } : { text, files, link: { text: t('buttonPortal'), url: `${hubUrl}/${locale}/tickets/SUP-${reply.number}` } };
       }
     } else if (notice) {
+      const deliverable = await noticeForDelivery(notice, thread, account.kind, locale);
+      if (!deliverable) return { kind: 'skipped' };
       // Сообщение о статусе обращения в группу: только если группа всё ещё привязана к организации обращения.
       const noticeOrg = (row.payload as { orgId?: unknown }).orgId;
       if (thread.kind === 'group' && typeof noticeOrg === 'string' && thread.orgId !== noticeOrg) return { kind: 'blocked', reason: 'group_moved' };
-      message = noticeText(notice, locale, hubUrl);
+      message = noticeText(deliverable, locale, hubUrl);
     } else return { kind: 'skipped' };
     // Ответ в цепочку: сообщение бота указывает, на что отвечает (группа проекта, веха C2).
     const replyTo = await replyTargetOf(row, thread);

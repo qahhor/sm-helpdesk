@@ -1,6 +1,7 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/ui/components/dialog';
@@ -17,11 +18,13 @@ const START: SecretState = {};
 
 export function RotateSecret({ endpointId, labels, reauthHref }: { endpointId: string; labels: RotateLabels; reauthHref: string }) {
   const [state, action, pending] = useActionState(rotateSecretAction, START);
+  const [open, setOpen] = useState(false);
   if (state.secret) return <SecretOnce secret={state.secret} labels={labels.secret} />;
   return (
     <div className="flex flex-col items-start gap-3">
       <p className="text-sm text-secondary-foreground">{labels.set}</p>
       {state.error && (
+        <FocusNotice trigger={state} className="scroll-mt-header">
         <Alert tone="danger">
           {state.error}
           {state.reauth && (
@@ -33,20 +36,21 @@ export function RotateSecret({ endpointId, labels, reauthHref }: { endpointId: s
             </>
           )}
         </Alert>
+        </FocusNotice>
       )}
-      <Dialog>
+      <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
-          <Button variant="secondary">{labels.open}</Button>
+          <Button variant="secondary" disabled={pending}>{labels.open}</Button>
         </DialogTrigger>
         <DialogContent closeLabel={labels.close}>
           <DialogTitle>{labels.title}</DialogTitle>
           <DialogDescription>{labels.text}</DialogDescription>
-          <form action={action} className="flex flex-wrap justify-end gap-2">
+          <form action={data => { setOpen(false); action(data); }} className="flex flex-wrap justify-end gap-2">
             <input type="hidden" name="endpointId" value={endpointId} />
             <DialogClose asChild>
               <Button variant="secondary">{labels.cancel}</Button>
             </DialogClose>
-            <SubmitButton disabled={pending}>
+            <SubmitButton variant="danger" disabled={pending}>
               {labels.confirm}
             </SubmitButton>
           </form>

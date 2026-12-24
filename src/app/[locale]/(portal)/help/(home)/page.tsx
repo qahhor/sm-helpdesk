@@ -1,56 +1,72 @@
-import { Link } from '@/i18n/navigation';
-import { buttonVariants } from '@/ui/components/button';
-import { localizedTitle } from '@/i18n/page-metadata';
+import { BookOpen } from 'lucide-react';
 import { getLocale, getTranslations } from 'next-intl/server';
 import type { Locale } from '@/i18n/locales';
-import { clientHelpHome, helpSectionPath } from '@/modules/hdk/api/reader';
-import { requireClientActor } from '@/modules/hdu/api';
+import { localizedTitle } from '@/i18n/page-metadata';
+import { clientHelpHome, clientHelpLatest, helpArticlePath, helpSectionPath } from '@/modules/hdk/api/reader';
+import { clientChatEnabled, requireClientActor } from '@/modules/hdu/api';
 import { EmptyState } from '@/ui/components/EmptyState';
+import { PageTitle, SectionTitle } from '@/ui/components/typography';
 import { searchBoxLabels } from '@/ui/kb/labels';
-import { SearchBox } from '@/ui/kb/SearchBox';
+import { ArticleList } from '@/ui/reader/ArticleList';
 import { SearchSlot } from '@/ui/reader/SearchSlot';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
-import { PageTitle, SectionLabel } from '@/ui/components/typography';
+import { PortalSearchBox as SearchBox } from '../_reader/HelpJourney';
+import { HelpColumns, HelpLinks, HelpSupport } from '../_reader/HelpPanels';
 
 export const generateMetadata = localizedTitle('kbReader.meta.title', { index: false, follow: false });
 
-// Главная справки в кабинете (веха K3, задача Б2): пространства, открытые клиенту (публичные и клиентские), и их
-// разделы со счётчиками статей, видимых ему. Страница кабинета: только после входа, в поиск не попадает.
-
 export default async function HelpHomePage() {
-  const releases = await getTranslations('releaseReader');
   const client = await requireClientActor();
   const locale = (await getLocale()) as Locale;
   const t = await getTranslations('kbReader');
-  const home = await clientHelpHome(client, { locale });
+  const th = await getTranslations('client.help');
+  const [home, latest, chat, labels] = await Promise.all([
+    clientHelpHome(client, { locale }),
+    clientHelpLatest(client, { locale }),
+    clientChatEnabled(client.actor),
+    searchBoxLabels(),
+  ]);
   const spaces = home.spaces.filter((space) => space.sections.length > 0);
   return (
-    <>
-      <section className="flex flex-col gap-3" data-testid="reader-hero">
-        <PageTitle size="hero" className="wrap-anywhere">
-          {t('brand')}
-        </PageTitle>
-        <p className="text-secondary-foreground">{t('home.lead')}</p>
-        {/* Цель касания не меньше 44 px и не шире текста (приёмка KA, kb-reading.spec.ts). */}
-        <a href={`/${locale}/help/releases`} className="inline-flex min-h-11 items-center self-start text-link underline">{releases('title')}</a>
+    <HelpColumns aside={<><HelpSupport chat={chat} /><HelpLinks /></>}>
+      <section className="flex flex-col gap-4 rounded-card bg-card p-4 shadow-hairline tablet:p-6" data-testid="reader-hero">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex size-section-head-icon shrink-0 items-center justify-center rounded-card bg-selected text-primary">
+            <BookOpen aria-hidden className="size-6" />
+          </span>
+          <div className="min-w-0">
+            <PageTitle size="hero" className="wrap-anywhere">{t('brand')}</PageTitle>
+            <p className="mt-1 text-sm text-secondary-foreground">{t('home.lead')}</p>
+          </div>
+        </div>
         <SearchSlot>
-          <SearchBox zone="portal" locale={locale} labels={await searchBoxLabels()} hero />
+          <SearchBox labels={{ ...labels, placeholder: th('placeholder') }} hero />
         </SearchSlot>
       </section>
-      {spaces.length === 0 ? (
-        <EmptyState
-          title={t('home.empty.title')}
-          text={t('home.empty.text')}
-          action={<Link href="/tickets/new" className={buttonVariants({ variant: 'secondary' })}>{t('ask.button')}</Link>}
-        />
-      ) : (
-        spaces.map((space) => (
-          <section key={space.code} aria-labelledby={`space-${space.code}`} className="flex flex-col gap-3" data-testid="reader-space">
-            <SectionLabel id={`space-${space.code}`}>{spaces.length > 1 ? space.name : t('home.sections')}</SectionLabel>
-            <SectionGrid items={space.sections.map((card) => ({ href: helpSectionPath(locale, card.number, card.slug), name: card.name, count: t('count', { count: card.articleCount }) }))} />
-          </section>
-        ))
+      {spaces.length === 0 && latest.length === 0 && (
+        <EmptyState title={t('home.empty.title')} text={t('home.empty.text')} />
       )}
-    </>
+      {spaces.map((space) => (
+        <section key={space.code} aria-labelledby={`space-${space.code}`} className="flex flex-col gap-3" data-testid="reader-space">
+          <SectionTitle id={`space-${space.code}`}>{spaces.length > 1 ? space.name : t('home.sections')}</SectionTitle>
+          <SectionGrid portal items={space.sections.map((card) => ({
+            href: helpSectionPath(locale, card.number, card.slug),
+            name: card.name,
+            count: t('count', { count: card.articleCount }),
+          }))} />
+        </section>
+      ))}
+      {latest.length > 0 && (
+        <section aria-labelledby="help-latest" className="flex flex-col gap-3">
+          <SectionTitle id="help-latest">{th('latest')}</SectionTitle>
+          <ArticleList testId="help-latest-list" items={latest.map((card) => ({
+            href: helpArticlePath(locale, card.number, card.slug),
+            title: card.title,
+            summary: card.summary,
+            ...(card.locale !== locale ? { lang: card.locale, note: t('article.fallback', { language: t(`languages.${card.locale}`) }) } : {}),
+          }))} />
+        </section>
+      )}
+    </HelpColumns>
   );
 }

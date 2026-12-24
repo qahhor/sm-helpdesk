@@ -30,6 +30,7 @@ import {
   orgsWithContractEndedBefore,
   updateOrgSettings,
 } from '../core/orgs';
+import { organizationList } from '../core/organization-list';
 import { addOrgDomainTx, listOrgDomainsTx, removeOrgDomainTx } from '../core/domains';
 import { HduError } from '../error';
 import { AI_CONSENT_REF_MAX, ORG_MANAGER_ROLES, PUBLIC_MAIL_DOMAINS } from '../pref';
@@ -146,6 +147,24 @@ const searchInput = z.object({
   members: z.boolean().optional(),
 });
 
+const listInput = searchInput.omit({ members: true }).extend({
+  state: z.enum(['all', 'active', 'passive']).default('all'),
+  server: uuidInput.optional(),
+  category: z.enum(['A', 'B', 'C', 'D', 'none']).optional(),
+  people: z.enum(['with', 'empty', 'noAdmin']).optional(),
+  sort: z.enum(['name', 'reverse', 'members']).default('name'),
+});
+
+/** Реестр клиентов, без персональных данных участников и настроек согласия. */
+export async function listOrganizations(ctx: StaffContext, input: unknown) {
+  requireHumanStaff(ctx);
+  const parsed = parseInput(listInput, input);
+  const query = parsed.query ?? '';
+  return organizationList(ctx.actor, {
+    ...parsed, query, offset: ((parsed.page ?? 1) - 1) * ORG_PAGE_SIZE, limit: ORG_PAGE_SIZE,
+  }, !!query && !searchable(query));
+}
+
 /**
  * Поиск по названию, ИНН и идентификатору компании, с members: true ещё по имени и номеру телефона действующего
  * участника. Только сотрудникам-людям. По 50 строк, hasMore: есть следующая страница.
@@ -163,7 +182,7 @@ export async function searchOrganizations(ctx: StaffContext, input: unknown): Pr
 }
 
 /** Карточка организации. Неверный или неизвестный идентификатор: пусто (страница отвечает 404). */
-export async function getOrganization(ctx: StaffContext, orgId: unknown): Promise<OrgRow | null> {
+export async function getOrganization(ctx: StaffContext, orgId: unknown): ReturnType<typeof getOrgRow> {
   requireHumanStaff(ctx);
   const parsed = uuidInput.safeParse(orgId);
   return parsed.success ? getOrgRow(ctx.actor, parsed.data) : null;

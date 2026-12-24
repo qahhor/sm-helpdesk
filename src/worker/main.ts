@@ -1,4 +1,5 @@
 import '@/wiring';
+import { rmSync, writeFileSync } from 'node:fs';
 import { expireKbExports, processNextKbExport } from '@/modules/hdk/api/export-jobs';
 import { PgBoss } from 'pg-boss';
 import * as z from 'zod';
@@ -179,6 +180,8 @@ export interface WorkerOptions {
   startAttempts?: number;
   /** false: без расписаний (тесты). */
   schedules?: boolean;
+  /** После выполнения задания очереди именно этим процессом. */
+  onHeartbeat?: () => void;
 }
 
 /**
@@ -252,12 +255,11 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
   parseLinkCheckEnv(process.env);
   let stopping = false;
   const boss = new PgBoss(bossOptions(opts.connectionString ?? getEnv().DATABASE_URL_APP, 'worker'));
-  boss.on('error', (error) => console.error(`Фоновый процесс: ${error.message}`));
+  boss.on('error', (error) => logEvent('error', 'worker.queue_error', { error }));
   await boss.start({ attempts: opts.startAttempts ?? START_ATTEMPTS });
   await waitForQueues(boss, opts.startAttempts ?? START_ATTEMPTS);
   setJobQueue(createPgBossQueue(boss));
-  // Отметка при запуске: после выкладки /api/ready/worker не отвечает 503 до первой минуты расписания.
-  await beatWorker(actor('ops.heartbeat'));
+  let registered = false;
   const polling = { pollingIntervalSeconds: opts.pollingIntervalSeconds ?? 2 };
 
   await boss.work('attachment.scan', { ...polling, localConcurrency: 2 }, ([job]) => timedJob('attachment.scan', async () => {
@@ -570,7 +572,7 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       if (chat.offline + chat.assigned + chat.silenced > 0)
         console.info(`Чаты: не на линии ${chat.offline}, назначено ${chat.assigned}, стали обычными ${chat.silenced}`);
     } catch (error) {
-      logEvent('warn', 'chat.tick_failed', { error: error instanceof Error ? error.message : 'ошибка' });
+      logEvent('warn', 'chat.tick_failed', { error });
       failedSteps.push('chat');
     }
     // Письма, разбор которых не встал в очередь или исчерпал повторы, ставятся снова (итоговая проверка M4).
@@ -658,7 +660,10 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
   // Переиндексация после смены словаря корней: отдельная задача, у разбора очереди всего 120 секунд (проверка качества, Q18).
   await boss.work('search.reindex', polling, ([job]) => timedJob('search.reindex', () => runSearchReindexJob(actor('search.reindex'), job?.data)));
   // Отметка раз в минуту идёт через очередь, как все задачи: она показывает, что процесс берёт задачи, а не только жив.
-  await boss.work('ops.heartbeat', polling, () => beatWorker(actor('ops.heartbeat')));
+  await boss.work('ops.heartbeat', polling, async () => {
+    await beatWorker(actor('ops.heartbeat'));
+    if (registered && !stopping) opts.onHeartbeat?.();
+  });
   // Шаги ночной очистки независимы (проверка качества, Q17): сбой одной таблицы не оставляет без очистки остальные.
   // Первая ошибка пробрасывается после всех шагов, задача помечается неудачной, как и раньше.
   await boss.work('maintenance.cleanup', polling, () => timedJob('maintenance.cleanup', () => {
@@ -739,6 +744,10 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
   }));
   if (opts.schedules !== false) for (const s of SCHEDULES) await boss.schedule(s.name, s.cron, null, { tz: s.tz });
 
+  registered = true;
+  await beatWorker(actor('ops.heartbeat'));
+  if (opts.onHeartbeat && opts.schedules !== false) await boss.send('ops.heartbeat', {});
+
   return {
     async stop() {
       stopping = true;
@@ -757,7 +766,10 @@ if (import.meta.main) {
     // Модели уровней только из закрытого списка (план MR3, задача Н).
     checkAiEnvModels(ai);
     configureLog({ level: env.LOG_LEVEL, json: (env.LOG_FORMAT ?? (process.env.NODE_ENV === 'production' ? 'json' : 'text')) === 'json' });
-    const worker = await startWorker();
+    // Отдельный tmpfs контейнера. Отметку общей БД мог поставить прежний процесс.
+    const probe = process.env.HUB_WORKER_PROBE === '1' ? '/tmp/hub-worker-ready' : undefined;
+    if (probe) rmSync(probe, { force: true });
+    const worker = await startWorker(probe ? { onHeartbeat: () => writeFileSync(probe, String(Date.now())) } : {});
     // Ожидание свободного соединения пула в журнал раз в минуту (план AU2, И4-3).
     startPoolWatch();
     console.info(`Фоновый процесс запущен, модель: ${ai.mode === 'anthropic' ? 'Claude API' : ai.mode === 'stub' ? 'заглушка' : 'без AI'}`);
@@ -765,6 +777,7 @@ if (import.meta.main) {
     const shutdown = async () => {
       if (stopping) return;
       stopping = true;
+      if (probe) rmSync(probe, { force: true });
       await worker.stop();
       await closeConnections();
       process.exit(0);
@@ -772,7 +785,7 @@ if (import.meta.main) {
     process.on('SIGTERM', () => void shutdown());
     process.on('SIGINT', () => void shutdown());
   } catch (error) {
-    console.error(`Фоновый процесс не запущен: ${error instanceof Error ? error.message : error}`);
+    logEvent('error', 'worker.start_failed', { error });
     process.exit(1);
   }
 }

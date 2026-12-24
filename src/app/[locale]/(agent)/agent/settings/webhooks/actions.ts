@@ -1,5 +1,7 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
+import { fromParams, href, UUID, WEBHOOKS } from './directory';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
@@ -10,7 +12,9 @@ import { createWebhook, deleteWebhook, isHdwError, retryFailedWebhookDeliveries,
 // показывает его из состояния формы, после перезагрузки его уже нет нигде.
 
 const KNOWN_ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'invalid_url', 'not_found', 'endpoint_disabled', 'too_many']);
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function selectionOf(form: FormData) {
+  return fromParams({ find: form.get('find'), view: form.get('view'), status: form.get('status'), cursor: form.get('cursor'), tab: form.get('tab') });
+}
 
 export type WebhookFormValues = { name: string; url: string; events: string[]; isEnabled: boolean };
 export type WebhookFormState = { error?: string; reauth?: boolean; values?: WebhookFormValues; created?: { endpointId: string; secret: string } };
@@ -43,12 +47,19 @@ export async function saveWebhookAction(_previous: WebhookFormState, form: FormD
     isEnabled: form.get('isEnabled') === 'on',
   };
   try {
-    if (endpointId === '') return { created: await createWebhook(staff, values) };
+    if (endpointId === '') {
+      const created = await createWebhook(staff, values);
+      revalidatePath('/' + locale + WEBHOOKS);
+      return { created };
+    }
     await updateWebhook(staff, { endpointId, ...values });
   } catch (error) {
     return { ...(await failure(error)), values };
   }
-  redirect(`/${locale}/agent/settings/webhooks/${endpointId}?done=saved`);
+  const selection = { ...selectionOf(form), tab: 'settings' as const };
+  revalidatePath('/' + locale + WEBHOOKS);
+  revalidatePath('/' + locale + WEBHOOKS + '/' + endpointId);
+  redirect('/' + locale + href(selection, endpointId, { done: 'saved' }));
 }
 
 /** Сменить секрет подписи: новый секрет возвращается в состоянии и показывается один раз. */
@@ -61,21 +72,24 @@ export async function rotateSecretAction(_previous: SecretState, form: FormData)
   }
 }
 
-async function run(form: FormData, action: (staff: StaffContext, endpointId: string) => Promise<unknown>, done: string | ((result: unknown) => string), toList: boolean, notFound = 'not_found'): Promise<never> {
+async function run<T>(form: FormData, action: (staff: StaffContext, endpointId: string) => Promise<T>,
+  done: string | ((result: T) => { done: string; count?: string }), toList: boolean, notFound = 'not_found'): Promise<never> {
   const staff = await requireStaffActor({ roles: ['admin'] });
-  const list = `/${await getLocale()}/agent/settings/webhooks`;
+  const prefix = '/' + await getLocale();
   const endpointId = text(form, 'endpointId');
-  // Отказ показывается на странице адреса, если идентификатор похож на настоящий.
-  const page = UUID.test(endpointId) ? `${list}/${endpointId}` : list;
-  let result: unknown;
+  const selection = selectionOf(form);
+  let result: T;
   try {
     result = await action(staff, endpointId);
   } catch (error) {
     if (!isHdwError(error)) throw error;
     const code = error.code === 'not_found' ? notFound : KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input';
-    redirect(`${page}?error=${code}`);
+    redirect(prefix + href(selection, UUID.test(endpointId) ? endpointId : undefined, { error: code }));
   }
-  redirect(`${toList ? list : page}?done=${typeof done === 'string' ? done : done(result)}`);
+  revalidatePath(prefix + WEBHOOKS);
+  revalidatePath(prefix + WEBHOOKS + '/' + endpointId);
+  const feedback = typeof done === 'string' ? { done } : done(result);
+  redirect(prefix + href(selection, toList ? undefined : endpointId, feedback));
 }
 
 /** Проверочная отправка: событие test с образцом тела. Итог виден в журнале доставок. */
@@ -90,7 +104,7 @@ export async function retryDeliveryAction(form: FormData): Promise<void> {
 
 /** Повторить неуспешные доставки адреса за сутки (HDW1, У7): по одной попытке каждой, одна запись журнала. */
 export async function retryFailedAction(form: FormData): Promise<void> {
-  await run(form, (staff, endpointId) => retryFailedWebhookDeliveries(staff, { endpointId }), (result) => ((result as { queued: number }).queued > 0 ? 'retriedMany' : 'retriedNone'), false);
+  await run(form, (staff, endpointId) => retryFailedWebhookDeliveries(staff, { endpointId }), ({ queued }) => queued ? { done: 'retriedMany', count: String(queued) } : { done: 'retriedNone' }, false);
 }
 
 export async function deleteWebhookAction(form: FormData): Promise<void> {

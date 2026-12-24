@@ -1,3 +1,5 @@
+import { Bot, Boxes, ClockAlert, Headset, Inbox, Layers, MessageSquareReply, MessagesSquare, ShoppingBag, UserRound } from 'lucide-react';
+import { cn } from '@/ui/cn';
 import { getTranslations } from 'next-intl/server';
 import { queueHref, savedQueueHref, type QueueKey, type QueueLocation, type SavedFilter } from '@/modules/hdt/api';
 import { Link } from '@/i18n/navigation';
@@ -5,7 +7,8 @@ import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { QUEUE_LIST, QUEUE_NAV, queueLink } from '@/ui/agent/queue-nav-style';
+import { QueueStrip } from './QueueStrip';
+import { QUEUE_NAV, queueLink } from '@/ui/agent/queue-nav-style';
 import { SectionLabel } from '@/ui/components/typography';
 import { deleteFilterAction, renameFilterAction } from './actions';
 import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
@@ -14,6 +17,11 @@ import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 // и сохранённые фильтры. Серверный компонент. Вынесен из страницы (аудит 23.11.2026, находка A8).
 // Свой список можно переименовать и удалить с подтверждением (план UX8, решение 4); у "Не открыли обращение" строка
 // пояснения под названием (Р-12, ответ владельца на вопрос 1).
+
+const icons = {
+  new: Inbox, mine: UserRound, after_ai: Bot, ai_waiting: MessagesSquare, l2: Headset,
+  sales: ShoppingBag, waiting: MessageSquareReply, development: Boxes, breached: ClockAlert, all: Layers,
+} satisfies Record<QueueKey, typeof Inbox>;
 
 const countStyle = 'inline-flex min-w-6 shrink-0 justify-center rounded-chip bg-card-soft px-1.5 py-0.5 text-xs font-bold tabular-nums group-aria-[current=page]:bg-card group-aria-[current=page]:text-link';
 
@@ -39,20 +47,25 @@ export async function QueueNav({ location, keys, counts, filters, unidentified }
       <SectionLabel className="px-3 max-laptop:sr-only">
         {t('queues.listLabel')}
       </SectionLabel>
-      <ul className={QUEUE_LIST}>
-        {keys.map((key) => (
-          <li key={key}>
-            <Link
-              href={href({ queue: key, q: undefined, tag: undefined, page: 1 })}
-              aria-current={key === queue ? 'page' : undefined}
-              className={queueLink(key === queue)}
-            >
-              <span>{t(`queues.names.${key}`)}</span>
-              {counts[key] !== null && <span className={countStyle}>{counts[key]}</span>}
-            </Link>
-          </li>
-        ))}
-        <li>
+      <QueueStrip queue={queue}>
+        {keys.map((key) => {
+          const Icon = icons[key];
+          const alert = key === 'breached' && Boolean(counts[key]);
+          return (
+            <li key={key}>
+              <Link
+                href={href({ queue: key, q: undefined, tag: undefined, page: 1 })}
+                aria-current={key === queue ? 'page' : undefined}
+                className={cn(queueLink(key === queue), 'gap-2 laptop:px-2')}
+              >
+                <Icon aria-hidden className={cn('hidden size-4 shrink-0 laptop:block', alert && 'text-destructive-on-bg')} />
+                <span className="flex-1">{t(`queues.names.${key}`)}</span>
+                {counts[key] !== null && <span className={cn(countStyle, alert && 'bg-destructive-bg text-destructive-on-bg group-aria-[current=page]:text-destructive-on-bg')}>{counts[key]}</span>}
+              </Link>
+            </li>
+          );
+        })}
+        <li className="laptop:mt-2 laptop:border-t laptop:border-border laptop:pt-2">
           {/* Счётчик в том же виде, что у очередей выше: число справа, без скобок (проверка интерфейса, U28). */}
           <Link href="/agent/queues/unidentified" className={queueLink(false)}>
             <span>{t('queues.unidentified.title')}</span>
@@ -69,7 +82,7 @@ export async function QueueNav({ location, keys, counts, filters, unidentified }
             {t('queues.thanks.hint')}
           </p>
         </li>
-      </ul>
+      </QueueStrip>
       {filters.length > 0 && (
         <section aria-labelledby="saved-filters" className="flex flex-col gap-1">
           <h2 id="saved-filters" className="px-3 text-xs font-medium text-secondary-foreground">

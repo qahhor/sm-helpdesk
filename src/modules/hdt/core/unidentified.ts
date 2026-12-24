@@ -1,4 +1,5 @@
 import 'server-only';
+import { searchText } from '@/db/search';
 import { and, desc, eq, gt, inArray, type SQL, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
@@ -27,9 +28,9 @@ export const UNIDENTIFIED_PAGE_SIZE = 50;
 export type UnidentifiedRow = { ticketId: string; number: number; title: string; authorId: string; createdOn: Date };
 
 /** Открытые обращения служебной организации, новые первыми, и их число. */
-export async function unidentifiedRowsTx(actor: StaffActor, page: number): Promise<{ rows: UnidentifiedRow[]; count: number }> {
+export async function unidentifiedRowsTx(actor: StaffActor, page: number, q?: string): Promise<{ rows: UnidentifiedRow[]; count: number }> {
   return withActor(actor, async (tx) => {
-    const open = UNIDENTIFIED_OPEN;
+    const open = q ? and(UNIDENTIFIED_OPEN,searchText(sql`concat('SUP-',${tickets.number},' ',${tickets.title})`,q)) : UNIDENTIFIED_OPEN;
     const rows = await tx
       .select({ ticketId: tickets.ticketId, number: tickets.number, title: tickets.title, authorId: tickets.authorId, createdOn: tickets.createdOn })
       .from(tickets)

@@ -60,6 +60,13 @@ test('живые чаты: поиск, смена диалога с чернов
     await search.press('Escape');
     await search.fill(ref);
     await expect(inbox.locator('[data-chat]')).toHaveCount(2);
+    await search.fill('клиент  ' + ref + ' #' + first);
+    await expect(inbox.locator('[data-chat]')).toHaveCount(1);
+    await expect(row(first).locator('mark').first()).toBeVisible();
+    await search.fill(ref);
+    await inbox.getByRole('link', { name: /^Нужен ответ/ }).click();
+    await expect(page).toHaveURL(/view=reply/);
+    await expect(inbox.locator('[data-chat]')).toHaveCount(2);
     await sort.selectOption('recent');
     await expect(inbox.locator('[data-chat]').first()).toHaveAttribute('data-chat', String(second));
     await sort.selectOption('waiting');
@@ -78,7 +85,28 @@ test('живые чаты: поиск, смена диалога с чернов
     await expect(search).toHaveValue(ref);
     const editor = main(page).locator('form[data-ready] #composer-body');
     const draft = 'Проверьте, пожалуйста, какой прайс-лист выбран в заказе.';
+    const composer = main(page).locator('form[data-ready][data-mode]');
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expect(composer.locator('[data-chat-attach] button')).toBeVisible();
+    await page.route('**/api/uploads/presign', (route) => route.fulfill({ json: { url: '/chat-test-upload', headers: {}, attachmentId: 'test' } }), { times: 1 });
+    await page.route('**/chat-test-upload', (route) => route.fulfill({ status: 200 }), { times: 1 });
+    await page.route('**/api/uploads/complete', (route) => route.fulfill({ json: { status: 'rejected' } }), { times: 1 });
+    await composer.locator('input[type=file]').setInputFiles({ name: 'bad.xyz', mimeType: 'application/octet-stream', buffer: Buffer.from('x') });
+    await expect(composer.locator('[data-upload=failed]')).toBeVisible();
     await editor.fill(draft);
+    await expect(composer.getByRole('button', { name: 'Отправить', exact: true })).toBeDisabled();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const warning = page.waitForEvent('dialog').then(async (dialog) => {
+      const message = dialog.message();
+      await dialog.dismiss();
+      return message;
+    });
+    await row(second).click();
+    expect(await warning).toContain('вложения');
+    await expect(editor).toHaveValue(draft);
+    await expect(row(first)).toHaveAttribute('aria-current', 'page');
+    await composer.locator('[data-upload] button').click();
+    await expect(composer.getByRole('button', { name: 'Отправить', exact: true })).toBeEnabled();
     await row(second).click();
     await expect(row(second)).toHaveAttribute('aria-current', 'page');
     await expect(editor).toHaveValue('');
@@ -112,6 +140,8 @@ test('живые чаты: поиск, смена диалога с чернов
     await expect(main(page).locator('[data-side="staff"]').last()).toContainText(draft);
     await expect(editor).toHaveValue('');
     await page.evaluate(() => window.scrollTo(0, 0));
+    // Сценарий разговора доступен не для всех организаций. В чате он не должен вытеснять ответ.
+    await expect(main(page).locator('[data-contact-panel][open]')).toHaveCount(0);
     await shot('conversation');
     expect(await seriousViolations(page)).toEqual([]);
     for (const width of [1280, 1100, 390, 360]) {

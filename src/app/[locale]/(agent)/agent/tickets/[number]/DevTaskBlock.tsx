@@ -1,11 +1,12 @@
 import { getTranslations } from 'next-intl/server';
-import { DEV_TASK_REF_MAX, DEV_TASK_STATUSES, DEV_TASK_TITLE_MAX, DEV_TASK_URL_MAX, DEV_TASK_VERSION_MAX, type DevTaskStatus, type DevTaskView, type DevTrackerKind } from '@/modules/hdw/api';
+import { DEV_TASK_REF_MAX, DEV_TASK_STATUSES, DEV_TASK_TITLE_MAX, DEV_TASK_URL_MAX, DEV_TASK_VERSION_MAX, type DevTaskView, type DevTrackerKind } from '@/modules/hdw/api';
 import { Link } from '@/i18n/navigation';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Select } from '@/ui/components/select';
-import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
+import { taskTone } from '../../dev-tasks/StatusEditor';
+import { StatusLabel } from '@/ui/components/StatusLabel';
 import { devTaskStatusAction, sendToDevAction, unlinkDevAction } from './dev-actions';
 import { DevTaskDialog } from './DevTaskDialog';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
@@ -17,7 +18,6 @@ import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 // только роли, которым разрешён статус "В разработке". Клиентские страницы блока не показывают. Тот же блок стоит на
 // карточке известной проблемы (план M5c, задача 8): свои действия и подписи передаёт карточка.
 
-const TONE: Record<DevTaskStatus, StatusTone> = { todo: 'gray', in_progress: 'blue', done: 'green', cancelled: 'orange' };
 const label = 'text-xs font-medium text-secondary-foreground';
 
 type Props = {
@@ -37,6 +37,7 @@ const OVERRIDES = ['none', 'open', 'dialogTitle', 'dialogText', 'apiText', 'subm
 
 export async function DevTaskBlock({ number, devTask, canManage, canHandOver, mode, problem }: Props) {
   const base = await getTranslations('agent.ticket.devTask');
+  const desk = await getTranslations('agent.devTasks.desk');
   const own = await getTranslations('agent.problems.devTask');
   const t = ((key: string, values?: Record<string, string | number>) =>
     problem && (OVERRIDES as readonly string[]).includes(key) ? own(key as (typeof OVERRIDES)[number]) : base(key as Parameters<typeof base>[0], values as never)) as (key: string, values?: Record<string, string | number>) => string;
@@ -57,7 +58,7 @@ export async function DevTaskBlock({ number, devTask, canManage, canHandOver, mo
           {task.title && <p className="break-words">{task.title}</p>}
           <p className="flex flex-wrap items-center gap-2">
             <span className="sr-only">{t('status')}:</span>
-            <StatusLabel tone={TONE[task.status]}>{t(`statuses.${task.status}`)}</StatusLabel>
+            <StatusLabel tone={taskTone[task.status]}>{t(`statuses.${task.status}`)}</StatusLabel>
             {task.version && <span>{t('version', { version: task.version })}</span>}
           </p>
           {devTask && devTask.otherTickets.length > 0 && (
@@ -102,6 +103,9 @@ export async function DevTaskBlock({ number, devTask, canManage, canHandOver, mo
             </details>
           )}
           {task.tracker === 'smartup' && <p className="text-xs text-muted-foreground">{t('synced')}</p>}
+          <Link href={`/agent/dev-tasks?task=${task.devTaskId}`} className="text-sm font-semibold text-link underline-offset-2 hover:underline">
+            {desk('openLinks')}
+          </Link>
           <Link href="/agent/dev-tasks" className="text-sm text-link underline-offset-2 hover:underline">
             {t('allTasks')}
           </Link>

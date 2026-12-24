@@ -39,10 +39,10 @@ export async function postStaffMessage(ctx: StaffContext, input: unknown): Promi
 export async function saveDraft(ctx: StaffContext, input: unknown): Promise<void> {
   assertCanWrite(ctx.actor);
   const data = parseInput(draftInput, input);
-  await saveDraftTx(ctx.actor, data.number, data.body, data.internal);
+  await saveDraftTx(ctx.actor, data.number, data.body, data.internal, data.mentionPicks);
 }
 
-export async function loadDraft(ctx: StaffContext, number: unknown): Promise<{ body: string; internal: boolean; savedOn: Date } | null> {
+export async function loadDraft(ctx: StaffContext, number: unknown) {
   return loadDraftTx(ctx.actor, parseInput(numberInput, number));
 }
 

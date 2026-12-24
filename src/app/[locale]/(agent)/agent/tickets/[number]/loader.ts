@@ -2,10 +2,10 @@ import { cache } from 'react';
 import { messageTranslations } from '@/modules/hda/api/message-ai';
 import { replyChannelChoice } from '@/modules/hdh/api/replies';
 import { regulationForTicket } from '@/modules/hdk/api/regulations';
-import { listActiveModules, listTags, listTemplates } from '@/modules/hdr/api';
-import { canHandleLine, isDevelopmentRole, getAgentTicket, HDT_ERROR_CODES, loadDraft, messageOriginals, nextInQueue, queueSidebar, readQueueLocation, TRANSFERABLE_STATUSES } from '@/modules/hdt/api';
-import { listAssignableStaff, type StaffContext } from '@/modules/hdu/api';
-import { DEV_TASK_ERROR_CODES, devTrackerMode, listRunnableMacros, readDevTaskForTicket } from '@/modules/hdw/api';
+import { replyOptions } from '@/modules/hdr/api';
+import { canHandleLine, canWriteTickets, isDevelopmentRole, getAgentTicket, HDT_ERROR_CODES, loadDraft, messageOriginals, nextInQueue, queueCount, readQueueLocation, TRANSFERABLE_STATUSES } from '@/modules/hdt/api';
+import { listStaffDirectory, type StaffContext } from '@/modules/hdu/api';
+import { DEV_TASK_ERROR_CODES, devTaskFor, devTrackerMode, listRunnableMacros } from '@/modules/hdw/api';
 import { HDP_ERROR_CODES } from '@/modules/hdp/api';
 import { isLocale } from '@/i18n/locales';
 
@@ -33,8 +33,11 @@ export type TicketPageSearch = { done?: string; error?: string; call?: string; c
 async function triageOf(staff: StaffContext, search: TicketPageSearch, number: number) {
   if (search.triage !== '1' || !search.queue) return null;
   const location = readQueueLocation(search, 'mine');
-  const [next, sidebar] = await Promise.all([nextInQueue(staff, { ...location, afterNumber: number }).catch(() => null), queueSidebar(staff)]);
-  return { queue: location.queue, next, remaining: sidebar.counts[location.queue] ?? null };
+  const [next, remaining] = await Promise.all([
+    nextInQueue(staff, { ...location, afterNumber: number }).catch(() => null),
+    queueCount(staff, location.queue),
+  ]);
+  return { queue: location.queue, next, remaining };
 }
 
 // Метаданные и экран делят запрос только в пределах текущего рендера и актора.
@@ -49,18 +52,15 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
   // Ведёт обращение роль, которая ведёт его линию (EXT1-5, решение 0348): продажи только линию продаж, первая и вторая
   // линия не её; product только читает. Остальным страница только для чтения.
   const canWrite = canHandleLine(staff.actor.staffRole, ticket.line);
-  const [assignable, modules, draft, templates, knownTags, macros] = canWrite
+  const [directory, options, draft, macros] = canWrite
     ? await Promise.all([
-        listAssignableStaff(staff),
-        listActiveModules(staff.actor, locale),
+        listStaffDirectory(staff),
+        replyOptions(staff, { moduleId: ticket.moduleId }, locale),
         loadDraft(staff, ticket.number),
-        listTemplates(staff, { moduleId: ticket.moduleId }),
-        // Справочник тегов: подсказки в поле постановки тега (FR-AUTO-13).
-        listTags(staff),
         // Включённые макросы для меню "Макросы" (FR-AG-15).
         listRunnableMacros(staff),
       ])
-    : [[], [], null, [], [], []];
+    : [[], null, null, []];
   // Линии (FR-LINE-03, 04): передать может тот, кто ведёт обращения, с первой линии; вернуть вторая линия, care, admin.
   const canTransfer = canWrite && ticket.line === 'l1' && TRANSFERABLE_STATUSES.includes(ticket.status);
   const canReturn =
@@ -71,16 +71,14 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
     ticket.status !== 'closed';
   // Передать в продажи и вернуть поддержке (EXT1-5): тот, кто ведёт линию, из открытого статуса.
   const salesMove: 'sales' | 'l1' | null = canWrite && TRANSFERABLE_STATUSES.includes(ticket.status) && ticket.mergedInto === null ? (ticket.line === 'sales' ? 'l1' : 'sales') : null;
-  // Второй этап: четыре независимых чтения параллельно (аудит удобства 06.12.2026, П2; решение 0291). Раньше они шли
-  // друг за другом после первого этапа. Этапы не сливаются в один: первый уже держит шесть соединений, а пул - десять
-  // на процесс, одна страница не должна занимать его целиком.
+  // Два этапа ограничивают одновременное занятие соединений пула одной страницей (решение 0291).
   const [playbook, devTask, channels, translations, originals] = await Promise.all([
     // Регламент или памятка первой линии для модуля и типа (KB-54, веха K4): опубликованный регламент модуля, памятка
     // модуля, общий регламент типа, общая памятка. Пока регламент не опубликован, видна прежняя памятка.
     canTransfer ? regulationForTicket(staff, { moduleId: ticket.moduleId, type: ticket.type, locale: isLocale(locale) ? locale : 'ru' }) : null,
     // Задача разработки (FR-DEV): блок читают все сотрудники; передать, отвязать и сменить статус задачи могут вторая
     // линия, care и admin.
-    readDevTaskForTicket(staff, ticket.number),
+    devTaskFor(staff, ticket.facts),
     // Каналы для ответа (веха C0, 19.14): диалоги обращения и личные диалоги автора. В объединённое не отвечают.
     canWrite && ticket.mergedInto === null
       ? replyChannelChoice(staff.actor, { ticketId: ticket.ticketId, authorId: ticket.author.id, lastClientFromChannel: ticket.lastClientFromChannel, visibility: ticket.visibility, ...(ticket.org ? { orgId: ticket.org.orgId } : {}) })
@@ -100,11 +98,13 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
     triage,
     ticket,
     canWrite,
-    assignable,
-    modules,
+    // Один справочник для двух полей. Роль продукта можно упомянуть, назначить исполнителем нельзя.
+    assignable: directory.filter((person) => canWriteTickets(person.role)),
+    directory,
+    modules: options?.modules ?? [],
     draft,
-    templates,
-    knownTags,
+    templates: options?.templates ?? [],
+    knownTags: options?.tags ?? [],
     macros,
     canTransfer,
     canReturn,

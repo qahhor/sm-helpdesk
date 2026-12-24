@@ -1,5 +1,6 @@
 'use server';
 
+import { restoreDesk } from './desk';
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { isHdaError } from '@/modules/hda/api/agent-admin';
@@ -13,7 +14,7 @@ import { requireStaffActor } from '@/modules/hdu/api';
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '');
 
-async function run(path: string, done: string, action: () => Promise<void>): Promise<never> {
+async function run(form: FormData, path: string, done: string, action: () => Promise<void>): Promise<never> {
   const locale = await getLocale();
   let status = `done=${done}`;
   try {
@@ -22,20 +23,23 @@ async function run(path: string, done: string, action: () => Promise<void>): Pro
     if (!isHdaError(error)) throw error;
     status = `error=${error.code}`;
   }
-  redirect(`/${locale}${path}?${status}`);
+  const target = restoreDesk(text(form, 'context'), path);
+  const find = path === '/agent/code-knowledge/modules' ? text(form, 'find').trim().slice(0, 120) : '';
+  const href = find ? target + (target.includes('?') ? '&' : '?') + new URLSearchParams({ find }) : target;
+  redirect(`/${locale}${href}${href.includes('?') ? '&' : '?'}${status}`);
 }
 
 export async function approveEntryAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const key = text(form, 'key');
-  await run(`/agent/code-knowledge/${encodeURIComponent(key)}`, 'approved', () => approveCodeEntry(staff, { key, version: text(form, 'version') }));
+  await run(form, `/agent/code-knowledge/${encodeURIComponent(key)}`, 'approved', () => approveCodeEntry(staff, { key, version: text(form, 'version') }));
 }
 
 export async function rejectEntryAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const key = text(form, 'key');
   const reason = text(form, 'reason').trim();
-  await run(`/agent/code-knowledge/${encodeURIComponent(key)}`, 'rejected', () => rejectCodeEntry(staff, { key, version: text(form, 'version'), ...(reason ? { reason } : {}) }));
+  await run(form, `/agent/code-knowledge/${encodeURIComponent(key)}`, 'rejected', () => rejectCodeEntry(staff, { key, version: text(form, 'version'), ...(reason ? { reason } : {}) }));
 }
 
 export type EditEntryState = { error: string | null };
@@ -58,17 +62,18 @@ export async function editEntryState(_prev: EditEntryState, form: FormData): Pro
     if (!isHdaError(error)) throw error;
     return { error: error.code };
   }
-  redirect(`/${await getLocale()}/agent/code-knowledge/${encodeURIComponent(key)}?done=edited`);
+  const href = restoreDesk(text(form, 'context'), `/agent/code-knowledge/${encodeURIComponent(key)}`);
+  redirect(`/${await getLocale()}${href}${href.includes('?') ? '&' : '?'}done=edited`);
 }
 
 export async function approveModuleAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const code = text(form, 'code');
-  await run('/agent/code-knowledge/modules', 'approved', () => approveModuleNote(staff, { code }));
+  await run(form, '/agent/code-knowledge/modules', 'approved', () => approveModuleNote(staff, { code }));
 }
 
 export async function rejectModuleAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const code = text(form, 'code');
-  await run('/agent/code-knowledge/modules', 'rejected', () => rejectModuleNote(staff, { code }));
+  await run(form, '/agent/code-knowledge/modules', 'rejected', () => rejectModuleNote(staff, { code }));
 }

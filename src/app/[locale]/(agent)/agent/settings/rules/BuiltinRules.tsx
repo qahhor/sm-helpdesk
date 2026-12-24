@@ -23,7 +23,7 @@ export async function BuiltinRules({ staff }: { staff: StaffContext }) {
     { key: 'slaSoon', text: t('items.slaSoon.text', { percent: block.soonPercent }), href: SLA_HREF },
   ] as const;
   return (
-    <Card data-builtin-block>
+    <Card className="@container" data-builtin-block>
       <CardHeader>
         <h2 id="builtin-block-title" className="text-lg font-semibold">
           {t('title')}
@@ -31,13 +31,13 @@ export async function BuiltinRules({ staff }: { staff: StaffContext }) {
         <p className="text-sm text-secondary-foreground">{t('intro')}</p>
       </CardHeader>
       <CardContent>
-        <ul aria-labelledby="builtin-block-title" className="flex flex-col divide-y divide-border">
+        <ul aria-labelledby="builtin-block-title" className="grid gap-3 @2xl:grid-cols-2">
           {items.map(({ key, text, href }) => {
             const name = t(`items.${key}.name`);
             return (
-              <li key={key} data-builtin={key} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0">
+              <li key={key} data-builtin={key} className="flex min-w-0 flex-col gap-2 rounded-control border border-border p-3">
                 <p className="font-semibold">{name}</p>
-                <p className="text-sm">{text}</p>
+                <p className="grow text-sm text-secondary-foreground">{text}</p>
                 <Link href={href} className="self-start text-sm text-link underline underline-offset-2" aria-label={t(key === 'slaSoon' ? 'openSlaOf' : 'changeOf', { name })}>
                   {t(key === 'slaSoon' ? 'openSla' : 'change')}
                 </Link>

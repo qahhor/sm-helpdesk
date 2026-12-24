@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
+import { createStubSearch, setSearchForTests, setSearchKeysForTests } from '@/modules/hdc/testing';
 import { followIdea, ideaOfMonth, ideaPage, listIdeas } from '@/modules/hdi/api/board';
 import { unvoteIdea, voteIdea } from '@/modules/hdi/api/votes';
 import { clientCtx } from './helpers/auth';
+import { captureQueries, scansOf } from './helpers/bulk';
 import { pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
 import { addIdea, seedIdeas } from './isolation/ideas-fixture';
@@ -11,6 +13,44 @@ import { addIdea, seedIdeas } from './isolation/ideas-fixture';
 
 const vote = (ideaId: string, orgId: string, userId: string) => pools.root.query(`insert into hdi_votes (org_id, idea_id, user_id) values ($1, $2, $3)`, [orgId, ideaId, userId]);
 const numbers = (items: { number: number }[]) => items.map((item) => item.number);
+
+test('пустой индекс на доске не скрывает совпадения по заголовку', async () => {
+  const f = await seedTwoOrgs();
+  const published = await addIdea(f.orgB.orgId, f.bUser, 'open', { title: 'Выгрузка остатков' });
+  await addIdea(f.orgB.orgId, f.bUser, 'pending_review', { title: 'Выгрузка отчёта' });
+  const stub = createStubSearch();
+  setSearchForTests(stub, stub);
+  setSearchKeysForTests({ client: crypto.randomUUID(), staff: crypto.randomUUID() });
+  try {
+    const result = await listIdeas(await clientCtx(f.aUser), { tab: 'popular', locale: 'ru', q: 'выгрузка' });
+    expect(stub.calls).toBeGreaterThan(0);
+    expect(numbers(result.items)).toEqual([published.number]);
+  } finally {
+    setSearchForTests(null);
+    setSearchKeysForTests(null);
+  }
+});
+
+test('«Мои» дополняет совпадение по описанию из индекса своим заголовком на модерации', async () => {
+  const f = await seedTwoOrgs();
+  const indexed = await addIdea(f.orgA.orgId, f.aUser, 'open', { title: 'Новый отчёт' });
+  const own = await addIdea(f.orgA.orgId, f.aUser, 'pending_review', { title: 'Выгрузка остатков' });
+  await addIdea(f.orgB.orgId, f.bUser, 'pending_review', { title: 'Выгрузка отчёта' });
+  await addIdea(f.orgA.orgId, f.aUser, 'pending_review', { title: 'Кнопка печати' });
+  const stub = createStubSearch();
+  await stub.upsert('ideas', [{
+    id: `${indexed.ideaId}_ru`, version: 1, idea_id: indexed.ideaId, status: 'open', locale: 'ru', body_ru: 'Выгрузка в таблицу',
+  }]);
+  setSearchForTests(stub, stub);
+  setSearchKeysForTests({ client: crypto.randomUUID(), staff: crypto.randomUUID() });
+  try {
+    const result = await listIdeas(await clientCtx(f.aUser), { tab: 'mine', locale: 'ru', q: 'выгрузка' });
+    expect(numbers(result.items)).toEqual([own.number, indexed.number]);
+  } finally {
+    setSearchForTests(null);
+    setSearchKeysForTests(null);
+  }
+});
 
 test('решение 22: вкладки по статусам, популярные по голосам, новые по дате публикации, фильтр модуля, постраничный вывод по ключу', async () => {
   const f = await seedTwoOrgs();
@@ -61,6 +101,37 @@ test('решение 22: поиск по заголовку экранирует
   expect((await listIdeas(ctx, { tab: 'popular', locale: 'ru', q: '_' })).items).toEqual([]);
   expect((await listIdeas(ctx, { tab: 'popular', locale: 'ru', q: 'секретная' })).items).toEqual([]);
   await expect(listIdeas(ctx, { tab: 'nope', locale: 'ru' })).rejects.toMatchObject({ code: 'invalid_input' });
+});
+
+test('поиск доски проверяет заголовки до заполнения страницы и продолжает с последней подходящей идеи', async () => {
+  const f = await seedTwoOrgs();
+  const ctx = await clientCtx(f.aUser);
+  // Впереди больше страницы неподходящих идей. В совпадение идут перевод или оригинал,
+  // но не отклонённый перевод. Повтор при совпадении двух заголовков не нужен.
+  const other = await addIdea(f.orgB.orgId, f.bUser, 'open', { title: 'Изменение скидки' });
+  for (let i = 0; i < 20; i++) await addIdea(f.orgB.orgId, f.bUser, 'open', { title: `Склад ${i}` });
+  const en = await addIdea(f.orgB.orgId, f.bUser, 'open', { title: 'Новая печать' });
+  const expected = [en.number];
+  for (let i = 0; i < 40; i++) {
+    const ref = await addIdea(f.orgB.orgId, f.bUser, 'open', { title: `Export ${i}` });
+    expected.push(ref.number);
+  }
+  await pools.root.query(
+    `insert into hdi_idea_translations (idea_id, locale, title, body, is_machine, status, source_hash)
+     values ($1, 'en', 'Export price', 'Export price list', true, 'rejected', repeat('a', 64)),
+            ($2, 'en', 'Export invoices', 'Export all invoices', true, 'machine', repeat('a', 64))`, [other.ideaId, en.ideaId],
+  );
+  const input = { tab: 'popular', locale: 'en', q: 'export' };
+  const { result: first, queries } = await captureQueries(() => listIdeas(ctx, input));
+  expect(numbers(first.items)).toEqual(expected.slice(0, 20));
+  expect(first.next).toBe(expected[19]);
+  const second = await listIdeas(ctx, { ...input, after: first.next });
+  expect(numbers(second.items)).toEqual(expected.slice(20, 40));
+  const query = queries.find(q => q.text.includes('hdi_ideas') && q.text.includes('hdi_idea_translations'));
+  expect(query).toBeDefined();
+  const scans = await scansOf(ctx.actor, query!, 'hdi_idea_translations');
+  expect(scans.length).toBeGreaterThan(0);
+  expect(Math.max(...scans.map(scan => scan.loops))).toBeLessThanOrEqual(21 + 21);
 });
 
 test('FR-IDEA-04: голос и отзыв меняют счётчик и отметку на доске; 61-й голос за минуту отклоняется', async () => {

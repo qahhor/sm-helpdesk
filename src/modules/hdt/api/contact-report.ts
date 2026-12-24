@@ -4,26 +4,38 @@ import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdc/api';
 import { defaultChecklist, type Checklist } from '@/modules/hdr/api/contact-scripts';
-import { contactTotals, percent } from '../contact-totals';
+import { compareContacts, contactTotals, percent } from '../contact-totals';
 import { auditAsStaff } from '../core/metrics';
 import { invalid, stateSchema, opening, closing } from '../contacts';
-import { contactEvents, contacts, contactTasks, contactReviews } from '../schema';
+import { campaigns as catalog, contactEvents, contacts, contactTasks, contactReviews } from '../schema';
 import { HdtError } from '../error';
-import { allowedOrgs, contactAccess } from './contacts';
+import { allowedOrgs, contactAccess, visibleCampaign } from './contacts';
 
-const filter = z.strictObject({ from: z.iso.date(), to: z.iso.date(), orgId: z.uuid().optional(), ownerId: z.uuid().optional() });
+const filter = z.strictObject({ from: z.iso.date(), to: z.iso.date(), orgId: z.uuid().optional(), ownerId: z.uuid().optional(), campaignId: z.uuid().optional() });
 
 export async function contactReport(ctx: StaffContext, input: unknown) {
   const access = await contactAccess(ctx);
   if (!access.manager) throw new HdtError('forbidden');
   const parsed = filter.safeParse(input);
   if (!parsed.success) invalid();
-  const { from, to, orgId, ownerId } = parsed.data;
+  const { from, to, orgId, ownerId, campaignId } = parsed.data;
   const start = new Date(from + 'T00:00:00+05:00');
   const end = new Date(+new Date(to + 'T00:00:00+05:00') + 86400000);
   if (end <= start || +end - +start > 366 * 86400000) invalid();
   return withActor(ctx.actor, async (tx) => {
-    const ids = (await allowedOrgs(tx, access.pilot, orgId)).map((o) => o.orgId);
+    const visible = (await allowedOrgs(tx, access.pilot)).map(o => o.orgId);
+    if (orgId && !visible.includes(orgId)) throw new HdtError('not_found');
+    const ids = orgId ? [orgId] : visible;
+    const choices = await tx.select({id:catalog.campaignId, name:catalog.name, status:catalog.status})
+      .from(catalog).where(visibleCampaign(visible)).orderBy(desc(catalog.createdOn),desc(catalog.campaignId));
+    if (campaignId && !choices.some(row => row.id === campaignId)) throw new HdtError('not_found');
+    const selected = campaignId ? eq(contactTasks.campaignId, campaignId) : undefined;
+    // Срок задания может быть вне периода звонка. Связываем записи по заданию и организации.
+    const taskLink = and(eq(contactTasks.orgId,contacts.orgId),
+      sql`${contactTasks.taskId}=nullif(${contacts.answers}->>'taskId','')::uuid`);
+    const promisedInCampaign = campaignId ? or(selected, inArray(contactEvents.objectId,
+      tx.select({id:contacts.contactId}).from(contacts).innerJoin(contactTasks,taskLink)
+        .where(and(eq(contacts.orgId,contactEvents.orgId),selected)))) : undefined;
     const tasks = await tx
       .select({
         id: contactTasks.taskId,
@@ -38,7 +50,7 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
       .where(
         and(
           inArray(contactTasks.orgId, ids),
-          eq(contactTasks.actionOnly,false),
+          selected, eq(contactTasks.actionOnly,false),
           gte(contactTasks.initialDueOn, start),
           lt(contactTasks.initialDueOn, end),
           ownerId ? eq(contactTasks.ownerId, ownerId) : undefined,
@@ -49,17 +61,17 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
       .select({
         id: contacts.contactId,
         orgId: contacts.orgId,
-        callId: contacts.callId,
+        callId: contacts.callId, campaignId: contactTasks.campaignId,
         actorId: contacts.ownerId,
         outcome: contacts.outcome,
         answers: contacts.answers,
         at: contacts.startedOn,
       })
-      .from(contacts)
+      .from(contacts).leftJoin(contactTasks,taskLink)
       .where(
         and(
           inArray(contacts.orgId, ids),
-          eq(contacts.channel, 'phone'),
+          selected, eq(contacts.channel, 'phone'),
           or(eq(contacts.status, 'closed'), isNotNull(contacts.callId)),
           gte(contacts.startedOn, start),
           lt(contacts.startedOn, end),
@@ -73,13 +85,13 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
         actorId: contactEvents.actorId,
         orgId: contactEvents.orgId,
         at: contactEvents.createdOn,
-        details: contactEvents.details,
+        details: contactEvents.details, campaignId: contactTasks.campaignId,
       })
-      .from(contactEvents)
+      .from(contactEvents).leftJoin(contactTasks, and(eq(contactEvents.objectId,contactTasks.taskId),eq(contactEvents.orgId,contactTasks.orgId)))
       .where(
         and(
           inArray(contactEvents.orgId, ids),
-          inArray(contactEvents.eventKind, ['attempt', 'dial_failed']),
+          selected, inArray(contactEvents.eventKind, ['attempt', 'dial_failed']),
           gte(contactEvents.createdOn, start),
           lt(contactEvents.createdOn, end),
           ownerId ? eq(contactEvents.actorId, ownerId) : undefined,
@@ -102,7 +114,7 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
           return {
             id: c.id,
             orgId: c.orgId,
-            kind: 'id',
+            kind: 'id', campaignId: c.campaignId,
             eventId: null,
             actorId: c.actorId,
             at: c.at,
@@ -113,7 +125,7 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
       ...attempts.flatMap((a) =>
         ['failed', 'uncertain'].includes((a.details as { outcome: string }).outcome)
           ? []
-          : [{ id: a.id, eventId: a.eventId, actorId: a.actorId, orgId: a.orgId, kind: 'taskId', at: a.at, verified: false, reached: false }],
+          : [{ id: a.id, eventId: a.eventId, actorId: a.actorId, orgId: a.orgId, kind: 'taskId', campaignId: a.campaignId, at: a.at, verified: false, reached: false }],
       ),
     ].sort((a, b) => +b.at - +a.at);
     const reviews = await tx
@@ -122,17 +134,18 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
         orgId: contacts.orgId,
         agentId: contactReviews.agentId,
         at: contacts.endedOn,
-        channel: contacts.channel,
+        channel: contacts.channel, campaignId: contactTasks.campaignId,
         score: contactReviews.score,
         status: contactReviews.status,
         critical: contactReviews.isCritical,
       })
       .from(contacts)
+      .leftJoin(contactTasks,taskLink)
       .innerJoin(contactReviews, and(eq(contactReviews.contactId, contacts.contactId), eq(contactReviews.orgId, contacts.orgId)))
       .where(
         and(
           inArray(contacts.orgId, ids),
-          gte(contacts.endedOn, start),
+          selected, gte(contacts.endedOn, start),
           lt(contacts.endedOn, end),
           ownerId ? eq(contactReviews.agentId, ownerId) : undefined,
         ),
@@ -149,9 +162,9 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
         checklist: sql<Checklist | null>`${contacts.script}->'checklist'`,
         outcome: contacts.outcome,
       })
-      .from(contacts)
+      .from(contacts).leftJoin(contactTasks,taskLink)
       .where(
-        and(inArray(contacts.orgId, ids), gte(contacts.endedOn, start), lt(contacts.endedOn, end), eq(contacts.status, 'closed')),
+        and(selected,inArray(contacts.orgId, ids), gte(contacts.endedOn, start), lt(contacts.endedOn, end), eq(contacts.status, 'closed')),
       );
     let pairs = 0;
     const checks = closed.flatMap((c) => {
@@ -196,7 +209,7 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
       .where(
         and(
           inArray(contactEvents.orgId, ids),
-          eq(contactEvents.eventKind, 'finish'),
+          promisedInCampaign, eq(contactEvents.eventKind, 'finish'),
           sql`(${contactEvents.details}->>'promised'='true' or (${contactEvents.details}->>'promised' is null and ${contactEvents.details}->>'outcome' in ('transfer','callback','interrupted')))`,
           gte(promised, start.toISOString()),
           lt(promised, end.toISOString()),
@@ -209,13 +222,15 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
     }).from(contactEvents).innerJoin(contactTasks, and(eq(contactEvents.orgId, contactTasks.orgId),
       sql`coalesce(${contactTasks.originId},${contactEvents.objectId})=${contactEvents.objectId}`,
       sql`${contactEvents.details}->'actions' @> jsonb_build_array(jsonb_build_object('taskId',${contactTasks.taskId}::text))`))
-      .where(and(inArray(contactEvents.orgId, ids), eq(contactEvents.eventKind,'finish'),
+      .where(and(inArray(contactEvents.orgId, ids), promisedInCampaign, eq(contactEvents.eventKind,'finish'),
         gte(contactTasks.initialDueOn, start), lt(contactTasks.initialDueOn,end),
         ownerId ? eq(contactTasks.ownerId,ownerId) : undefined));
     const now = Date.now();
     const promises = [...obligations, ...extra].map((p) => ({ ...p, due: new Date(p.due) }));
     const approved = reviews.filter((r) => ['published', 'final'].includes(r.status) && r.score !== null);
+    const fulfilled = promises.filter(p => p.status === 'done' && p.finished && p.finished <= p.due).length;
     const operations = {
+      fulfilled,
       organizations: organizations.size,
       contacted: contacted.size,
       reachOrganizations: percent(contacted.size, organizations.size),
@@ -226,7 +241,7 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
       closing: percent(checks.filter((c) => c.closing).length, checks.length),
       skipped: checks.filter((c) => c.exception).length,
       promises: promises.length,
-      kept: percent(promises.filter((p) => p.status === 'done' && p.finished && p.finished <= p.due).length, promises.length),
+      kept: percent(fulfilled, promises.length),
       rescheduled: promises.filter((p) => +p.current !== +p.due).length,
       overdue: promises.filter((p) => !p.finished && +p.due < now).length,
       cancelled: promises.filter((p) => p.status === 'cancelled').length,
@@ -255,7 +270,10 @@ export async function contactReport(ctx: StaffContext, input: unknown) {
       }
       campaigns.set(stat.id,stat);
     }
-    return { trend, campaigns: [...campaigns.values()], tasks, calls, reviews, exceptions, checks, promises, operations, totals: contactTotals(tasks, calls, reviews) };
+    const members = compareContacts(tasks,calls,reviews,false);
+    const visibleIds = new Set(choices.map(c=>c.id));
+    const byCampaign = compareContacts(tasks,calls,reviews,true).filter(g=>visibleIds.has(g.id));
+    return { members, byCampaign, choices, trend, campaigns: [...campaigns.values()], tasks, calls, reviews, exceptions, checks, promises, operations, totals: contactTotals(tasks, calls, reviews) };
   });
 }
 

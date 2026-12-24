@@ -62,6 +62,7 @@ import { runContactJobs } from '@/modules/hdt/api/contact-jobs';
 import { purgeExpiredReviewDrafts } from '@/modules/hdt/api/contact-quality';
 import { noticeClientAttention } from '@/modules/hdt/api/client-health';
 import { isHdtError, scanAttachment, sweepAttachments, ticketsMinute } from '@/modules/hdt/api/jobs';
+import { runSlaRecalcJob } from '@/modules/hdt/api/sla-recalc';
 import { chatMinute } from '@/modules/hdt/api/chat';
 import { exportStaffKpiToHrm } from '@/modules/hdt/api/staff-kpi';
 import { syncOrgBilling } from '@/modules/hdu/api/billing';
@@ -587,6 +588,10 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     // Сбой шага (сроки, автозакрытие, чат) не обрывает остальные, но задача завершается ошибкой после всех: её видит
     // сигнал дежурным jobs_failed задачи ops.watch (разбор модуля hdt, план MR1, пункт Б).
     if (failedSteps.length > 0) throw new Error(`tickets.minute: не выполнены шаги ${failedSteps.join(', ')}`);
+  }));
+  await boss.work('tickets.sla_recalc', polling, ([job]) => timedJob('tickets.sla_recalc', async () => {
+    const { checked, changed } = await runSlaRecalcJob(actor('tickets.sla_recalc'), job?.data);
+    console.info(`Сроки обращений: проверено ${checked}, пересчитано ${changed}`);
   }));
   await boss.work('outbox.dispatch', polling, () => timedJob('outbox.dispatch', async () => {
     // При остановке процесса запуск прекращает работу между письмами: захваченные строки не ждут 5 минут.

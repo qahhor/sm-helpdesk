@@ -20,6 +20,7 @@ import { settingsNav } from '../sections';
 import { type PolicyValues, savePickupAction, saveSalesSlaAction, saveSlaCategoryAction } from './actions';
 import { priorityText } from '@/ui/ticket-status';
 import { HolidaysForm } from './HolidaysForm';
+import { SlaRecalc } from './SlaRecalc';
 import { SlaPoliciesForm } from './SlaPoliciesForm';
 import { TimingsForm } from './TimingsForm';
 import { WaitGameForm } from './WaitGameForm';
@@ -114,7 +115,12 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
         breadcrumbsLabel={t('breadcrumbs')}
       />
       <SettingsLayout {...nav}>
-        {done && DONE.has(done) && <Alert tone="success">{t(`settings.sla.done.${done}`)}</Alert>}
+        {done && DONE.has(done) && (
+          <Alert tone="success">
+            {t(`settings.sla.done.${done}`)}
+            {(done === 'calendar' || done === 'holidays') && <a href="#sla-recalc" className="ms-2 font-semibold underline">{t('settings.sla.recalc.link')}</a>}
+          </Alert>
+        )}
         {error === 'stale_session' && (
           <Alert tone="danger">
             {t('settings.sla.errors.stale_session')}{' '}
@@ -275,6 +281,15 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
               </div>
             </details>
           )}
+        </section>
+        <section aria-labelledby="sla-recalc" className="flex flex-col gap-3">
+          <SectionTitle className="scroll-mt-20" id="sla-recalc">
+            {t('settings.sla.recalc.title')}
+          </SectionTitle>
+          <SlaRecalc
+            reauthHref={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/settings/sla`)}`}
+            labels={{ text: t('settings.sla.recalc.text'), check: t('settings.sla.recalc.check'), checking: t('settings.sla.recalc.checking'), run: t('settings.sla.recalc.run'), reauth: t('settings.sla.reauth') }}
+          />
         </section>
         {/* Сроки по категории клиента (план SQ1, решение 0424): пустые поля приоритета значат общий срок. */}
         <section aria-labelledby="sla-categories" className="flex flex-col gap-3" data-block="sla-categories">

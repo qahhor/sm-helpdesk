@@ -225,6 +225,8 @@ On the Telegram tab of «Channels», the «Check» button asks Telegram whether 
 
 The pilot reference data (modules, holidays, templates, playbooks, staff) is loaded on the server with `hub seed:pilot`: see `docs/runbooks/launch.md`.
 
+After changing the schedule or holidays, open “Targets of open tickets” and press “Check tickets”. The portal shows how many tickets will get a new deadline. “Recalculate” moves them to the new schedule: the promised minutes and days stay the same, and so do breach marks.
+
 ### Product modules
 
 In settings, open “Product modules”. The list has the same order in which customers choose a module.

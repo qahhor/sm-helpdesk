@@ -362,7 +362,7 @@ export async function clientTicketId(actor: ClientActor, number: number): Promis
  * "откуда пришло" (план M9, решение 12), отметки "ответ уже был в знаниях" (волна W9, решение 0184) и сигнатуры ошибки (план M5, задача 8: по сигнатуре видно, у кого ещё та же
  * ошибка). Политики RLS закрывают строки, а не колонки, поэтому внутренние колонки запрос клиента не выбирает вовсе.
  */
-const STAFF_ONLY_TICKET_COLUMNS = ['csatReviewNote', 'csatReviewedBy', 'csatReviewedOn', 'errorSignature', 'intakeChannel', 'knowledgeArticleId', 'knowledgeMarkedBy', 'knowledgeMarkedOn'] as const;
+const STAFF_ONLY_TICKET_COLUMNS = ['csatReviewNote', 'csatReviewedBy', 'csatReviewedOn', 'errorSignature', 'intakeChannel', 'knowledgeArticleId', 'knowledgeMarkedBy', 'knowledgeMarkedOn', 'slaTerms'] as const;
 type StaffOnlyColumn = (typeof STAFF_ONLY_TICKET_COLUMNS)[number];
 const allTicketColumns = getTableColumns(tickets);
 const clientTicketColumns = Object.fromEntries(

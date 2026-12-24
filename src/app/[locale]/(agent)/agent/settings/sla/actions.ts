@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isHdrError, parseHolidays, saveCalendar, saveHolidays, saveSlaCategory } from '@/modules/hdr/api';
 import { isHdtError, previewSla, savePickup, saveSalesSla, saveSlaSettings, saveTimings, saveWaitGame, type SlaPreview } from '@/modules/hdt/api';
+import { previewSlaRecalc, requestSlaRecalc } from '@/modules/hdt/api/sla-recalc';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
 
 // Действия раздела "Сроки и рабочее время" (FR-SLA-01, FR-SLA-12; план UX3, решение 0316). Права и значения проверяют
@@ -175,4 +176,38 @@ export async function saveSlaCategoryAction(form: FormData): Promise<void> {
 /** Мини-игра при ожидании ответа в чате (план GAME1, решение 0460): включение и порог в секундах. */
 export async function saveWaitGameAction(form: FormData): Promise<void> {
   await run((staff) => saveWaitGame(staff, { enabled: form.get('enabled') === 'on', seconds: text(form, 'seconds') }), 'waitGame');
+}
+
+/** Итог проверки или запуска пересчёта строками на языке страницы. canRun: есть что пересчитывать. */
+export type RecalcView = { tone: 'info' | 'success' | 'danger'; lines: string[]; canRun?: boolean; reauth?: boolean };
+
+async function recalc(run: (staff: StaffContext, t: Awaited<ReturnType<typeof getTranslations<'agent.settings.sla.recalc'>>>) => Promise<RecalcView>): Promise<RecalcView> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  try {
+    return await run(staff, await getTranslations('agent.settings.sla.recalc'));
+  } catch (error) {
+    if (!isHdtError(error)) throw error;
+    const t = await getTranslations('agent.settings.sla.errors');
+    return { tone: 'danger', lines: [t(error.code === 'stale_session' ? 'stale_session' : 'forbidden')], reauth: error.code === 'stale_session' };
+  }
+}
+
+/** Сколько открытых обращений затронет пересчёт (план HDR2, 0.3). Ничего не меняет. */
+export async function previewRecalcAction(): Promise<RecalcView> {
+  return recalc(async (staff, t) => {
+    const { checked, changed, late, more } = await previewSlaRecalc(staff);
+    if (changed === 0 && !more) return { tone: 'success', lines: [t('nothing', { count: checked })] };
+    return {
+      tone: 'info',
+      canRun: true,
+      lines: [t('changed', { changed, checked }), ...(late > 0 ? [t('late', { count: late })] : []), ...(more ? [t('more', { count: checked })] : [])],
+    };
+  });
+}
+
+export async function startRecalcAction(): Promise<RecalcView> {
+  return recalc(async (staff, t) => {
+    await requestSlaRecalc(staff);
+    return { tone: 'success', lines: [t('started')] };
+  });
 }

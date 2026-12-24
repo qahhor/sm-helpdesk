@@ -1,6 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount } from './helpers/staff';
+import { createClientTicket } from './helpers/tickets';
 
 // Экран "Сроки и рабочее время" после третьей очереди аудита удобства (план UX3, решение 0316; аудит 06.12.2026, С6, С7,
 // С9, Н3, остаток Н2): предпросмотр сроков до сохранения, ошибка у поля, особые дни и названия праздников, сроки
@@ -176,4 +178,20 @@ test('категория показывает собственный срок и
   await save.click();
   await expect(summary).toContainText('0 / 4');
   await expect(section.getByText('Общий срок', { exact: true })).toHaveCount(4);
+});
+
+test('пересчёт сроков открытых обращений: число затронутых видно до запуска (план HDR2, 0.3)', async ({ page, browser }) => {
+  const number = await createClientTicket(browser, 'Пересчёт сроков');
+  await expect.poll(async () => (await dbRows(`select 1 from hdt_tickets where number = $1 and sla_terms is not null`, [number])).length).toBe(1);
+  // Срок решения сдвинут прямо в базе: так же он расходится с графиком после правки праздников, а общий календарь
+  // прогона не меняется. Запуск здесь не нажимается: он пересчитал бы сроки, которые выставили себе соседние тесты.
+  // Сам пересчёт держит tests/integration/sla-recalc.test.ts.
+  await dbRows(`update hdt_tickets set resolution_due_on = resolution_due_on + interval '1 day' where number = $1`, [number]);
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto('/ru/agent/settings/sla');
+  const block = main(page).locator('[data-sla-recalc]');
+  await expect(block.getByRole('button', { name: 'Пересчитать' })).toHaveCount(0);
+  await block.getByRole('button', { name: 'Проверить обращения' }).click();
+  await expect(block.getByRole('status')).toContainText('Срок изменится у обращений:');
+  await expect(block.getByRole('button', { name: 'Пересчитать' })).toBeEnabled();
 });

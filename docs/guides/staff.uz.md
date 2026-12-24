@@ -223,6 +223,8 @@ Yuqori panelning õng tomonidagi «Sozlamalar» tişli belgisi (tor ekranda «B�
 
 Bayramlar va alohida kunlar yillar bõyiça rõyxat qilib kiritiladi, bir qator - bir kun. Bayram: sana va nomi, masalan `2027-03-21 Navrõz`. Iş kuniga aylangan dam oliş yoki qisqartirilgan kun: sana, iş soatlari va nomi, masalan `2027-03-07 09:00-17:00 Kõçiriş`. «Muddatlarni tekşiriş» blokida murojaat sanasi va vaqtini tanlang va saqlaşdan oldin maydonlardagi qiymatlar bõyiça uning muddatlarini kõrasiz. Birinçi javob hal qiliş muddatidan keyin bõla olmaydi: portal maydon yonida xato kõrsatadi. Har qanday sozlamalar bõlimi buyruqlar palitrasidan ham oçiladi (Ctrl+K): uning nomini yozing.
 
+Iş jadvali yoki bayramlarni õzgartirgandan keyin «Oçiq murojaatlar muddatlari» bõlimida «Murojaatlarni tekşiriş» tugmasini bosing. Portal neçta murojaat muddati õzgarişini aytadi. «Qayta hisoblaş» ularni yangi jadvalga õtkazadi: va'da qilingan daqiqa va kunlar hamda buziliş belgilari qoladi.
+
 «Kanallar» bõlimining Telegram yorliğida «Tekşiriş» tugmasi Telegramdan bot javob beryaptimi, vebxuk portal manzilidami, neçta xabar yetkazilişini kutyapti, oxirgi xato qaçon bõlgan va guruhlarda maxfiylik rejimi yoqilganmi, sõraydi. Tekşiruv heç narsani õzgartirmaydi.
 
 Pilotning boşlanğiç ma'lumotnomalari (modullar, bayramlar, şablonlar, yõriqnomalar, xodimlar) serverda `hub seed:pilot` buyruği bilan yuklanadi: `docs/runbooks/launch.md` ga qarang.

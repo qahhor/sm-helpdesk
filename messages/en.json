@@ -4130,7 +4130,9 @@
             "policy_changed": "SLA targets changed",
             "calendar_changed": "Support working hours changed",
             "holidays_changed": "Holidays changed",
-            "category_policy_changed": "Client category SLA targets changed"
+            "category_policy_changed": "Client category SLA targets changed",
+            "recalc_requested": "Recalculation of open ticket targets started",
+            "recalculated": "Targets of open tickets recalculated"
           },
           "playbook": {
             "saved": "First-line playbook saved"
@@ -4546,7 +4548,9 @@
           "mode": "Mode",
           "merge": "add to",
           "replace": "replace",
-          "screen": "settings screen"
+          "screen": "settings screen",
+          "checked": "Checked",
+          "requestedBy": "Started by"
         },
         "group": "Section",
         "allGroups": "All sections",
@@ -4749,6 +4753,19 @@
             "list": "Correct the date format in the list.",
             "limit": "Up to 60 dates of each type per year."
           }
+        },
+        "recalc": {
+          "title": "Targets of open tickets",
+          "text": "After you change the schedule or holidays, open tickets keep their old deadlines until their next event. Here you can move them to the new schedule at once. The promised minutes and days stay the same, and breach marks remain.",
+          "link": "Recalculate targets of open tickets",
+          "check": "Check tickets",
+          "checking": "Checking",
+          "run": "Recalculate",
+          "nothing": "Nothing to recalculate. Open tickets checked: {count}.",
+          "changed": "Tickets whose deadline will change: {changed}. Open tickets checked: {checked}.",
+          "late": "Tickets whose new deadline has already passed: {count}. They will be marked as breached and line leads will be notified.",
+          "more": "The first {count} tickets were checked. The recalculation covers all open tickets.",
+          "started": "Recalculation started. It usually takes a few minutes. Press “Check tickets” to see the result."
         }
       },
       "templates": {

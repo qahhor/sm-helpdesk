@@ -101,6 +101,8 @@ export const JOB_NAMES = [
   'search.reindex',
   'search.sync',
   'tickets.minute',
+  // Пересчёт сроков открытых обращений после правки графика и праздников (план HDR2, 0.3).
+  'tickets.sla_recalc',
   'webhooks.dispatch',
 ] as const;
 export type JobName = (typeof JOB_NAMES)[number];

@@ -196,6 +196,9 @@ export const AUDIT_ACTIONS = [
   'sla.category_policy_changed',
   'sla.calendar_changed',
   'sla.holidays_changed',
+  // Пересчёт сроков открытых обращений после правки графика (план HDR2, 0.3): запуск администратором и итог.
+  'sla.recalc_requested',
+  'sla.recalculated',
   // Теги обращений (веха M8): справочник и постановка на обращение.
   'tag.created',
   'tag.updated',

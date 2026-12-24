@@ -58,6 +58,18 @@ export const hdtRepeatReviews = pgTable('hdt_repeat_reviews', {
 /** Контекст из Smartup (веха M6): экран, версия, платформа, код и текст ошибки, код модуля из подсказки виджета. */
 export type TicketContext = { screen?: string; version?: string; platform?: string; errorCode?: string; errorText?: string; moduleCode?: string };
 
+/**
+ * Сроки, по которым посчитаны даты обращения (план HDR2, 0.3): первый ответ в минутах со своим режимом (у чата, перезвона
+ * и продаж он свой), решение в минутах или рабочих днях, режим отсчёта приоритета.
+ */
+export type SlaTerms = {
+  first: number;
+  firstClock: 'business' | '24x7';
+  resolutionMinutes: number | null;
+  resolutionDays: number | null;
+  clock: 'business' | '24x7';
+};
+
 export const tickets = pgTable('hdt_tickets', {
   ticketId: uuid('ticket_id')
     .primaryKey()
@@ -153,6 +165,8 @@ export const tickets = pgTable('hdt_tickets', {
   closeRequestedOn: moment('close_requested_on'),
   /** Миграция 0516 (HDT1, Б2; решение 0551): с какого момента ждём клиента, от него напоминание и автозакрытие. Ставит база. */
   waitingCustomerSince: moment('waiting_customer_since'),
+  /** Миграция 0606 (план HDR2, 0.3): обещанные минуты и дни. Клиенту не отдаётся. */
+  slaTerms: jsonb('sla_terms').$type<SlaTerms>(),
 });
 
 export const ticketMessages = pgTable('hdt_ticket_messages', {

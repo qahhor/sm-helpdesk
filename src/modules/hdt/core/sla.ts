@@ -18,7 +18,7 @@ import {
 } from '../pref';
 import { readTimingSettingTx } from '@/modules/hdc/api';
 import { addWorkingMinutes, type Calendar, policyDue, workingMinutesBetween } from '../sla';
-import { ticketEvents, tickets } from '../schema';
+import { type SlaTerms, ticketEvents, tickets } from '../schema';
 
 // Модуль hdt, слой core: сроки обращения (ТЗ: 7.4, FR-SLA-03, FR-SLA-05, 11.7; решения 1, 2, 7 плана M3, решение 0032).
 // Одна функция пересчитывает оба срока по событиям обращения: создание, смена приоритета, вход и выход из
@@ -51,8 +51,8 @@ export function salesMinutesOf(value: unknown): number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 480 ? value : SALES_SLA_DEFAULT_MIN;
 }
 
-export const calendarFor = (config: SlaConfig, priority: Priority): Calendar =>
-  config.policies[priority].clock === '24x7' ? '24x7' : config.calendar;
+export const clockCalendar = (clock: 'business' | '24x7', calendar: SlaConfig['calendar']): Calendar => (clock === '24x7' ? '24x7' : calendar);
+export const calendarFor = (config: SlaConfig, priority: Priority): Calendar => clockCalendar(config.policies[priority].clock, config.calendar);
 
 /**
  * Сроки от момента создания с учётом рабочих минут паузы. category: категория организации-клиента, её срок заменяет
@@ -161,6 +161,20 @@ export function shownSlaStart(t: SlaStartFields & { firstRespondedOn: Date | nul
   return t.firstRespondedOn ? starts.resolution : starts.firstResponse;
 }
 
+/** Даты сроков по обещанным минутам и дням: одна формула для расчёта по событию и пересчёта после правки графика. */
+export function dueByTerms(starts: Pick<SlaStarts, 'firstResponse' | 'resolution'>, terms: SlaTerms, pausedMinutes: number, calendar: SlaConfig['calendar']): { firstResponseDueOn: Date; resolutionDueOn: Date } {
+  const policy = { firstResponseMinutes: terms.first, resolutionMinutes: terms.resolutionMinutes, resolutionDays: terms.resolutionDays, clock: terms.clock };
+  const { resolution } = policyDue(starts.resolution, policy, calendar);
+  return {
+    firstResponseDueOn: addWorkingMinutes(starts.firstResponse, terms.first, clockCalendar(terms.firstClock, calendar)),
+    resolutionDueOn: pausedMinutes > 0 ? addWorkingMinutes(resolution, pausedMinutes, clockCalendar(terms.clock, calendar)) : resolution,
+  };
+}
+
+const sameTerms = (a: SlaTerms | null, b: SlaTerms | null): boolean =>
+  a === b ||
+  (a !== null && b !== null && a.first === b.first && a.firstClock === b.firstClock && a.resolutionMinutes === b.resolutionMinutes && a.resolutionDays === b.resolutionDays && a.clock === b.clock);
+
 /** Поля строки обращения, которые действие меняет вместе с пересчётом сроков. */
 export type TicketPatch = PgUpdateSetSource<typeof tickets>;
 
@@ -192,6 +206,7 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
       boundOn: tickets.boundOn,
       callbackSlaOn: tickets.callbackSlaOn,
       queue: tickets.queue,
+      terms: tickets.slaTerms,
     })
     .from(tickets)
     .where(eq(tickets.ticketId, ticketId))
@@ -227,24 +242,28 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
     liveSlaOn: set.liveSlaOn !== undefined ? (set.liveSlaOn as Date | null) : t.liveSlaOn,
     callbackSlaOn: set.callbackSlaOn !== undefined ? (set.callbackSlaOn as Date | null) : t.callbackSlaOn,
   });
-  const { base, handoffOn, liveSla, callbackOn } = starts;
+  const { liveSla, callbackOn } = starts;
   // Категория организации на момент пересчёта (решение 0424): смена категории, как и смена сроков в настройках,
   // действует на новые расчёты (FR-SLA-01). Справочник категорий без строки категории ничего не меняет.
   const category = config.categories && Object.keys(config.categories).length > 0 ? ((await orgFactsTx(tx, [t.orgId])).get(t.orgId)?.category ?? null) : null;
-  const due = dueDates(base, priority, pausedMinutes, config, category);
-  if (handoffOn) due.firstResponseDueOn = dueDates(handoffOn, priority, 0, config, category).firstResponseDueOn;
-  if (liveSla) due.firstResponseDueOn = addWorkingMinutes(liveSla, await liveSlaMinutes(tx), cal);
-  if (callbackOn && !liveSla) due.firstResponseDueOn = addWorkingMinutes(callbackOn, await callbackSlaMinutes(tx), config.calendar);
+  const policy = slaPolicyFor(config, priority, category);
+  const terms: SlaTerms = { first: policy.firstResponseMinutes, firstClock: policy.clock, resolutionMinutes: policy.resolutionMinutes, resolutionDays: policy.resolutionDays, clock: policy.clock };
+  if (liveSla) terms.first = await liveSlaMinutes(tx);
+  if (callbackOn && !liveSla) Object.assign(terms, { first: await callbackSlaMinutes(tx), firstClock: 'business' });
   // Линия продаж: свой срок первого ответа в рабочее время (EXT1-5). Живой чат и перезвон держат свои сроки.
   const queue = typeof set.queue === 'string' ? set.queue : t.queue;
-  if (queue === 'sales' && !liveSla && !callbackOn) due.firstResponseDueOn = addWorkingMinutes(handoffOn ?? base, await salesSlaMinutes(tx), config.calendar);
+  if (queue === 'sales' && !liveSla && !callbackOn) Object.assign(terms, { first: await salesSlaMinutes(tx), firstClock: 'business' });
+  const due = dueByTerms(starts, terms, pausedMinutes, config.calendar);
+  // У решённого и закрытого остаются прежние сроки и то, по чему они посчитаны.
+  const keepTerms = settled && t.firstResponseDueOn !== null && t.resolutionDueOn !== null;
+  const nextTerms = keepTerms ? t.terms : terms;
   const next = {
     firstResponseDueOn: settled && t.firstResponseDueOn ? t.firstResponseDueOn : due.firstResponseDueOn,
     resolutionDueOn: settled && t.resolutionDueOn ? t.resolutionDueOn : due.resolutionDueOn,
   };
   const same = (a: Date | null, b: Date | null) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
   const slaChanged =
-    !same(next.firstResponseDueOn, t.firstResponseDueOn) || !same(next.resolutionDueOn, t.resolutionDueOn) || !same(pausedOn, t.pausedOn) || pausedMinutes !== t.pausedMinutes;
+    !same(next.firstResponseDueOn, t.firstResponseDueOn) || !same(next.resolutionDueOn, t.resolutionDueOn) || !same(pausedOn, t.pausedOn) || pausedMinutes !== t.pausedMinutes || !sameTerms(nextTerms, t.terms);
   // Момент "срок скоро" (событие sla_soon, FR-AUTO-02) взводится заново, когда срок сдвинулся, и снимается у
   // решённого, закрытого и после первого ответа. Срок не менялся: момент остаётся как есть (уже записанное событие
   // повторно не придёт). Пауза момент не трогает: на паузе задача его не берёт, а выход из паузы сдвигает срок.
@@ -259,7 +278,7 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
   if (slaChanged || soonChanged || Object.keys(set).length > 0)
     await tx
       .update(tickets)
-      .set({ ...set, ...(slaChanged ? { ...next, slaPausedOn: pausedOn, slaPausedMinutes: pausedMinutes } : {}), ...(soonChanged ? soon : {}) })
+      .set({ ...set, ...(slaChanged ? { ...next, slaPausedOn: pausedOn, slaPausedMinutes: pausedMinutes, slaTerms: nextTerms } : {}), ...(soonChanged ? soon : {}) })
       .where(eq(tickets.ticketId, ticketId));
   return { ...next, pausedSince: pausedOn };
 }

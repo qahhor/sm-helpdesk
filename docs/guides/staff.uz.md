@@ -155,6 +155,8 @@ Buyruqlar palitrasida murojaat raqamini yozib, uni darhol oçiş mumkin.
 
 **Teglar.** Boşqaruvçi teglarni bilimlar bazasi sozlamalaridagi "Teglar" bõlimida õzgartiradi va õçiradi.
 
+**E'lon qilingan relizdagi xato.** Relizni oçing va "Matnni tuzatiş" tugmasini bosing. Sababni yozing, sarlavha, kiriş matni yoki bandni tuzating. Xatlar qayta yuborilmaydi. Versiya, sana va auditoriya õzgarmaydi.
+
 **Relizlar.** Mahsulot egasi va administrator versiya, matn, vazifa yoki SUP raqami bõyiça qidiradi. Holat, auditoriya, modul va õzgariş turini tanlang. Rõyxatga qaytganda filtrlar saqlanadi.
 
 Qoralamada versiya, sana va auditoriyani belgilang. RU, UZ va EN tugmalari barça matnlar tilini almaştiradi. Band õçirilsa, barça tillardagi matni ham õçadi. Içki boğlanişlarda vazifa yoki murojaatni raqam yoki nom bilan toping. Versiyaga mos vazifalar va tanlangan vazifa murojaatlarini kõriş mumkin. Kerakli qator yonidagi plyusni bosing. Boğlanişlar qoralama bilan saqlanadi. Ularni mijoz kõrmaydi. Vazifa va murojaat holati õzgarmaydi. E'lon qilişdan avval matnni tekşiring. E'lon qilingan reliz faqat õqiş uçun.

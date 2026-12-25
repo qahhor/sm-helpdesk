@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { ArrowLeft, Plus } from 'lucide-react';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
@@ -15,10 +16,12 @@ import { emptyReleaseTranslations } from '@/modules/hdk/api/release-input';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { buttonVariants } from '@/ui/components/button';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { ReleaseForm, type ReleaseEditorLabels } from './ReleaseForm';
+import { ReleaseTextFix, type FixLabels } from './ReleaseTextFix';
 import { ReleasePublication } from './ReleasePublication';
 import { ReleaseTable } from './ReleaseTable';
 import { type Query, readDesk, releaseHref } from './desk';
@@ -60,6 +63,10 @@ export default async function ReleasesPage({ params, searchParams }: {
     release?.links ? findReleaseWork(staff,release.links) : { tasks:[],tickets:[] },
   ]);
   const status = release?.status ?? 'draft';
+  // Правка текста не меняет ревизию, поэтому форму просмотра обновляет отпечаток текста (план HDK3, Г2).
+  const texts = { translations: initial.translations, items: initial.items.map(({ texts: item }) => ({ texts: item })) };
+  const textKey = createHash('sha256').update(JSON.stringify(texts)).digest('hex').slice(0, 12);
+  const fixed = status === 'published' && firstParam(query.fixed) === '1';
   return <div className="flex min-w-0 flex-col gap-3">
     <PageHeader title={<span className="flex flex-wrap items-center gap-2">
       {release ? `${labels.desk.release} ${release.version}` : labels.create}
@@ -70,12 +77,15 @@ export default async function ReleasesPage({ params, searchParams }: {
       action={<Link data-testid="release-back" href={back} className={buttonVariants({variant:'secondary',size:'small'})}>
         <ArrowLeft aria-hidden className="size-4" />{labels.desk.back}
       </Link>} />
+    {fixed && <FocusNotice className="scroll-mt-header" dropParams={['fixed']}><Alert tone="success">{t('ReleasePublication.fix.done')}</Alert></FocusNotice>}
     {release?.readOnlyLinks && <Alert tone="info">{labels.hiddenLink}</Alert>}
-    <ReleaseForm key={release ? `${release.releaseId}-${release.revision}-${release.status}` : 'new'}
+    <ReleaseForm key={release ? `${release.releaseId}-${release.revision}-${release.status}-${status === 'published' ? textKey : ''}` : 'new'}
       initial={initial} desk={desk} saved={firstParam(query.saved) === '1'} work={work}
       workLabels={{ tasks:t.raw('agent.ticket.devTask.statuses'), tickets:t.raw('agent.queues.statuses') }}
       locale={locale} modules={modules} labels={labels} sources={sources} readOnly={readOnly}>
       {release && !release.readOnlyLinks && <ReleasePublication releaseId={release.releaseId} revision={release.revision} locale={locale} published={status === 'published'} />}
+      {release && status === 'published' && <ReleaseTextFix releaseId={release.releaseId} texts={texts} locale={locale}
+        done={`/${locale}${releaseHref(desk, { edit: release.releaseId, fixed: '1' })}`} labels={(t.raw('ReleasePublication.fix') as FixLabels)} />}
     </ReleaseForm>
   </div>;
 }

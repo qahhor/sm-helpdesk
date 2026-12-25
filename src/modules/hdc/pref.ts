@@ -489,6 +489,8 @@ export const AUDIT_ACTIONS = [
   'kb.export_status',
   'kb.release_published',
   'kb.release_draft_saved',
+  // Исправление текста опубликованного релиза (план HDK3, Г2).
+  'kb.release_text_corrected',
   // База вида "Документация API" (план HDK3, часть В).
   'kb.api_spec_uploaded',
   'kb.api_spec_published',

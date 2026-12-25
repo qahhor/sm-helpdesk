@@ -82,6 +82,8 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   hdk_release_subscriptions: { client: 'own-user', app: ['insert', 'delete'] },
   hdk_releases: { client: 'release-audience', public: 'release-audience', app: IU },
   hdk_release_draft_jobs: { client: 'none', app: IU },
+  // План HDK3, Г2 (миграция 0621): у текста релиза есть ещё UPDATE на отдельные столбцы, только product и admin; точный
+  // набор и отказы остальным закрепляет release-text.test.ts.
   hdk_release_translations: { client: 'release-audience', public: 'release-audience', app: ['insert', 'delete'] },
   hdk_release_items: { client: 'release-audience', public: 'release-audience', app: ['insert', 'delete'] },
   hdk_release_item_translations: { client: 'release-audience', public: 'release-audience', app: ['insert', 'delete'] },

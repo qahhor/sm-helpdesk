@@ -45,7 +45,26 @@
     "conflict": "This version changed. Refresh the page and review the edits.",
     "failed": "Could not publish this release.",
     "reviewProblems": "Review the linked problems. Close them when the fix has been confirmed.",
-    "problem": "Problem {number}"
+    "problem": "Problem {number}",
+    "fix": {
+      "title": "Correct the text",
+      "hint": "Only the existing text changes. Emails are not sent again, the correction is written to the audit log.",
+      "open": "Correct text",
+      "cancel": "Cancel",
+      "save": "Save correction",
+      "saving": "Saving…",
+      "reason": "Reason for the correction",
+      "reasonHint": "For example: a typo in a section name. The reason is shown in the audit log.",
+      "language": "Text language",
+      "heading": "New title",
+      "intro": "New introduction",
+      "item": "New text of item",
+      "nothing": "The text has not changed.",
+      "conflict": "The text was corrected in another window. Refresh the page and enter the correction again.",
+      "invalid_input": "Check the reason and the text: a title and an item cannot be empty, and no [...] marks may remain.",
+      "failed": "Could not save the correction.",
+      "done": "The release text is corrected."
+    }
   },
   "ReleaseEditor": {
     "hiddenLink": "This release links to an article in a space you cannot access. A colleague with access to that article can edit the release.",
@@ -157,7 +176,7 @@
       "saving": "Saving draft…",
       "saveHint": "Save to access publishing.",
       "publication": "Before publication",
-      "publishHint": "Publishing locks the release. Check the audience and text first.",
+      "publishHint": "After publication only the text can be corrected. Check the audience and the contents.",
       "private": "These links are private. Linking keeps task and ticket statuses unchanged.",
       "workSearch": "Number or title",
       "find": "Find task or ticket",
@@ -4430,7 +4449,8 @@
             "api_spec_uploaded": "API specification uploaded",
             "api_spec_published": "API documentation published",
             "site_domain_changed": "Knowledge site domain changed",
-            "site_domain_checked": "Knowledge site domain checked"
+            "site_domain_checked": "Knowledge site domain checked",
+            "release_text_corrected": "Published release text corrected"
           },
           "channel": {
             "account_created": "Channel connected",

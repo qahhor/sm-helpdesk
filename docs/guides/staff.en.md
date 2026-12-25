@@ -153,6 +153,8 @@ In the command palette you can type a request number and open it at once.
 
 **Tags.** A space manager renames and deletes tags in the knowledge base settings, on the "Tags" tab.
 
+**A typo in a published release.** Open the release and use "Correct text". Enter the reason and correct the title, the introduction or an item. Emails are not sent again. The version, the date and the audience do not change.
+
 **Releases.** Product owners and admins can search by version, text, task reference or SUP number. Filter by state, audience, module and change type. The back link preserves these filters.
 
 Set the draft version, date and audience. Switch between RU, UZ and EN for all text. Removing an item affects every language. Under internal links, search by number or title, find version matches or open the tickets of a selected task. Use the plus button to choose each source. Saving the draft also saves link changes. Links stay internal and leave source statuses unchanged. Keep customer details out of the release text. Check readiness before publishing. Published releases are read-only.

@@ -38,3 +38,4 @@ export { followUpDueDate, localDate, type WorkDays } from '../freshness';
 export { applyPolicyPreset, POLICY_PRESETS, policyPresetOf } from '../policy-preset';
 // План HDK3, Г1: отбор и группы релизов читателя.
 export { filterReleases, groupReleaseItems, RELEASE_KINDS, type ReleaseFilter, releaseFilterOf } from '../release-filter';
+export { RELEASE_FIX_REASON_MAX, RELEASE_FIX_REASON_MIN, releaseTextChanges, type ReleaseTexts } from '../release-correction';

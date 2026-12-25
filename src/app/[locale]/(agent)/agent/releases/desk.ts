@@ -25,7 +25,7 @@ export function releaseParams(desk: Desk) {
   }
   return params;
 }
-export function releaseHref(desk: Desk, extra: Partial<Record<'new' | 'edit' | 'saved', string>> = {}) {
+export function releaseHref(desk: Desk, extra: Partial<Record<'new' | 'edit' | 'saved' | 'fixed', string>> = {}) {
   const params = releaseParams(desk);
   for (const [key, value] of Object.entries(extra)) if (value) params.set(key, value);
   return deskPath + (params.size ? '?' + params : '');

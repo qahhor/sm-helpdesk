@@ -45,7 +45,26 @@
     "conflict": "Versiya õzgardi. Sahifani yangilang va tahrirlarni tekşiring.",
     "failed": "Relizni e'lon qilib bõlmadi.",
     "reviewProblems": "Boğlangan muammolarni tekşiring. Tuzatiş tasdiqlansa, ularni yopiş mumkin.",
-    "problem": "Muammo {number}"
+    "problem": "Muammo {number}",
+    "fix": {
+      "title": "Matnni tuzatiş",
+      "hint": "Faqat yozilgan matn õzgaradi. Xatlar qayta yuborilmaydi, tuzatiş jurnalga yoziladi.",
+      "open": "Matnni tuzatiş",
+      "cancel": "Bekor qiliş",
+      "save": "Tuzatişni saqlaş",
+      "saving": "Saqlanmoqda…",
+      "reason": "Tuzatiş sababi",
+      "reasonHint": "Masalan: bõlim nomidagi xato. Sabab jurnalda kõrinadi.",
+      "language": "Matn tili",
+      "heading": "Yangi sarlavha",
+      "intro": "Yangi kiriş matni",
+      "item": "Bandning yangi matni",
+      "nothing": "Matn õzgarmagan.",
+      "conflict": "Matn boşqa oynada tuzatilgan. Sahifani yangilang va tuzatişni qayta kiriting.",
+      "invalid_input": "Sabab va matnni tekşiring: sarlavha va band bõş bõlmaydi, [...] belgisi qolmasligi kerak.",
+      "failed": "Tuzatişni saqlab bõlmadi.",
+      "done": "Reliz matni tuzatildi."
+    }
   },
   "ReleaseEditor": {
     "hiddenLink": "Relizda siz kira olmaydigan makondagi maqolaga havola bor. Relizni şu maqolaga kiriş huquqi bor xodim tahrirlaşi mumkin.",
@@ -157,7 +176,7 @@
       "saving": "Qoralama saqlanmoqda…",
       "saveHint": "Saqlagaç e'lon qiliş mumkin.",
       "publication": "E'lon qilişdan oldin",
-      "publishHint": "E'lon qilingaç relizni tahrirlab bõlmaydi. Matn va auditoriyani tekşiring.",
+      "publishHint": "E'lon qilingandan keyin faqat matnni tuzatiş mumkin. Auditoriya va tarkibni tekşiring.",
       "private": "Mijozlar bu boğlanişlarni kõrmaydi. Vazifa va murojaat holatlari õzgarmaydi.",
       "workSearch": "Raqam yoki nom",
       "find": "Vazifa yoki murojaatni topiş",
@@ -4430,7 +4449,8 @@
             "api_spec_uploaded": "API spetsifikatsiyasi yuklandi",
             "api_spec_published": "API hujjatlari e'lon qilindi",
             "site_domain_changed": "Bilimlar bazasi sayti domeni õzgartirildi",
-            "site_domain_checked": "Bilimlar bazasi sayti domeni tekşirildi"
+            "site_domain_checked": "Bilimlar bazasi sayti domeni tekşirildi",
+            "release_text_corrected": "E'lon qilingan reliz matni tuzatildi"
           },
           "channel": {
             "account_created": "Kanal ulandi",

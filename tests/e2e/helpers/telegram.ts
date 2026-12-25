@@ -19,10 +19,16 @@ export const uniqueTelegramId = () => Number(`8${String(Date.now()).slice(-8)}${
 
 let accountReady: Promise<string> | null = null;
 
-/** Аккаунт клиентского бота с постоянным ключом вебхука: создаётся один раз, повторный вызов ничего не меняет. */
+/**
+ * Аккаунт клиентского бота с постоянным ключом вебхука: создаётся один раз, повторный вызов ничего не меняет.
+ * Блокировка нужна пустой базе: два набора, начатые вместе, вставляли аккаунт одновременно, и "on conflict" по
+ * основному боту не спасал от второго ограничения, на ключ вебхука.
+ */
 export function ensureTelegramAccount(): Promise<string> {
   accountReady ??= dbRows<{ account_id: string }>(
-    `insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config, is_primary) values ('telegram_bot', '@smartup_hub_dev_bot', $1, 'TELEGRAM_BOT_TOKEN', '{"username":"smartup_hub_dev_bot"}', true)
+    `insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config, is_primary)
+     select 'telegram_bot', '@smartup_hub_dev_bot', $1, 'TELEGRAM_BOT_TOKEN', '{"username":"smartup_hub_dev_bot"}'::jsonb, true
+     from (select pg_advisory_xact_lock(hashtext('e2e-telegram-account'))) as one_at_a_time
      on conflict (kind) where is_primary do update set webhook_key_hash = excluded.webhook_key_hash, status = 'active', config = excluded.config returning account_id`,
     [createHash('sha256').update(E2E_TELEGRAM_KEY).digest('hex')],
   ).then((rows) => rows[0]?.account_id as string);

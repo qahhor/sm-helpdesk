@@ -61,7 +61,10 @@ test('отвязка в настройках убирает привязку, б
   await page.getByRole('button', { name: 'Отвязать' }).click();
   await expect(main(page).getByRole('status')).toContainText('Telegram отвязан');
   await expect(page.getByRole('link', { name: 'Привязать Telegram' })).toBeVisible();
-  expect((await lastBotMessage(telegramId)).text).toContain('отвязан');
+  // На привязку бот отвечает двумя сообщениями, и "Меню" на занятой машине приходит позже ответа об отвязке:
+  // ждём само подтверждение, а не последнее сообщение. Подтверждение ровно одно.
+  const confirmed = async () => (await sentTo(telegramId)).filter((m) => m.text.includes('отвязан')).length;
+  await expect.poll(confirmed, { timeout: 20_000 }).toBe(1);
 });
 
 test('страница входа показывает путь через бота', async ({ page }) => {

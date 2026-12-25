@@ -13,7 +13,7 @@ export function LinkPendingView({ pending }: { pending: boolean }) {
     <span
       aria-hidden="true"
       data-link-pending={pending ? 'pending' : 'idle'}
-      className={cn('pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-primary transition-opacity', pending ? 'opacity-100 motion-safe:animate-pulse' : 'opacity-0')}
+      className={cn('pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-primary motion-safe:transition-opacity', pending ? 'opacity-100 motion-safe:animate-pulse' : 'opacity-0')}
     />
   );
 }

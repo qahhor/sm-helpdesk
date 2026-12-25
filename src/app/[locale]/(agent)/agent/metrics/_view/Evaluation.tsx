@@ -1,13 +1,14 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { formatPercent } from '@/i18n/format';
+import type { Locale } from '@/i18n/locales';
 import { parseEvaluation } from '@/lib/metrics-evaluation';
 import { Input } from '@/ui/components/input';
 
 export function Evaluation({labels,locale}:{labels:Record<string,string>;locale:string}) {
   const seq=useRef(0);
   const [result,setResult]=useState<ReturnType<typeof parseEvaluation>|undefined>();
-  const pct=new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:1});
   return <details className="min-w-0 rounded-card border border-border bg-card p-4 text-sm" data-eval>
     <summary className="cursor-pointer font-medium text-link">{labels.bench}</summary>
     <p className="my-3 text-secondary-foreground">{labels.benchText}</p>
@@ -32,7 +33,7 @@ export function Evaluation({labels,locale}:{labels:Record<string,string>;locale:
       {result?.demo&&<strong>{labels.demo}</strong>}
       {result?.rows.map((r,i)=><div key={i} className="flex flex-wrap justify-between gap-2 border-t border-border pt-2">
         <span>{r.locale.toUpperCase()} {labels[r.name]}</span>
-        <strong className="tabular-nums">{r.total?pct.format(r.n/r.total):labels.none} · {r.n} / {r.total}</strong>
+        <strong className="tabular-nums">{r.total?formatPercent(r.n/r.total,locale as Locale):labels.none} · {r.n} / {r.total}</strong>
       </div>)}
     </div>
   </details>;

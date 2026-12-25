@@ -25,8 +25,8 @@ export function FlowExplorer({rows,labels,maximum}: {rows:Bucket[];labels:Labels
             {(['created','finished'] as const).map(key=>
               <progress key={key} value={row[key]} max={max}
                 className={cn('h-full w-1/3 max-w-10 appearance-none bg-transparent [&::-webkit-progress-bar]:bg-transparent',
-                  key==='created' ? '[&::-moz-progress-bar]:bg-primary [&::-webkit-progress-value]:bg-primary'
-                    : '[&::-moz-progress-bar]:bg-label-teal-fg [&::-webkit-progress-value]:bg-label-teal-fg')}/>)}
+                  key==='created' ? '[&::-moz-progress-bar]:bg-chart-1 [&::-webkit-progress-value]:bg-chart-1'
+                    : '[&::-moz-progress-bar]:bg-chart-2 [&::-webkit-progress-value]:bg-chart-2')}/>)}
           </div>)}
         </div>
         {rows.length>1 && <input type="range" min="0" max={rows.length-1} step="1" value={pos}
@@ -47,8 +47,8 @@ export function FlowExplorer({rows,labels,maximum}: {rows:Bucket[];labels:Labels
       </Button>}
       <div aria-live="polite" aria-atomic="true" data-flow-value className="flex min-w-0 grow flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs tabular-nums">
         <strong>{value.label}</strong>
-        <span className="inline-flex items-center gap-1.5"><span className="size-2 shrink-0 rounded-chip bg-primary"/>{labels.created} <strong>{value.incoming}</strong></span>
-        <span className="inline-flex items-center gap-1.5"><span className="size-2 shrink-0 rounded-chip bg-label-teal-fg"/>{labels.finished} <strong>{value.outgoing}</strong></span>
+        <span className="inline-flex items-center gap-1.5"><span className="size-2 shrink-0 rounded-chip bg-chart-1"/>{labels.created} <strong>{value.incoming}</strong></span>
+        <span className="inline-flex items-center gap-1.5"><span className="size-2 shrink-0 rounded-chip bg-chart-2"/>{labels.finished} <strong>{value.outgoing}</strong></span>
       </div>
       {rows.length>1 && <Button aria-label={labels.later} variant="ghost" size="icon" disabled={pos===rows.length-1} onClick={()=>select(pos+1)}>
         <ChevronRight className="size-4" aria-hidden/>

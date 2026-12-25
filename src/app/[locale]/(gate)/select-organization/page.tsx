@@ -41,7 +41,7 @@ export default async function SelectOrganizationPage({ searchParams }: PageProps
                 <input type="hidden" name="next" value={next} />
                 <button
                   type="submit"
-                  className="flex min-h-control w-full flex-col items-start gap-1 rounded-control border border-input bg-card px-4 py-3 text-start outline-none transition-colors hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex min-h-control w-full flex-col items-start gap-1 rounded-control border border-input bg-card px-4 py-3 text-start outline-none motion-safe:transition-colors hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span className="font-semibold wrap-anywhere">{org.name}</span>
                   <span className="text-sm text-secondary-foreground">{t(`roles.${org.role}`)}</span>

@@ -142,7 +142,7 @@ export default async function NewTicketForClientPage({ searchParams }: { searchP
                       {found.items.map((item) => (
                         <li key={item.orgId}>
                           <Link href={`/agent/tickets/new?org=${item.orgId}${callQuery}`} prefetch={false}
-                            className="group flex items-center gap-3 rounded-control border border-border px-3 py-3 outline-none transition-colors hover:border-ring hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+                            className="group flex items-center gap-3 rounded-control border border-border px-3 py-3 outline-none motion-safe:transition-colors hover:border-ring hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
                             <Building2 className="size-5 shrink-0 text-link" aria-hidden />
                             <span className="flex min-w-0 flex-1 flex-col gap-1 wrap-anywhere">
                               <strong className="font-semibold">{item.name}</strong>

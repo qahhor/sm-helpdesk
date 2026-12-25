@@ -37,7 +37,7 @@ export function inventory(inputs: Array<[string, string]>) {
           const value = attribute(key);
           return value && ts.isStringLiteral(value) ? value.text : undefined;
         };
-        const kind = ['form', 'Form'].includes(tag) ? 'Форма'
+        const kind = ['form', 'Form', 'FilterBar', 'SettingsForm'].includes(tag) ? 'Форма'
           : tag === 'ConfirmDialog' ? 'Подтверждение' : tag === 'SheetContent' ? 'Панель'
           : ['DialogContent', 'dialog', 'AlertDialogContent'].includes(tag) || /^(alert)?dialog$/.test(attr('role') ?? '') ? 'Диалог' : '';
         if (kind) slots.push(kind + ' ' + file);
@@ -54,7 +54,7 @@ export function inventory(inputs: Array<[string, string]>) {
           (attr('type') === 'search' || ['searchbox', 'combobox'].includes(attr('role') ?? '') ||
            attr('aria-autocomplete') === 'list' || ['find', 'q', 'search'].includes(attr('name') ?? ''))) {
           record(node, tag, name);
-        } else if (['DirectorySearch', 'SearchField', 'SearchBox', 'FindInView', 'OrganizationChoices', 'TaskRecipient', 'Participant',
+        } else if (['DirectorySearch', 'SearchField', 'SearchInput', 'FilterBar', 'SearchBox', 'FindInView', 'OrganizationChoices', 'TaskRecipient', 'Participant',
           'Suggestions', 'ReleaseSuggestions', 'SimilarIdeas', 'OrgPick', 'MultiPick', 'ActionRows'].includes(tag) ||
           (tag.endsWith('Picker') && tag !== 'FilePicker')) {
           record(node, tag, name);

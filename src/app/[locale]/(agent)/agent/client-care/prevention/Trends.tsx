@@ -1,4 +1,6 @@
 import { getLocale, getTranslations } from 'next-intl/server';
+import { formatDecimal, formatPercent, type NumberInput } from '@/i18n/format';
+import type { Locale } from '@/i18n/locales';
 import { renewalInterval, type preventionDesk, type warningQuality } from '@/modules/hdt/api/care-prevention';
 import { Card } from '@/ui/components/card';
 import { SubmitButton } from '@/ui/components/SubmitButton';
@@ -12,13 +14,13 @@ export async function Trends({ months, selected, quality, canExport }: {
 }) {
   const { t } = await careText();
   const m = await getTranslations('agent.careReport');
-  const locale = await getLocale();
-  const fmt = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
-  const rate = (n: number, d: number) => d ? fmt.format(n / d) + ' · ' + n + ' / ' + d : t('missing');
+  const locale = (await getLocale()) as Locale;
+  const percent = (share: number) => formatPercent(share, locale);
+  const rate = (n: number, d: number) => d ? percent(n / d) + ' · ' + n + ' / ' + d : t('missing');
   const validation = quality?.validation;
   const test = quality?.observed;
-  const money = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const metric = new Intl.NumberFormat(locale, { maximumFractionDigits: 4 });
+  const money = (sum: NumberInput) => formatDecimal(sum, locale, { min: 2, max: 2 });
+  const metric = (value: number) => formatDecimal(value, locale, { max: 4 });
   return <section className="grid min-w-0 scroll-mt-header gap-3" id="trends">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-base font-semibold">{t('dynamics')}</h2>
@@ -37,7 +39,7 @@ export async function Trends({ months, selected, quality, canExport }: {
           <TextLink href={root + '/report?period=' + period + '&version=' + revision}>{m('report')}</TextLink>
         </div>
         {!!totals.paidOpen && <progress aria-label={m('churn') + ' ' + period} className="h-2 w-full accent-destructive" value={totals.lost} max={totals.paidOpen} />}
-        {amounts && <p className="wrap-anywhere">{t('amounts')} · {Object.entries(amounts).map(([ccy, value]) => money.format(value) + ' ' + ccy).join(' · ')}</p>}
+        {amounts && <p className="wrap-anywhere">{t('amounts')} · {Object.entries(amounts).map(([ccy, value]) => money(value) + ' ' + ccy).join(' · ')}</p>}
       </div>)}
     </Card>}
     {quality && selected && <Card className="grid min-w-0 gap-4 p-4 text-sm">
@@ -73,7 +75,7 @@ export async function Trends({ months, selected, quality, canExport }: {
             const g = bucket[k];
             const interval = renewalInterval(g);
             return <p key={k}>{k === 'early' ? t('calledEarly') : t('noEarly')} · {interval
-              ? rate(g.renewed,g.due) + ' (' + fmt.format(interval.low) + ' - ' + fmt.format(interval.high) + ')'
+              ? rate(g.renewed,g.due) + ' (' + percent(interval.low) + ' - ' + percent(interval.high) + ')'
               : g.pending ? t('waitingDecision') + ' · ' + g.pending + ' / ' + g.due : t('missing')}</p>;
           })}
         </div>)}
@@ -85,8 +87,8 @@ export async function Trends({ months, selected, quality, canExport }: {
           <p>{t('forecast')}</p><p>{t('validationHint')}</p>
           {!validation ? <p>{t('tooFew')}</p> : <>
             <p>{validation.start} - {validation.end} · {t('sample')} · {validation.training} / {validation.validation}</p>
-            <p>{t('errorRate')} · {metric.format(validation.error)} / {metric.format(validation.baseline)}</p>
-            <p>{t('calibration')} · {fmt.format(validation.deviation)}</p>
+            <p>{t('errorRate')} · {metric(validation.error)} / {metric(validation.baseline)}</p>
+            <p>{t('calibration')} · {percent(validation.deviation)}</p>
             <p className="font-semibold">{validation.passed ? t('testPassed') : t('testFailed')}</p>
           </>}
         </div>

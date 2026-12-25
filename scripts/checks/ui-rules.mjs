@@ -31,9 +31,17 @@
 //   без голого <td: у голой ячейки своя высота и отступы, строки разной высоты (Д2);
 // - numeric-size: в файлах Теза и полей из находки Д6 размер (size-N) и наименьшая высота (min-h-N) только токенами
 //   (size-tez-badge, min-h-control), а не числом шкалы Tailwind: круг Теза был трёх размеров числами.
+// Лист требований к экрану (HDC2, У2; docs/design/hub-system.md):
+// - native-dialog: окна браузера window.confirm, alert и prompt запрещены: в них нет названия объекта и нашего языка
+//   кнопок. Подтверждение через ConfirmDialog;
+// - raw-search: поле type="search" только в общих компонентах (SearchInput, SearchField, FilterBar);
+// - raw-th: заголовок таблицы в экранах сотрудника только компонентами Th и RowTh из DataTable.tsx.
+// - motion: переход и анимация только с motion-safe (настройка "меньше движения"), длительность и кривая из токенов
+//   (duration-base, ease-out-soft), а не duration-300 и ease-in-out;
+// - focus-pair: в общих компонентах кольцо фокуса утилитой focus-ring или focus-ring-inset из tokens.css.
 // Старые нарушения перечислены в scripts/checks/ui-rules-allowed.mjs.
 
-/** @typedef {'raw-color' | 'arbitrary-size' | 'physical-direction' | 'layer1-token' | 'default-scale' | 'heading-size' | 'css-px' | 'css-duration' | 'css-z-index' | 'css-physical' | 'z-number' | 'card-idiom' | 'raw-td' | 'numeric-size'} UiRule */
+/** @typedef {'raw-color' | 'arbitrary-size' | 'physical-direction' | 'layer1-token' | 'default-scale' | 'heading-size' | 'css-px' | 'css-duration' | 'css-z-index' | 'css-physical' | 'z-number' | 'card-idiom' | 'raw-td' | 'numeric-size' | 'native-dialog' | 'raw-search' | 'raw-th' | 'motion' | 'focus-pair'} UiRule */
 
 const TOKENS_FILE = 'src/ui/tokens.css';
 const DESIGN_DIR = 'docs/design/';
@@ -99,6 +107,12 @@ const KB_SCREEN = /^src\/(?:ui\/(?:kb|reader|widget)\/|app\/\[locale\]\/\(agent\
 // Экраны сотрудника: ячейка таблицы только компонентом Td (HDA2, Д2).
 const AGENT_SCREEN = /^src\/app\/\[locale\]\/\(agent\)\/agent\/.+\.tsx$/;
 const RAW_TD = /<td(?![\w-])/;
+const RAW_TH = /<th(?![\w-])/;
+// Вариант motion-safe: стоит перед классом через двоеточие, поэтому голый класс начинается после пробела или кавычки.
+const MOTION = /(?<![\w:/.-])(?:transition-(?:colors|transform|opacity|shadow|all)|animate-(?!none(?![\w-]))[a-z][\w-]*)(?![\w-])|(?<![\w/.-])(?:(?:duration|delay)-\d+|ease-(?:in|out|in-out|linear))(?![\w-])/;
+const FOCUS_PAIR = /focus-visible:ring-ring(?![\w/-])/;
+const NATIVE_DIALOG = /\b(?:window|globalThis)\s*\.\s*(?:confirm|alert|prompt)\s*\(/;
+const RAW_SEARCH = /(?<![\w-])type=(?:\{\s*)?["']search["']/;
 // Файлы Теза и полей из находки Д6 (HDA2): размер и наименьшая высота только токенами.
 const TEZ_SIZE_FILES = new Set([
   'src/ui/components/TezTip.tsx',
@@ -185,7 +199,7 @@ function blankBlockComments(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
 }
 
-/** @param {string} line строка загрузчика целиком комментарий // */
+/** @param {string} line строка целиком комментарий // */
 const isLineComment = (line) => /^\s*\/\//.test(line);
 
 /**
@@ -220,6 +234,11 @@ export function findUiRuleViolations(path, text) {
     if (isCode && Z_NUMBER.test(line)) add('z-number');
     if (isKbScreen && CARD_IDIOM.every((re) => re.test(line))) add('card-idiom');
     if (isAgentScreen && RAW_TD.test(line)) add('raw-td');
+    if (isAgentScreen && RAW_TH.test(line)) add('raw-th');
+    if (isScreen && RAW_SEARCH.test(line)) add('raw-search');
+    if (isCode && NATIVE_DIALOG.test(line) && !isLineComment(line)) add('native-dialog');
+    if (isCode && MOTION.test(line) && !isLineComment(line)) add('motion');
+    if (path.startsWith(DESIGN_SYSTEM) && FOCUS_PAIR.test(line)) add('focus-pair');
     if (isTezSized && NUMERIC_SIZE.test(line)) add('numeric-size');
     if (headings.starts.has(i) || (isScreen && !headings.covered.has(i) && HEADING_SIZE.test(line))) add('heading-size');
     if (isStyle) {

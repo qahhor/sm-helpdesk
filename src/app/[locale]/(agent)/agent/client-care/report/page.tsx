@@ -1,5 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { formatDecimal } from '@/i18n/format';
+import type { Locale } from '@/i18n/locales';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { firstParam } from '@/lib/search-params';
 import { monthReport, isHdtError, previousMonth } from '@/modules/hdt/api/care-report';
@@ -78,8 +80,8 @@ export default async function ReportPage({ searchParams }: PageProps<'/[locale]/
   const a = await getTranslations('agent.careAnalysis');
   const losses = await getTranslations('agent.careLoss');
   const { t: care, agent, d } = await careText();
-  const fmt = new Intl.NumberFormat(await getLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const ratio = (n: number, den: number) => (den ? fmt.format((100 * n) / den) + '% · ' + n + ' / ' + den : t('none'));
+  const locale = (await getLocale()) as Locale;
+  const ratio = (n: number, den: number) => (den ? formatDecimal((100 * n) / den, locale, { min: 1, max: 1 }) + '% · ' + n + ' / ' + den : t('none'));
   const active = current?.revision === versions[0]?.revision;
   const base = root + '/report?period=' + period;
   const month = base + (current ? '&version=' + current.revision : '');

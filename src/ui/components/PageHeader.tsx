@@ -35,7 +35,7 @@ export function PageHeader({
               <li key={`${crumb.label}-${index}`} className="inline-flex min-w-0 items-center gap-1 wrap-anywhere">
                 {index > 0 && <span aria-hidden="true">/</span>}
                 {crumb.href ? (
-                  <Link href={crumb.href} className="rounded-control text-link underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                  <Link href={crumb.href} className="rounded-control text-link underline-offset-2 hover:underline focus-ring">
                     {crumb.label}
                   </Link>
                 ) : index === breadcrumbs.length - 1 ? (

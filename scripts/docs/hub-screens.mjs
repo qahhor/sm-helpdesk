@@ -61,7 +61,7 @@ for (const file of files) {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = node.tagName.getText(source);
       const attr = (name) => node.attributes.properties.find((a) => ts.isJsxAttribute(a) && a.name.getText(source) === name)?.initializer?.getText(source);
-      const kind = tag === 'form' || tag === 'Form' ? 'Форма'
+      const kind = ['form', 'Form', 'FilterBar', 'SettingsForm'].includes(tag) ? 'Форма'
         : tag === 'ConfirmDialog' ? 'Подтверждение'
         : tag === 'SheetContent' ? 'Панель'
         : ['DialogContent', 'dialog', 'AlertDialogContent'].includes(tag) || /^["'](alert)?dialog["']$/.test(attr('role')) ? 'Диалог' : '';

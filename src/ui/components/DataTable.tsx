@@ -15,7 +15,7 @@ import { cn } from '@/ui/cn';
 export function TableFrame({ label, className, footer, children }: { label: string; className?: string; footer?: ReactNode; children: ReactNode }) {
   // Прокручиваемая область получает фокус, чтобы её можно было листать клавишами (WCAG 2.1.1). relative: скрытые
   // подписи (sr-only, absolute) остаются внутри прокрутки и не раздвигают страницу (план TQ1, задача Г; решение 0390).
-  const scroll = 'relative min-w-0 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  const scroll = 'relative min-w-0 overflow-x-auto focus-ring';
   if (!footer) {
     return (
       <div role="region" aria-label={label} tabIndex={0} data-table-frame="" className={cn(scroll, 'rounded-card border border-border bg-card', className)}>
@@ -60,12 +60,17 @@ export function Th({ sort, numeric, className, children, ...props }: ComponentPr
   const Icon = sort.direction === 'asc' ? ArrowUp : sort.direction === 'desc' ? ArrowDown : ArrowUpDown;
   return (
     <th scope="col" aria-sort={sort.direction === 'asc' ? 'ascending' : sort.direction === 'desc' ? 'descending' : 'none'} className={cn(base, numeric && 'text-end', className)} {...props}>
-      <Link href={sort.href} className="inline-flex min-h-control-small items-center gap-1 rounded-control outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+      <Link href={sort.href} className="inline-flex min-h-control-small items-center gap-1 rounded-control hover:text-foreground focus-ring">
         {children}
         <Icon className={cn('size-4 shrink-0', sort.direction ? 'text-foreground' : 'text-muted-foreground')} aria-hidden />
       </Link>
     </th>
   );
+}
+
+/** Заголовок строки: первая ячейка, которая называет запись (показатель, сотрудник, очередь). Вид как у Td. */
+export function RowTh({ className, ...props }: ComponentProps<'th'>) {
+  return <th scope="row" className={cn('h-row px-3 py-2 text-start align-middle font-medium', className)} {...props} />;
 }
 
 /** Строка: подсветка при наведении; selected отмечает открытую в предпросмотре или выбранную строку. */

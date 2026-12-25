@@ -15,6 +15,7 @@ import { checkContrast } from './contrast.mjs';
 import { cspPagesGaps } from './csp-pages.mjs';
 import { findDashes, isDashCheckedFile } from './dashes.mjs';
 import { findDateFormatViolations, staleDateFormatExceptions } from './date-format.mjs';
+import { findNumberFormatViolations } from './number-format.mjs';
 import { envVarsMissingInLaunch, missingInEnvExample } from './env-example.mjs';
 import { mailTokensDrift } from './mail-tokens.mjs';
 import { AI_BUTTONS, checkButtons, checkCompleteness, checkIcu, checkReform, checkTerms, checkWords } from './messages.mjs';
@@ -89,6 +90,8 @@ for (const path of listFiles()) {
     if (/\.(?:ts|tsx)$/.test(path)) {
       for (const v of findForbiddenApis(path, text)) violations.push({ path, line: v.line, rule: v.rule });
       for (const v of findDateFormatViolations(path, text)) violations.push({ path, line: v.line, rule: `${v.rule}: используйте getDates() или src/i18n/format.ts` });
+      // Числа для человека пишет одно место (план HDC2, У2).
+      for (const v of findNumberFormatViolations(path, text)) violations.push({ path, line: v.line, rule: `${v.rule}: используйте formatNumber, formatDecimal, formatPercent или formatFileSize из src/i18n/format.ts` });
       for (const v of findDeadBreakpoints(text, breakpoints)) violations.push({ path, line: v.line, rule: v.rule });
       for (const v of findArbitraryBreakpoints(text)) violations.push({ path, line: v.line, rule: v.rule });
       // Смена статуса и прав пишет журнал аудита в той же функции (аудит удобства 06.12.2026, А10).

@@ -119,3 +119,25 @@ export function formatWeekday(d: Date, locale: Locale, timeZone: string = TIME_Z
 export function formatNumber(n: number, locale: Locale): string {
   return new Intl.NumberFormat(FORMAT_LOCALES[locale].number, { useGrouping: 'always' }).format(n);
 }
+
+/** Число или точная строка суммы из базы: строку Intl форматирует без потери знаков. */
+export type NumberInput = Parameters<Intl.NumberFormat['format']>[0];
+
+/** Дробное число (сумма из базы приходит точной строкой): min и max задают число знаков после запятой (сумма 2 и 2, показатель модели до 4). */
+export function formatDecimal(n: NumberInput, locale: Locale, { min = 0, max }: { min?: number; max: number }): string {
+  return new Intl.NumberFormat(FORMAT_LOCALES[locale].number, { minimumFractionDigits: min, maximumFractionDigits: max }).format(n);
+}
+
+/** Доля от 0 до 1 процентом: 12,5 % или 12.5%. Знак ставится по языку интерфейса, как у format.number next-intl. */
+export function formatPercent(share: number, locale: Locale, digits = 1): string {
+  return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: digits }).format(share);
+}
+
+const KB = 1024;
+const MB = KB * KB;
+
+/** Размер файла: 512 Б, 1,5 кБ, 5 МБ. Единица словом языка интерфейса. */
+export function formatFileSize(bytes: number, locale: Locale): string {
+  const [unit, size] = bytes >= MB ? ['megabyte', MB] : bytes >= KB ? ['kilobyte', KB] : ['byte', 1];
+  return new Intl.NumberFormat(locale, { style: 'unit', unit: unit as string, maximumFractionDigits: 1 }).format(bytes / (size as number));
+}

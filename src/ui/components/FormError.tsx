@@ -14,7 +14,7 @@ export function revealError(target: HTMLElement | null): void {
 /** Общее сообщение формы об ошибке: принимает фокус от revealError. */
 export function FormError({ ref, testId, children }: { ref: Ref<HTMLDivElement>; testId?: string; children: ReactNode }) {
   return (
-    <div ref={ref} tabIndex={-1} data-testid={testId} className="rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <div ref={ref} tabIndex={-1} data-testid={testId} className="rounded-control focus-ring">
       <Alert tone="danger">{children}</Alert>
     </div>
   );

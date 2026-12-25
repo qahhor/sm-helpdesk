@@ -69,9 +69,9 @@ export function CollapsibleSection({
       }}
       className={cn('group/section rounded-card border border-border bg-card text-card-foreground', className)}
     >
-      <summary className="flex min-h-control cursor-pointer list-none items-center justify-between gap-2 rounded-card px-4 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <summary className="flex min-h-control cursor-pointer list-none items-center justify-between gap-2 rounded-card px-4 py-2 focus-ring">
         <SectionTitle as="h2">{title}</SectionTitle>
-        <ChevronDown className="size-4 shrink-0 text-secondary-foreground transition-transform group-open/section:rotate-180" aria-hidden />
+        <ChevronDown className="size-4 shrink-0 text-secondary-foreground motion-safe:transition-transform group-open/section:rotate-180" aria-hidden />
       </summary>
       <div className="flex flex-col gap-4 border-t border-border p-4">{children}</div>
     </details>

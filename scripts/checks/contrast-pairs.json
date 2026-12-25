@@ -8,6 +8,10 @@
   { "name": "приглушённый текст на фоне страницы", "fg": "muted-foreground", "bg": "background" },
   { "name": "приглушённый текст на карточке", "fg": "muted-foreground", "bg": "card" },
   { "name": "приглушённый текст на мягкой подложке", "fg": "muted-foreground", "bg": "card-soft" },
+  { "name": "код статьи: строка на мягкой подложке", "fg": "label-green-fg", "bg": "card-soft" },
+  { "name": "код статьи: число на мягкой подложке", "fg": "label-orange-fg", "bg": "card-soft" },
+  { "name": "код статьи: ключевое слово на мягкой подложке", "fg": "label-purple-fg", "bg": "card-soft" },
+  { "name": "код статьи: имя поля на мягкой подложке", "fg": "label-blue-fg", "bg": "card-soft" },
   { "name": "ссылка на фоне страницы", "fg": "link", "bg": "background" },
   { "name": "ссылка на карточке", "fg": "link", "bg": "card" },
   { "name": "текст кнопки на основном цвете", "fg": "primary-foreground", "bg": "primary" },
@@ -66,5 +70,10 @@
   { "name": "подпись клетки на светлой клетке доски", "fg": "board-coord-light", "bg": "board-light", "min": 3 },
   { "name": "подпись клетки на тёмной клетке доски", "fg": "board-coord-dark", "bg": "board-dark", "min": 3 },
   { "name": "точка возможного хода на светлой клетке доски", "fg": "board-hint", "bg": "board-light", "min": 3 },
-  { "name": "точка возможного хода на тёмной клетке доски", "fg": "board-hint", "bg": "board-dark", "min": 3 }
+  { "name": "точка возможного хода на тёмной клетке доски", "fg": "board-hint", "bg": "board-dark", "min": 3 },
+  { "name": "первый ряд графика на карточке (HDC2, У3; WCAG 1.4.11)", "fg": "chart-1", "bg": "card", "min": 3 },
+  { "name": "второй ряд графика на карточке", "fg": "chart-2", "bg": "card", "min": 3 },
+  { "name": "третий ряд графика на карточке", "fg": "chart-3", "bg": "card", "min": 3 },
+  { "name": "четвёртый ряд графика на карточке", "fg": "chart-4", "bg": "card", "min": 3 },
+  { "name": "прошлый период на карточке", "fg": "chart-past", "bg": "card", "min": 3 }
 ]

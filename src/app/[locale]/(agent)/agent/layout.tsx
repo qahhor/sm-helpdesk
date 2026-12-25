@@ -43,6 +43,9 @@ async function callCardLabels() {
   return {
     select: journal('select'),
     wrong: journal('wrong'),
+    confirm: journal('confirm'),
+    cancel: journal('cancel'),
+    close: journal('close'),
     region: t('region'),
     incoming: t('incoming'),
     outgoing: t('outgoing'),

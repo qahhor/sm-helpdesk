@@ -4,8 +4,8 @@ import { cva } from 'class-variance-authority';
 // из radix-ui. Next.js кладёт этот экран отдельным чанком на каждую страницу, и Slot в нём дублировался бы рядом с общим
 // чанком (план TQ1; решение 0390, раздел Д).
 export const buttonVariants = cva(
-  'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control text-sm font-semibold outline-none ' +
-    'motion-safe:transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ' +
+  'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control text-sm font-semibold ' +
+    'motion-safe:transition-colors focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ' +
     'enabled:cursor-pointer disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
   {
     variants: {

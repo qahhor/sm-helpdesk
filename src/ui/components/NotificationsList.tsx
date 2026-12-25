@@ -75,7 +75,7 @@ export function NotificationsList({
                           href={item.href}
                           data-notification={item.id}
                           data-notice-icon={item.icon}
-                          className="flex w-full items-start gap-3 px-4 py-3 text-start text-foreground no-underline outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                          className="flex w-full items-start gap-3 px-4 py-3 text-start text-foreground no-underline hover:bg-accent focus-ring-inset"
                         >
                           <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-chip bg-card-soft text-secondary-foreground">
                             <Icon className="size-5" aria-hidden />

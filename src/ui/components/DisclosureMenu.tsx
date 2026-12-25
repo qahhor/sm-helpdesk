@@ -69,7 +69,7 @@ export function DisclosureMenu({
     <details ref={ref} data-menu={name} className="group/menu relative">
       <summary aria-label={ariaLabel} className={cn(buttonVariants({ variant }), 'cursor-pointer list-none')}>
         {label}
-        <ChevronDown className="size-4 transition-transform group-open/menu:rotate-180" aria-hidden />
+        <ChevronDown className="size-4 motion-safe:transition-transform group-open/menu:rotate-180" aria-hidden />
       </summary>
       <div
         className={cn(

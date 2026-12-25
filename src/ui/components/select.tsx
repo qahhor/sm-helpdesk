@@ -32,7 +32,7 @@ export function Select({className, hasOwnSearch, ...props}: ComponentProps<'sele
   return <span className={pick ? 'relative inline-flex min-w-0 flex-1 items-center' : 'contents'}>
     {select}
     {pick && <button type="button" title={labels.pick} aria-label={labels.pick} aria-haspopup="dialog"
-      className="absolute end-5 inline-flex size-control items-center justify-center rounded-control hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+      className="absolute end-5 inline-flex size-control items-center justify-center rounded-control hover:bg-accent focus-ring"
       onClick={(event) => {
         event.preventDefault();
         const target = event.currentTarget.previousElementSibling;

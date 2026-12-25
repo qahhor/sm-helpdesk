@@ -66,7 +66,7 @@ export function DescribeBox({ sessionId, labels, note, topics }: {
       <input type="hidden" name="s" value={sessionId} />
       <div className="flex min-w-0 flex-col gap-2 px-4 pb-4 tablet:px-6 tablet:pb-5">
         <Label htmlFor="home-describe" className="font-semibold">{labels.label}</Label>
-        <div className="flex items-center gap-1 rounded-control border border-input bg-card p-1 shadow-field transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30 has-aria-invalid:border-destructive">
+        <div className="flex items-center gap-1 rounded-control border border-input bg-card p-1 shadow-field motion-safe:transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30 has-aria-invalid:border-destructive">
           <Textarea
             ref={field}
             id="home-describe"

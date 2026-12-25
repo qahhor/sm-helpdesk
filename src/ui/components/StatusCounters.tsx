@@ -26,7 +26,7 @@ const DOT: Record<StatusTone, string> = {
   danger: 'bg-destructive',
 };
 
-const card = 'flex min-w-0 flex-col gap-1 rounded-card tablet:min-w-32 motion-safe:transition-colors border px-3 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const card = 'flex min-w-0 flex-col gap-1 rounded-card tablet:min-w-32 motion-safe:transition-colors border px-3 py-2 text-start focus-ring';
 
 export function StatusCounters({ label, items, current = null, compact = false }: { label: string; items: StatusCounter[]; current?: string | null; compact?: boolean }) {
   if (items.length === 0) return null;

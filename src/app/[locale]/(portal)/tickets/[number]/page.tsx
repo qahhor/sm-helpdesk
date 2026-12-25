@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cache, type ReactNode, Suspense } from 'react';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { formatFileSize } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import {
   ALLOWED_FILE_EXTENSIONS,
@@ -136,13 +137,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
   const label = formatTicketRef(ticket.number);
 
   const previewLabels = { preview: t('page.previewImage'), download: t('page.preview.download'), close: t('page.preview.close') };
-  const sizeOf = (bytes: number) => {
-    const mb = bytes >= 1024 * 1024;
-    const kb = bytes >= 1024;
-    return new Intl.NumberFormat(locale, {
-      style: 'unit', unit: mb ? 'megabyte' : kb ? 'kilobyte' : 'byte', maximumFractionDigits: 1,
-    }).format(bytes / (mb ? 1024 * 1024 : kb ? 1024 : 1));
-  };
+  const sizeOf = (bytes: number) => formatFileSize(bytes, locale);
   // Только видимая клиенту часть переписки. Переход к файлу не обходит проверку при скачивании.
   const attachments = [...ticket.attachments, ...ticket.messages.flatMap((m) => m.authorType === 'ai' && m.aiPayload ? [] : m.attachments)]
     .filter((file) => file.scanStatus === 'clean');

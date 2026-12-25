@@ -38,7 +38,7 @@ export function DropdownMenuItem({ className, ...props }: ComponentProps<typeof 
 
 export function DropdownMenuRadioItem({ className, children, ...props }: ComponentProps<typeof Primitive.RadioItem>) {
   return (
-    <Primitive.RadioItem className={cn(itemClass, 'pe-9 data-[state=checked]:bg-selected data-[state=checked]:text-selected-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', className)} {...props}>
+    <Primitive.RadioItem className={cn(itemClass, 'pe-9 data-[state=checked]:bg-selected data-[state=checked]:text-selected-foreground focus-ring-inset', className)} {...props}>
       {children}
       <span className="absolute end-3 flex size-4 items-center justify-center">
         <Primitive.ItemIndicator>

@@ -187,7 +187,7 @@ export default async function ClientHomePage() {
             data-testid="home-hints"
           >
             <summary className="flex min-h-control cursor-pointer list-none [&::-webkit-details-marker]:hidden items-center gap-2 px-4 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-              <ChevronRight className="size-5 shrink-0 transition-transform group-open:rotate-90" aria-hidden />
+              <ChevronRight className="size-5 shrink-0 motion-safe:transition-transform group-open:rotate-90" aria-hidden />
               <span>{t('home.hints.summary')}</span>
             </summary>
             <div className="flex flex-col gap-3 px-4 pb-4">

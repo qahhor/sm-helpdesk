@@ -1,6 +1,5 @@
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import type { ReactNode } from 'react';
 import { getEnv } from '@/env';
 import type { Locale } from '@/i18n/locales';
 import { localeNames } from '@/i18n/messages';
@@ -47,13 +46,12 @@ import { Eyebrow, PageTitle, SectionTitle } from '@/ui/components/typography';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { TezMessageView, tezLabels } from '@/ui/ticket/TezMessageView';
 import { formatDateTime } from '@/i18n/format';
+import { moreSections, type ShowcaseSection } from './more-sections';
 
 // Витрина компонентов: все базовые компоненты в зоне рабочего места и в зоне клиента.
 // Открыта только при HUB_SHOWCASE=1 (docs/decisions/0008-showcase-flag.md).
 // Подписи берутся из пространства dev (проверка main, Q14), образцы текста из сообщений. Образцы
 // письменности ниже не строки интерфейса: они проверяют, что шрифт показывает знаки этих языков.
-
-type Zone = 'agent' | 'client';
 
 const LABEL_TONES: StatusTone[] = ['gray', 'green', 'orange', 'purple', 'blue', 'teal', 'danger'];
 
@@ -97,7 +95,7 @@ export default async function ShowcasePage({ searchParams }: PageProps<'/[locale
     appearance: t.raw('common.theme.appearance'),
   };
 
-  const sections: { id: string; title: string; body: (zone: Zone) => ReactNode }[] = [
+  const sections: ShowcaseSection[] = [
     {
       id: 'buttons',
       title: t('dev.sections.buttons'),
@@ -684,22 +682,23 @@ export default async function ShowcasePage({ searchParams }: PageProps<'/[locale
         </div>
       ),
     },
+    ...(await moreSections(locale)),
   ];
 
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-8 p-6">
+    <main className="mx-auto flex max-w-6xl flex-col gap-8 p-4 tablet:p-6">
       <PageTitle>{t('dev.title')}</PageTitle>
       {sections
         .filter((section) => !only || section.id === only)
         .map((section) => (
           <section key={section.id} id={section.id} className="flex flex-col gap-3">
             <SectionTitle>{section.title}</SectionTitle>
-            <div className="grid gap-4 laptop:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 laptop:grid-cols-2">
               {(['agent', 'client'] as const).map((zone) => (
                 <div
                   key={zone}
                   data-zone={zone === 'client' ? 'client' : undefined}
-                  className="flex flex-col gap-2 rounded-card border border-border bg-background p-4 text-base"
+                  className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-background p-3 text-base tablet:p-4"
                 >
                   <Eyebrow>{t(`dev.zones.${zone}`)}</Eyebrow>
                   {section.body(zone)}

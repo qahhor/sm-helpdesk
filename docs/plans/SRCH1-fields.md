@@ -690,7 +690,7 @@
 | [ReleaseWorkPanel](<../../src/app/[locale]/(agent)/agent/releases/ReleaseWorkPanel.tsx>) | в компоненте | Input(без имени) |
 | [SettingsGroupSelect](<../../src/app/[locale]/(agent)/agent/settings/SettingsGroupSelect.tsx>) | в компоненте | Select(group) |
 | [Editor](<../../src/app/[locale]/(agent)/agent/settings/agents/TokenForm.tsx>) | Форма 1 | Input(без имени) |
-| [AgentsSettingsPage](<../../src/app/[locale]/(agent)/agent/settings/agents/page.tsx>) | Форма 1 | Input(find) |
+| [AgentsSettingsPage](<../../src/app/[locale]/(agent)/agent/settings/agents/page.tsx>) | в компоненте | FilterBar(без имени) |
 | [AiTabForm](<../../src/app/[locale]/(agent)/agent/settings/ai/AiTabForm.tsx>) | в компоненте | Input(без имени) |
 | [AiSettingsPage](<../../src/app/[locale]/(agent)/agent/settings/ai/page.tsx>) | в компоненте | Select(freeMode), Select({purpose}) |
 | [ActionFields](<../../src/app/[locale]/(agent)/agent/settings/audit/ActionFields.tsx>) | в компоненте | Select(group), Select(action) |
@@ -715,7 +715,7 @@
 | [RulesSettingsPage](<../../src/app/[locale]/(agent)/agent/settings/rules/page.tsx>) | Форма 1 | Input(find), Select(event) |
 | [RuleEditor](<../../src/app/[locale]/(agent)/agent/settings/search/RuleEditor.tsx>) | Форма 1 | FindInView(без имени) |
 | [SearchSettings](<../../src/app/[locale]/(agent)/agent/settings/search/SearchSettings.tsx>) | в компоненте | Select(collection) |
-| [ServersPage](<../../src/app/[locale]/(agent)/agent/settings/servers/page.tsx>) | Форма 1 | Input(find) |
+| [ServersPage](<../../src/app/[locale]/(agent)/agent/settings/servers/page.tsx>) | в компоненте | FilterBar(без имени) |
 | [HolidaysForm](<../../src/app/[locale]/(agent)/agent/settings/sla/HolidaysForm.tsx>) | в компоненте | Select({id + '-kind'}) |
 | [SlaPoliciesForm](<../../src/app/[locale]/(agent)/agent/settings/sla/SlaPoliciesForm.tsx>) | Форма 1 | Select({`${p}.kind`}), Select({`${p}.clock`}) |
 | [WeekEditor](<../../src/app/[locale]/(agent)/agent/settings/sla/WeekEditor.tsx>) | Форма 1 | Select(timeZone) |
@@ -726,7 +726,7 @@
 | [TagFilters](<../../src/app/[locale]/(agent)/agent/settings/tags/TagFilters.tsx>) | Форма 1 | Input(find), Select(color), Select(sort) |
 | [Editor](<../../src/app/[locale]/(agent)/agent/settings/templates/TemplateFields.tsx>) | Форма 1 | Select(moduleId) |
 | [TemplatesSettingsPage](<../../src/app/[locale]/(agent)/agent/settings/templates/page.tsx>) | Форма 1 | Input(q), Select(module), Select(translation) |
-| [WebhooksSettingsPage](<../../src/app/[locale]/(agent)/agent/settings/webhooks/page.tsx>) | Форма 1 | Input(find) |
+| [WebhooksSettingsPage](<../../src/app/[locale]/(agent)/agent/settings/webhooks/page.tsx>) | в компоненте | FilterBar(без имени) |
 | [ContextBindingsForm](<../../src/app/[locale]/(agent)/agent/solutions/[number]/ContextBindingsForm.tsx>) | Форма 1 | Select({`${baseId}-module-${row.id}`}), Select({`${baseId}-screen-${row.id}`}) |
 | [ReviewPanel](<../../src/app/[locale]/(agent)/agent/solutions/[number]/ReviewPanel.tsx>) | в компоненте | Select(publish-urgent-reviewer) |
 | [WorkspaceBody](<../../src/app/[locale]/(agent)/agent/solutions/[number]/SolutionWorkspace.tsx>) | в компоненте | ReusablePicker(без имени), MediaPicker(без имени) |

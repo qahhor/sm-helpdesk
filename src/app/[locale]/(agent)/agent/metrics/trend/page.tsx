@@ -46,8 +46,8 @@ function Bars({ trend, title, labelOf }: { trend: MetricsTrend; title: string; l
       {trend.points.map((point, index) => (
         <g key={point.bucket}>
           <title>{labelOf(point.bucket)}</title>
-          <rect x={index * 10 + 1} y={100 - height(point.created)} width={4} height={height(point.created)} className="fill-primary" />
-          <rect x={index * 10 + 5} y={100 - height(point.resolved)} width={4} height={height(point.resolved)} className="fill-success" />
+          <rect x={index * 10 + 1} y={100 - height(point.created)} width={4} height={height(point.created)} className="fill-chart-1" />
+          <rect x={index * 10 + 5} y={100 - height(point.resolved)} width={4} height={height(point.resolved)} className="fill-chart-2" />
         </g>
       ))}
     </svg>
@@ -77,11 +77,11 @@ async function TrendContent({ staff, query }: { staff: StaffContext; query: Metr
           <Bars trend={trend} title={t('metrics.trend.chartTitle')} labelOf={labelOf} />
           <ul className="flex flex-wrap gap-4 text-sm" aria-label={t('metrics.trend.legend')}>
             <li className="inline-flex items-center gap-2">
-              <span aria-hidden className="size-3 rounded-control bg-primary" />
+              <span aria-hidden className="size-3 rounded-control bg-chart-1" />
               {t('metrics.trend.columns.created')}
             </li>
             <li className="inline-flex items-center gap-2">
-              <span aria-hidden className="size-3 rounded-control bg-success" />
+              <span aria-hidden className="size-3 rounded-control bg-chart-2" />
               {t('metrics.trend.columns.resolved')}
             </li>
           </ul>

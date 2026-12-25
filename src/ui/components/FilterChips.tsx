@@ -19,7 +19,7 @@ export function FilterChips({ label, items, current }: { label: string; items: F
             aria-current={active ? 'true' : undefined}
             data-filter={item.key}
             className={cn(
-              'inline-flex min-h-control-small items-center gap-2 rounded-chip border px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'inline-flex min-h-control-small items-center gap-2 rounded-chip border px-3 text-sm focus-ring',
               active ? 'border-primary bg-selected font-semibold text-selected-foreground' : 'border-border bg-card font-medium text-foreground hover:bg-accent',
             )}
           >

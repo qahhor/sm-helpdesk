@@ -3,6 +3,8 @@
 import { CheckCheck, ClipboardList, Clock3, RotateCw } from 'lucide-react';
 import { createContext, useCallback, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { formatNumber } from '@/i18n/format';
+import type { Locale } from '@/i18n/locales';
 import { Link } from '@/i18n/navigation';
 import { aiPercent } from '@/lib/ai-format';
 import type { ReviewCounts, ReviewScope } from '@/modules/hda/api/review';
@@ -40,7 +42,7 @@ export function ReviewWorkspace({children, initial, selection, locale, labels}: 
   const router = useRouter();
   const updates = Object.values(changes);
   const totals = reviewTotals(updates.reduce((acc,c) => moveReview(acc,c.previous,c.result),initial));
-  const num = new Intl.NumberFormat(locale);
+  const num = (n: number) => formatNumber(n, locale as Locale);
   return (
     <ReviewUpdates.Provider value={report}>
       <div className="grid min-w-0 gap-3">
@@ -56,7 +58,7 @@ export function ReviewWorkspace({children, initial, selection, locale, labels}: 
                   <Icon aria-hidden className={cn('mt-0.5 hidden size-4 shrink-0 @sm:block',tone)}/>{labels[key]}
                 </span>
                 <span data-review-count={key} className={cn('text-figure font-semibold tabular-nums',totals[key] ? tone : 'text-muted-foreground')}>
-                  {num.format(totals[key])}
+                  {num(totals[key])}
                 </span>
               </Link>
             );
@@ -79,7 +81,7 @@ export function ReviewWorkspace({children, initial, selection, locale, labels}: 
                 aria-current={selection.scope === key || undefined}
                 className="flex min-w-0 flex-1 flex-col justify-between gap-1.5 self-stretch rounded-control p-2 text-xs hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring aria-current:bg-selected aria-current:ring-1 aria-current:ring-primary @4xl:text-sm">
                 <span className="flex items-center justify-between gap-1 wrap-anywhere">
-                  {labels[key]} <span className="font-semibold tabular-nums">{num.format(totals[key])}</span>
+                  {labels[key]} <span className="font-semibold tabular-nums">{num(totals[key])}</span>
                 </span>
                 <MetricBar percent={totals[key]*100/totals.reviewed} tone={tone}/>
               </Link>

@@ -25,7 +25,7 @@ export function FocusNotice({ children, className, trigger, dropParams }: { chil
     if (url.href !== window.location.href) window.history.replaceState(null, '', url);
   }, [drop]);
   return (
-    <div ref={box} tabIndex={-1} data-focus-notice className={cn('rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
+    <div ref={box} tabIndex={-1} data-focus-notice className={cn('rounded-control focus-ring', className)}>
       {children}
     </div>
   );

@@ -26,8 +26,8 @@ export function Segmented({ label, items, className, soft }: { label: string; it
           href={item.href}
           aria-current={item.active ? 'page' : undefined}
           className={cn(
-            'inline-flex min-h-control-small shrink-0 items-center rounded-control px-3 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            soft && 'focus-visible:ring-inset',
+            'inline-flex min-h-control-small shrink-0 items-center rounded-control px-3 text-sm font-semibold',
+            soft ? 'focus-ring-inset' : 'focus-ring',
             item.active
               ? soft ? 'bg-selected text-selected-foreground shadow-primary-ring' : 'bg-foreground text-card'
               : 'text-secondary-foreground hover:bg-card-soft hover:text-foreground',

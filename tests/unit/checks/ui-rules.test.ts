@@ -253,3 +253,50 @@ test('размер числом в файлах Теза находится, т�
     expect(findUiRuleViolations(tez, text).map((v) => v.rule), text).not.toContain('numeric-size');
   expect(findUiRuleViolations('src/ui/ticket/StatusLine.tsx', '<Clock className="size-5" />').map((v) => v.rule)).not.toContain('numeric-size');
 });
+
+// HDC2, У2 (лист требований к экрану, строки 2, 3 и 6): окно браузера, сырое поле поиска, голый заголовок таблицы.
+test('окно подтверждения браузера находится в любом коде интерфейса', () => {
+  const screen = 'src/app/[locale]/(agent)/agent/calls/CallCard.tsx';
+  for (const text of ['if (!window.confirm(labels.wrong)) return;', 'window.alert(text);', 'const name = window.prompt(label);', 'globalThis.confirm(text)'])
+    expect(findUiRuleViolations(screen, text).map((v) => v.rule), text).toContain('native-dialog');
+  expect(findUiRuleViolations('src/ui/components/x.tsx', 'window.confirm(a)').map((v) => v.rule)).toContain('native-dialog');
+  for (const text of ['<ConfirmDialog labels={labels} />', 'return confirm(request, key);', '// раньше был window.confirm(text)'])
+    expect(findUiRuleViolations(screen, text).map((v) => v.rule), text).not.toContain('native-dialog');
+});
+
+test('поле поиска вне общих компонентов находится, общие компоненты проходят', () => {
+  for (const path of ['src/app/[locale]/(agent)/agent/calls/page.tsx', 'src/app/[locale]/(portal)/ideas/page.tsx', 'src/ui/kb/SearchBox.tsx'])
+    for (const text of ['<Input type="search" name="q" />', "  type={'search'}", "  type='search'"])
+      expect(findUiRuleViolations(path, text).map((v) => v.rule), text).toContain('raw-search');
+  expect(findUiRuleViolations('src/ui/components/SearchInput.tsx', '<Input type="search" />').map((v) => v.rule)).not.toContain('raw-search');
+  for (const text of ['<SearchInput name="q" />', '<form role="search">', '<Input type="text" />'])
+    expect(findUiRuleViolations('src/ui/kb/SearchBox.tsx', text).map((v) => v.rule), text).not.toContain('raw-search');
+});
+
+test('голый заголовок <th в экранах сотрудника находится, Th и RowTh проходят', () => {
+  const agent = 'src/app/[locale]/(agent)/agent/metrics/nps/page.tsx';
+  for (const text of ['<th scope="col">x</th>', '<th scope="row" className="px-3">x</th>', '<th'])
+    expect(findUiRuleViolations(agent, text).map((v) => v.rule), text).toContain('raw-th');
+  for (const text of ['<Th numeric>x</Th>', '<RowTh>x</RowTh>', '<thead>', '<THead>'])
+    expect(findUiRuleViolations(agent, text).map((v) => v.rule), text).not.toContain('raw-th');
+  expect(findUiRuleViolations('src/app/[locale]/(portal)/org/page.tsx', '<th>x</th>').map((v) => v.rule)).not.toContain('raw-th');
+});
+
+// HDC2, У3: движение уважает настройку "меньше движения", длительности из токенов; кольцо фокуса одной утилитой.
+test('движение без motion-safe и длительность числом находятся', () => {
+  const file = 'src/ui/components/x.tsx';
+  for (const text of ['<i className="size-4 transition-transform group-open:rotate-180" />', '<i className="animate-pulse" />', '<i className="motion-safe:transition-colors duration-300" />', '<i className="delay-75" />', '<i className="ease-in-out" />'])
+    expect(findUiRuleViolations(file, text).map((v) => v.rule), text).toContain('motion');
+  for (const text of ['<i className="motion-safe:transition-transform" />', '<i className="motion-safe:animate-pulse" />', '<i className="motion-safe:transition-shadow duration-base ease-out-soft" />', '<i className="animate-none transition-none" />', "import './release-input';", 'const [pending, transition] = useTransition();'])
+    expect(findUiRuleViolations(file, text).map((v) => v.rule), text).not.toContain('motion');
+});
+
+test('кольцо фокуса в общих компонентах только утилитой focus-ring', () => {
+  const file = 'src/ui/components/x.tsx';
+  for (const text of ['<a className="outline-none focus-visible:ring-2 focus-visible:ring-ring" />', '<a className="focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" />'])
+    expect(findUiRuleViolations(file, text).map((v) => v.rule), text).toContain('focus-pair');
+  for (const text of ['<a className="focus-ring" />', '<a className="focus-ring-inset" />', '<input className="focus-visible:ring-2 focus-visible:ring-ring/30" />'])
+    expect(findUiRuleViolations(file, text).map((v) => v.rule), text).not.toContain('focus-pair');
+  // В экранах пара остаётся до прохода экрана: правило сдерживает общие компоненты.
+  expect(findUiRuleViolations('src/app/[locale]/(portal)/x.tsx', '<a className="focus-visible:ring-2 focus-visible:ring-ring" />').map((v) => v.rule)).not.toContain('focus-pair');
+});

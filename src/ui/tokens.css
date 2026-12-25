@@ -126,6 +126,14 @@
   --hub-label-blue-bg: var(--sm-pill-bl-bg);
   --hub-label-teal-fg: #0B7468;
   --hub-label-teal-bg: var(--sm-pill-tl-bg);
+
+  /* Ряды графика (HDC2, У3). Порядок постоянный: первый ряд всегда первый цвет, пятого цвета нет ("Прочее" или
+     отдельный график). Соседние цвета различимы и при нарушении цветового зрения: голубой с бирюзовым, как было на
+     графике потока, сливались. Цвета состояния (успех, предупреждение, опасность) рядом графика не становятся. */
+  --hub-chart-1: var(--sm-pri);
+  --hub-chart-2: var(--sm-pill-or-fg);
+  --hub-chart-3: var(--sm-pill-pu-fg);
+  --hub-chart-4: var(--sm-pill-gn-fg);
 }
 
 .dark {
@@ -148,6 +156,11 @@
   --hub-label-blue-bg: transparent;
   --hub-label-teal-fg: #6FD6C9;
   --hub-label-teal-bg: transparent;
+
+  --hub-chart-1: #0192C9;
+  --hub-chart-2: #C98A2B;
+  --hub-chart-3: #A86FD8;
+  --hub-chart-4: #2A9D8F;
 
   /* Доска приглушена, но остаётся светлой: тёмно-синие фигуры не теряются на тёмных клетках */
   --hub-board-light: #A9CCDA;
@@ -226,6 +239,14 @@
   --color-label-blue-bg: var(--hub-label-blue-bg);
   --color-label-teal-fg: var(--hub-label-teal-fg);
   --color-label-teal-bg: var(--hub-label-teal-bg);
+
+  /* Графики (HDC2, У3): ряды, дорожка полосы и прошлый период */
+  --color-chart-1: var(--hub-chart-1);
+  --color-chart-2: var(--hub-chart-2);
+  --color-chart-3: var(--hub-chart-3);
+  --color-chart-4: var(--hub-chart-4);
+  --color-chart-track: var(--sm-line);
+  --color-chart-past: var(--hub-muted-fg);
 
   /* Шахматная доска мини-игры (решение 0461) */
   --color-board-light: var(--hub-board-light);
@@ -399,6 +420,10 @@
   /* Движение интерфейса (идеи Crisp, CR-6; план U2, шаг U2-9): новое сообщение и всплывающие блоки за 200 мс, быстрый
      старт и мягкая посадка. Классы всегда с вариантом motion-safe: при "меньше движения" ничего не движется. */
   --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Шкала движения (HDC2, У3). Переход цвета, тени и поворот значка: 150 мс без класса длительности. Появление блока:
+     200 мс (duration-base) с мягкой посадкой ease-out-soft. Других длительностей в интерфейсе нет. */
+  --default-transition-duration: 150ms;
+  --transition-duration-base: 200ms;
   --animate-message-in: message-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-pop-in: pop-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-tez-dot: tez-dot 1.2s ease-in-out infinite;
@@ -468,6 +493,25 @@
     50% {
       opacity: 1;
     }
+  }
+}
+
+/* Кольцо фокуса (HDC2, У3): одна утилита вместо пары focus-visible:ring-2 focus-visible:ring-ring. Кольцо рисует тень;
+   в режиме высокой контрастности Windows тени нет, и браузер сам красит прозрачный контур. focus-ring-inset: кольцо
+   внутри, когда край блока обрезан прокруткой или соседом (вкладки, строки меню). */
+@utility focus-ring {
+  outline: none;
+  &:focus-visible {
+    outline: 2px solid transparent;
+    @apply ring-2 ring-ring;
+  }
+}
+
+@utility focus-ring-inset {
+  outline: none;
+  &:focus-visible {
+    outline: 2px solid transparent;
+    @apply ring-2 ring-ring ring-inset;
   }
 }
 

@@ -11,7 +11,7 @@ export type TextLinkVariant = 'inline' | 'standalone';
 
 export const textLinkClass = (variant: TextLinkVariant = 'inline'): string =>
   cn(
-    'rounded-control text-link underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring',
+    'rounded-control text-link underline-offset-2 focus-ring',
     variant === 'inline' ? 'underline' : 'font-medium hover:underline',
   );
 

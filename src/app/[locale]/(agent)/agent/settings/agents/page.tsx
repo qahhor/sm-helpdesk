@@ -1,4 +1,4 @@
-import { ArrowLeft, Bot, Plus, Search, Send } from 'lucide-react';
+import { ArrowLeft, Bot, Plus, Send } from 'lucide-react';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { firstParam } from '@/lib/search-params';
@@ -7,9 +7,10 @@ import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
+import { FilterBar } from '@/ui/components/FilterBar';
+import { FilterLink as Link } from '@/ui/components/FilterLink';
 import { FocusNotice } from '@/ui/components/FocusNotice';
 import { FormField } from '@/ui/components/form-field';
-import { Input } from '@/ui/components/input';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
@@ -17,7 +18,6 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { settingsNav } from '../sections';
 import { saveTeamChatAction } from './actions';
 import { AGENTS, directory, fromParams, href, VIEWS } from './directory';
-import { DirectoryLink as Link } from './DirectoryLink';
 import { tokenFormProps } from './form-labels';
 import { TokenForm } from './TokenForm';
 import { TokenList } from './TokenList';
@@ -74,37 +74,28 @@ export default async function AgentsSettingsPage({ searchParams }: PageProps<'/[
         action={<Link href={issue} className={buttonVariants()}><Plus aria-hidden className="size-4" />{a('ui.connect')}</Link>} />
       <SettingsLayout {...nav}>
         {done === 'revoked' && <FocusNotice dropParams={['done']}><Alert tone="success">{a('done.revoked')}</Alert></FocusNotice>}
-        <Card className="flex min-w-0 flex-col gap-3 p-4">
-          <div className="flex items-start gap-3">
-            <span className="rounded-control bg-selected p-2 text-selected-foreground"><Bot className="size-5" aria-hidden /></span>
-            <div>
-              <h2 className="text-base font-semibold">{a('listLabel')}</h2>
-              <p className="mt-1 text-sm text-secondary-foreground">{a('ui.intro')}</p>
+        <FilterBar
+          intro={
+            <div className="flex items-start gap-3">
+              <span className="rounded-control bg-selected p-2 text-selected-foreground"><Bot className="size-5" aria-hidden /></span>
+              <div>
+                <h2 className="text-base font-semibold">{a('listLabel')}</h2>
+                <p className="mt-1 text-sm text-secondary-foreground">{a('ui.intro')}</p>
+              </div>
             </div>
-          </div>
-          <nav className="flex flex-wrap gap-1" aria-label={a('ui.filter')}>
-            {VIEWS.map(key => (
-              <Link key={key} data-view={key} aria-current={view === key ? 'page' : undefined} href={href({ ...selection, view: key })}
-                className={'inline-flex min-h-control items-center gap-2 rounded-control px-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring ' +
-                  (view === key ? 'bg-selected font-semibold text-selected-foreground' : 'hover:bg-accent')}>
-                {a('views.' + key)}<span className="tabular-nums">{counts[key]}</span>
-              </Link>
-            ))}
-          </nav>
-          <form key={find} role="search" method="get" className="flex min-w-0 flex-wrap items-center gap-2">
-            {view !== 'all' && <input type="hidden" name="view" value={view} />}
-            <div className="relative min-w-0 flex-1 basis-48">
-              <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-              <Input id="list-q" name="find" type="search" className="ps-10" defaultValue={find} maxLength={100} autoComplete="off"
-                aria-label={a('ui.search')} placeholder={a('ui.search')} data-live-search="" />
-            </div>
-            <SubmitButton variant="secondary" className="h-field grow tablet:grow-0">{a('ui.find')}</SubmitButton>
-            {filtered && <>
-              <Link href={AGENTS} resetSearch className={buttonVariants({ variant: 'ghost' })}>{a('ui.reset')}</Link>
-              <span role="status" className="text-sm text-secondary-foreground">{rows.length ? search('count') + ' ' + rows.length : search('empty')}</span>
-            </>}
-          </form>
-        </Card>
+          }
+          label={a('ui.search')}
+          query={find}
+          submitLabel={a('ui.find')}
+          keep={{ view: view === 'all' ? '' : view }}
+          views={{
+            label: a('ui.filter'),
+            current: view,
+            items: VIEWS.map((key) => ({ key, href: href({ ...selection, view: key }), label: a('views.' + key), count: counts[key] })),
+          }}
+          reset={filtered ? { href: AGENTS, label: a('ui.reset') } : null}
+          result={filtered ? (rows.length ? search('count') + ' ' + rows.length : search('empty')) : ''}
+        />
         <TokenList tokens={rows} selection={selection} filtered={filtered} />
         <Card id="team-chat" className="@container scroll-mt-header">
           <CardHeader>

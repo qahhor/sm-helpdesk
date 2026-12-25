@@ -1,24 +1,34 @@
 import { expect, test } from '@playwright/test';
 
-// Снимки витрины компонентов: светлая и тёмная тема на трёх языках.
+// Снимки витрины компонентов: светлая и тёмная тема на трёх языках на ширине 1280 px и две на телефоне 360 px
+// (HDC2, У4): русский в светлой теме и узбекский, самый длинный, в тёмной.
 // Эталоны лежат в tests/e2e/__screenshots__. Обновление: pnpm test:e2e --update-snapshots.
-// Снимки делаются только на ширине ноутбука: остальные ширины проверяют тесты оболочек.
-test.beforeEach(({}, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop', 'снимки только для проекта desktop');
+const only = (project: string) => test.beforeEach(({}, testInfo) => test.skip(testInfo.project.name !== project, `только проект ${project}`));
+
+const snapshot = (theme: 'light' | 'dark', locale: string, name: string) =>
+  test(`витрина ${name}`, async ({ page, context, baseURL }) => {
+    await context.addCookies([{ name: 'hub_theme', value: theme, url: baseURL }]);
+    await page.goto(`/${locale}/dev/ui`);
+    await page.evaluate(() => document.fonts.ready);
+    // Ширина окна из настроек проекта: на телефоне window.innerWidth растёт вместе с широкой страницей.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'горизонтальная прокрутка').toBeLessThanOrEqual(page.viewportSize()!.width);
+    await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true, maxDiffPixelRatio: 0.01, animations: 'disabled' });
+  });
+
+test.describe('телефон 360 px', () => {
+  only('phone');
+  snapshot('light', 'ru', 'showcase-phone-light-ru');
+  snapshot('dark', 'uz', 'showcase-phone-dark-uz');
 });
 
-for (const theme of ['light', 'dark'] as const)
-  for (const locale of ['ru', 'uz', 'en'] as const)
-    test(`витрина ${theme} ${locale}`, async ({ page, context, baseURL }) => {
-      await context.addCookies([{ name: 'hub_theme', value: theme, url: baseURL }]);
-      await page.goto(`/${locale}/dev/ui`);
-      await page.evaluate(() => document.fonts.ready);
-      await expect(page).toHaveScreenshot(`showcase-${theme}-${locale}.png`, {
-        fullPage: true,
-        maxDiffPixelRatio: 0.01,
-        animations: 'disabled',
-      });
-    });
+test.describe('ноутбук 1280 px', () => {
+  only('desktop');
+  for (const theme of ['light', 'dark'] as const) for (const locale of ['ru', 'uz', 'en'] as const) snapshot(theme, locale, `showcase-${theme}-${locale}`);
+});
+
+test.beforeEach(({}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop' && !testInfo.titlePath.includes('телефон 360 px'), 'на телефоне только снимки');
+});
 
 test('на странице не больше одного крупного Теза (UX-B-04)', async ({ page }) => {
   await page.goto('/ru/dev/ui?section=empty-state');

@@ -4,6 +4,8 @@ import type { ThreadItem } from './workspace';
 import type { ReactNode } from 'react';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
+import { formatFileSize } from '@/i18n/format';
+import type { Locale } from '@/i18n/locales';
 import { type AgentFileView, type AgentTicketView, type AgentTimelineEntry, earlierLink, queueReturnHref, TIMELINE_PAGE } from '@/modules/hdt/api';
 import { ChannelIcon } from './ChannelIcon';
 import { Link } from '@/i18n/navigation';
@@ -56,14 +58,8 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
   const when = (date: Date) => d.dateTime(date);
   const statusName = (status: unknown) => (typeof status === 'string' && t.has(`queues.statuses.${status}`) ? t(`queues.statuses.${status}`) : String(status ?? ''));
 
-  const locale = await getLocale();
-  const sizeOf = (bytes: number) => {
-    const mb = bytes >= 1024 * 1024;
-    const kb = bytes >= 1024;
-    return new Intl.NumberFormat(locale, {
-      style: 'unit', unit: mb ? 'megabyte' : kb ? 'kilobyte' : 'byte', maximumFractionDigits: 1,
-    }).format(bytes / (mb ? 1024 * 1024 : kb ? 1024 : 1));
-  };
+  const locale = (await getLocale()) as Locale;
+  const sizeOf = (bytes: number) => formatFileSize(bytes, locale);
   const files = (list: AgentFileView[]) =>
     list.length > 0 && (
       <ul className="mt-1 flex min-w-0 flex-col gap-1.5" aria-label={t('ticket.files')}>

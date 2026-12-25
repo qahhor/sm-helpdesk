@@ -14837,7 +14837,18 @@
       "status-counters": "Holat kartoçkalari",
       "list-page": "Rõyxat sahifasi",
       "record-page": "Obyekt kartasi",
-      "tez": "Tez xabari"
+      "tez": "Tez xabari",
+      "button-states": "Tugma holatlari",
+      "fields": "Forma maydonlari",
+      "choices": "Belgilar va tanlov",
+      "filter-bar": "Saralaş paneli",
+      "settings-form": "Sozlamalar formasi",
+      "alerts": "Xabarlar",
+      "disclosure": "Oçiladigan bloklar va qatorda tasdiqlaş",
+      "segmented": "Kõriniş almaştirgiçi",
+      "thread": "Yozişma",
+      "marks": "Belgilar va kiçik elementlar",
+      "chart": "Grafik ranglari"
     },
     "tones": {
       "gray": "Qoralama",
@@ -14927,6 +14938,36 @@
       "option1": "Bosib çiqariş sozlamalarida boşqa qoğoz õlçami tanlansa, buyurtma nakladnoyi bosib çiqarilmaydi va saqlanmaydi",
       "option2": "Buyurtma õtkazilmaydi: omborda tovar qoldiği yetmaydi",
       "steps": "Bosib çiqariş sozlamalarini oçing va varaq õlçamiga mos qoğoz õlçamini tanlang."
+    },
+    "form": {
+      "name": "Taşkilot nomi",
+      "days": "Saqlaş muddati, kun",
+      "locked": "Kod (õzgarmaydi)",
+      "lockedHint": "Kod yaratişda belgilanadi.",
+      "comment": "Izoh",
+      "search": "Nomi yoki kodi",
+      "hint": "Maydonga bir jumlali izoh.",
+      "error": "1 dan 365 gaça son kiriting.",
+      "check": "Qõnğiroq yozuvlariga havolalarni saqlaş",
+      "checkError": "Davom etiş uçun belgilang.",
+      "legend": "Kimga kõrsatiş",
+      "options": {
+        "one": "Hammaga",
+        "two": "Xodimlarga",
+        "three": "Administratorlarga"
+      },
+      "saved": "Sozlamalar saqlandi.",
+      "more": "Batafsil",
+      "unverified": "Tekşirilmagan"
+    },
+    "chart": {
+      "series": "Kõrsatkiç",
+      "count": "Murojaatlar",
+      "share": "Uluşi",
+      "created": "Yaratildi",
+      "resolved": "Hal qilindi",
+      "reopened": "Qayta oçildi",
+      "closed": "Yopildi"
     }
   },
   "widget": {

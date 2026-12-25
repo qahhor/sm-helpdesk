@@ -8,7 +8,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Table, TableFrame, THead, Th, Tr, Td } from '@/ui/components/DataTable';
 import { wholeListFooter } from '@/ui/components/list-footer';
 import { href, type Selection } from './directory';
-import { DirectoryLink as Link } from './DirectoryLink';
+import { FilterLink as Link } from '@/ui/components/FilterLink';
 
 export const STATE_TONES = { active: 'green', expired: 'orange', revoked: 'gray' } as const;
 

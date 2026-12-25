@@ -64,12 +64,11 @@ function blockVars(/** @type {string} */ css, /** @type {RegExp} */ selector) {
 }
 
 /**
- * Пары, у которых контраст ниже 4,5:1 (или ниже своего порога min у нетекстовой пары).
+ * Цвет слоя 2 по имени (primary, chart-1) в светлой или тёмной теме: ссылки var() раскрыты до значения.
  * @param {string} tokensCss текст src/ui/tokens.css
- * @param {Pair[]} pairs
- * @returns {{ pair: string; theme: 'light' | 'dark'; ratio: number }[]}
+ * @returns {(name: string, mode: 'light' | 'dark') => string}
  */
-export function checkContrast(tokensCss, pairs) {
+export function themeColors(tokensCss) {
   const css = tokensCss.replace(/\/\*[\s\S]*?\*\//g, '');
   const root = blockVars(css, /^:root\s*\{([^}]*)\}/gm);
   const dark = blockVars(css, /^\.dark\s*\{([^}]*)\}/gm);
@@ -85,11 +84,21 @@ export function checkContrast(tokensCss, pairs) {
     if (next === undefined) throw new Error(`Токен --${ref[1]} не определён`);
     return resolve(next, mode, depth + 1);
   };
-  const color = (/** @type {string} */ name, /** @type {'light' | 'dark'} */ mode) => {
+  return (name, mode) => {
     const value = theme.get(`color-${name}`);
     if (value === undefined) throw new Error(`В слое 2 нет цвета ${name} (--color-${name})`);
     return resolve(value, mode);
   };
+}
+
+/**
+ * Пары, у которых контраст ниже 4,5:1 (или ниже своего порога min у нетекстовой пары).
+ * @param {string} tokensCss текст src/ui/tokens.css
+ * @param {Pair[]} pairs
+ * @returns {{ pair: string; theme: 'light' | 'dark'; ratio: number }[]}
+ */
+export function checkContrast(tokensCss, pairs) {
+  const color = themeColors(tokensCss);
 
   /** @type {{ pair: string; theme: 'light' | 'dark'; ratio: number }[]} */
   const failed = [];

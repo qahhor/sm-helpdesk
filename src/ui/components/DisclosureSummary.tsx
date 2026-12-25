@@ -9,11 +9,11 @@ import { cn } from '@/ui/cn';
  */
 export function DisclosureSummary({ children, className, ...props }: ComponentProps<'summary'>) {
   return (
-    <summary className={cn('flex min-h-control cursor-pointer list-none items-center gap-1 rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden', className)} {...props}>
+    <summary className={cn('flex min-h-control cursor-pointer list-none items-center gap-1 rounded-control focus-ring [&::-webkit-details-marker]:hidden', className)} {...props}>
       {children == null ? (
-        <ChevronDown aria-hidden className="size-4 shrink-0 transition-transform motion-reduce:transition-none [[open]>summary>&]:rotate-180" />
+        <ChevronDown aria-hidden className="size-4 shrink-0 motion-safe:transition-transform [[open]>summary>&]:rotate-180" />
       ) : (
-        <ChevronRight aria-hidden className="size-4 shrink-0 transition-transform motion-reduce:transition-none [[open]>summary>&]:rotate-90" />
+        <ChevronRight aria-hidden className="size-4 shrink-0 motion-safe:transition-transform [[open]>summary>&]:rotate-90" />
       )}
       {children}
     </summary>

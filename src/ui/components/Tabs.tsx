@@ -21,7 +21,7 @@ export function Tabs({ label, items, current }: { label: string; items: TabItem[
             aria-current={active ? 'page' : undefined}
             data-tab={item.key}
             className={cn(
-              'inline-flex min-h-control shrink-0 items-center gap-2 border-b-2 px-3 text-sm outline-none motion-safe:transition-colors focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring',
+              'inline-flex min-h-control shrink-0 items-center gap-2 border-b-2 px-3 text-sm motion-safe:transition-colors focus-ring-inset',
               active ? 'border-primary bg-selected rounded-t-control font-semibold text-selected-foreground' : 'border-transparent font-medium text-secondary-foreground hover:text-foreground',
             )}
           >

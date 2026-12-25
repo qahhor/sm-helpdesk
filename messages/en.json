@@ -14837,7 +14837,18 @@
       "status-counters": "Status counters",
       "list-page": "List page",
       "record-page": "Record page",
-      "tez": "Tez message"
+      "tez": "Tez message",
+      "button-states": "Button states",
+      "fields": "Form fields",
+      "choices": "Checkboxes and choices",
+      "filter-bar": "Filter bar",
+      "settings-form": "Settings form",
+      "alerts": "Messages",
+      "disclosure": "Disclosure and inline confirmation",
+      "segmented": "View switch",
+      "thread": "Conversation",
+      "marks": "Marks and small elements",
+      "chart": "Chart palette"
     },
     "tones": {
       "gray": "Draft",
@@ -14927,6 +14938,36 @@
       "option1": "The order invoice does not print or save when a different paper size is selected in the print settings",
       "option2": "The order is not posted: there is not enough stock in the warehouse",
       "steps": "Open the print settings and choose the paper size that matches the sheet."
+    },
+    "form": {
+      "name": "Organization name",
+      "days": "Retention period, days",
+      "locked": "Code (fixed)",
+      "lockedHint": "The code is set on creation.",
+      "comment": "Comment",
+      "search": "Name or code",
+      "hint": "A one-sentence note about the field.",
+      "error": "Enter a number from 1 to 365.",
+      "check": "Keep links to call recordings",
+      "checkError": "Select this to continue.",
+      "legend": "Who can see this",
+      "options": {
+        "one": "Everyone",
+        "two": "Staff",
+        "three": "Administrators"
+      },
+      "saved": "Settings saved.",
+      "more": "More",
+      "unverified": "Not verified"
+    },
+    "chart": {
+      "series": "Metric",
+      "count": "Tickets",
+      "share": "Share",
+      "created": "Created",
+      "resolved": "Resolved",
+      "reopened": "Reopened",
+      "closed": "Closed"
     }
   },
   "widget": {

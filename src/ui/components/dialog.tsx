@@ -32,7 +32,7 @@ export function DialogContent({ className, children, closeLabel, ...props }: Com
         {children}
         <Primitive.Close
           aria-label={closeLabel}
-          className="absolute end-3 top-3 inline-flex size-control items-center justify-center rounded-control outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute end-3 top-3 inline-flex size-control items-center justify-center rounded-control hover:bg-accent focus-ring"
         >
           <X className="size-4" aria-hidden />
         </Primitive.Close>

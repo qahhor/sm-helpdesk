@@ -16,7 +16,7 @@ export type PaginationLabels = {
 };
 
 const item =
-  'inline-flex min-h-control-small min-w-control-small items-center justify-center gap-1 rounded-control border px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  'inline-flex min-h-control-small min-w-control-small items-center justify-center gap-1 rounded-control border px-2 text-sm focus-ring';
 const idle = 'border-border bg-card text-foreground hover:bg-accent';
 
 export function Pagination({

@@ -5,6 +5,7 @@ import { useActionState, useEffect, useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { Alert } from '@/ui/components/alert';
 import { Button, buttonVariants } from '@/ui/components/button';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { SubmitButton } from '@/ui/components/SubmitButton';
@@ -24,6 +25,9 @@ export type CallCardLabels = {
   region: string;
   select: string;
   wrong: string;
+  confirm: string;
+  cancel: string;
+  close: string;
   incoming: string;
   outgoing: string;
   ended: string;
@@ -155,13 +159,9 @@ export default function CardBody({ card, labels, reload }: { card: CallCardView;
               <Link href={`/agent/tickets/new?call=${card.callId}`} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
                 {labels.newTicket}
               </Link>
-              <form action={action} onSubmit={(event) => { if (!window.confirm(labels.wrong)) event.preventDefault(); }}>
-                <input type="hidden" name="callId" value={card.callId} />
-                <input type="hidden" name="notClient" value="1" />
-                <SubmitButton variant="ghost" size="small" disabled={saving}>
-                  {labels.notClient}
-                </SubmitButton>
-              </form>
+              <ConfirmDialog action={action} fields={{ callId: card.callId, notClient: '1' }} canConfirm={!saving}
+                tone="primary" triggerVariant="ghost" size="small"
+                labels={{ open: labels.notClient, title: labels.notClient, text: labels.wrong, confirm: labels.confirm, cancel: labels.cancel, close: labels.close }} />
             </div>
           )}
           {done && (!bound || card.needsSummary) && (

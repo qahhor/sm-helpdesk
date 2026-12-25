@@ -40,7 +40,7 @@ export function WhatsNew({
           <li key={item.href} className="min-w-0">
             <ReaderLink
               href={item.href}
-              className="flex min-h-11 flex-col justify-center gap-1 rounded-control px-2 py-2.5 outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="flex min-h-target flex-col justify-center gap-1 rounded-control px-2 py-2.5 outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               {/* Выпуск читается фразой "Версия 5.13 от 02.12.2026"; на экране метка версии и дата. */}
               <span className="sr-only">{releaseLabel.replace('{version}', item.version).replace('{date}', item.date)}</span>
@@ -57,7 +57,7 @@ export function WhatsNew({
           </li>
         ))}
       </ul>
-      <ReaderLink href={all.href} className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-control px-2 font-semibold text-link outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <ReaderLink href={all.href} className="inline-flex min-h-target items-center gap-1.5 self-start rounded-control px-2 font-semibold text-link outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {all.label}
         <ChevronRight aria-hidden className="size-4 rtl:rotate-180" />
       </ReaderLink>

@@ -52,7 +52,7 @@ export async function ReaderShell({ children, search }: { children: ReactNode; s
           <ReaderLink
             href={publicHomePath(locale)}
             aria-label={t('kbReader.toHome')}
-            className="me-1 inline-flex min-h-11 shrink-0 items-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="me-1 inline-flex min-h-target shrink-0 items-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Logo onDark live />
           </ReaderLink>
@@ -71,7 +71,7 @@ export async function ReaderShell({ children, search }: { children: ReactNode; s
             <LanguageLinks locale={locale} names={names} label={languageLabel} className="max-tablet:hidden" />
             {/* Телефон: язык в меню шапки, а не отдельной полосой под ней. Раскрытие даёт браузер (details), Esc и нажатие вне закрывают. */}
             <ReaderMenu className="relative tablet:hidden" testId="reader-language-menu">
-              <summary className="inline-flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center gap-1 rounded-control px-2 text-sm font-semibold uppercase outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+              <summary className="inline-flex min-h-target min-w-target cursor-pointer list-none items-center justify-center gap-1 rounded-control px-2 text-sm font-semibold uppercase outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                 <Globe className="size-5" aria-hidden />
                 <span aria-hidden="true">{locale}</span>
                 <span className="sr-only">{languageLabel}</span>

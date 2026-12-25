@@ -92,7 +92,7 @@ export default async function KbAttentionPage({ searchParams }: { searchParams: 
                     ))}
                   </Select>
                 </div>
-                <label className="flex min-h-11 items-center gap-2 text-sm">
+                <label className="flex min-h-target items-center gap-2 text-sm">
                   <Checkbox name="mine" value="1" defaultChecked={mine} />
                   {at('mine')}
                 </label>

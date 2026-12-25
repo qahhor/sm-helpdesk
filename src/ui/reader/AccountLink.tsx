@@ -13,7 +13,7 @@ import { useSiteAddress, useSitePath } from './SiteAddress';
 
 type Me = { name: string; kind: 'client' | 'staff' };
 
-const LINK = 'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-control px-3 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const LINK = 'inline-flex min-h-target min-w-target items-center justify-center gap-2 rounded-control px-3 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 function isMe(value: unknown): value is Me & { signedIn: true } {
   if (value === null || typeof value !== 'object') return false;

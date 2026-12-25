@@ -257,7 +257,7 @@ export function SearchBox({
                 tabIndex={-1}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => setOpen(false)}
-                className={cn('flex min-h-11 items-center px-3 py-2 wrap-anywhere hover:bg-card-soft', index === active && 'bg-selected text-selected-foreground')}
+                className={cn('flex min-h-target items-center px-3 py-2 wrap-anywhere hover:bg-card-soft', index === active && 'bg-selected text-selected-foreground')}
               >
                 {item.title}
               </SuggestionLink>

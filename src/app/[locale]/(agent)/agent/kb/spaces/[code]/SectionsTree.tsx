@@ -76,7 +76,7 @@ export async function SectionsTree({ code, sections, locale, moved, notice }: { 
                 <span className="text-xs text-secondary-foreground">{k('sections.depth', { depth: section.depth })}</span>
                 <Link
                   href={`/agent/kb/spaces/${code}/sections/${section.number}`}
-                  className="inline-flex min-h-11 items-center text-sm font-semibold text-link underline-offset-2 hover:underline"
+                  className="inline-flex min-h-target items-center text-sm font-semibold text-link underline-offset-2 hover:underline"
                   aria-label={k('sections.articlesOf', { count: section.articleCount, name })}
                 >
                   {k('sections.articles', { count: section.articleCount })}

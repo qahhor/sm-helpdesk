@@ -23,7 +23,7 @@ const ACCENT: Record<string, string> = {
 export function SiteBand({ name, href, accent, search }: { name: string; href: string; accent: string; search: ReactNode }) {
   return (
     <section aria-label={name} className={cn('flex flex-col gap-3 rounded-card border border-transparent dark:border-current p-4 tablet:flex-row tablet:items-center', ACCENT[accent] ?? ACCENT.brand)} data-testid="reader-site-band" data-accent={accent} data-home-search="">
-      <ReaderLink href={href} className="inline-flex min-h-11 items-center font-semibold underline-offset-2 outline-none wrap-anywhere hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+      <ReaderLink href={href} className="inline-flex min-h-target items-center font-semibold underline-offset-2 outline-none wrap-anywhere hover:underline focus-visible:ring-2 focus-visible:ring-ring">
         {name}
       </ReaderLink>
       <div className="min-w-0 tablet:flex-1">{search}</div>

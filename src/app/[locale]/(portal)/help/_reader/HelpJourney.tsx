@@ -44,7 +44,7 @@ export function ReturnToResults({ label }: { label: string }) {
   const locale = useLocale();
   if (results.length < KB_QUERY_MIN) return null;
   return (
-    <ReaderLink href={helpSearchPath(locale, results)} className="inline-flex min-h-11 items-center gap-2 rounded-control text-sm font-semibold text-link outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+    <ReaderLink href={helpSearchPath(locale, results)} className="inline-flex min-h-target items-center gap-2 rounded-control text-sm font-semibold text-link outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
       <ArrowLeft aria-hidden className="size-4" />{label}
     </ReaderLink>
   );

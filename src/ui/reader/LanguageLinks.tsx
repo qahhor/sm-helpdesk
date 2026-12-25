@@ -41,7 +41,7 @@ export function LanguageLinks({
               lang={code}
               aria-current={code === locale ? 'true' : undefined}
               className={cn(
-                'inline-flex min-h-11 min-w-11 items-center rounded-control px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'inline-flex min-h-target min-w-target items-center rounded-control px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 vertical ? 'w-full justify-start gap-2' : 'justify-center uppercase',
                 code === locale ? 'font-bold underline underline-offset-4' : 'font-medium hover:underline',
               )}

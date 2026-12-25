@@ -11,7 +11,7 @@ export type NavSection = { number: number; slug: string; name: string; children:
 export type NavArticle = { number: number; slug: string; title: string; locale: string };
 export type NavTree = { sections: NavSection[]; /** Номера разделов от верхнего к открытому. */ path: number[]; articles: NavArticle[] };
 
-const ITEM = 'flex min-h-11 items-center rounded-e-control border-s-2 py-1 pe-2 text-sm outline-none wrap-anywhere motion-safe:transition-colors hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring';
+const ITEM = 'flex min-h-target items-center rounded-e-control border-s-2 py-1 pe-2 text-sm outline-none wrap-anywhere motion-safe:transition-colors hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring';
 const INDENT = ['ps-3', 'ps-6', 'ps-9', 'ps-12'] as const;
 type Hrefs = { section(number: number, slug: string): string; article(number: number, slug: string): string };
 
@@ -55,7 +55,7 @@ export function ReaderNavLayout({ nav, label, children }: { nav: ReactNode; labe
     <div className="flex min-w-0 flex-col gap-4 not-print:desktop:grid desktop:grid-cols-[var(--container-section-nav)_minmax(0,1fr)] desktop:items-start desktop:gap-6" data-reader-wide="">
       <nav aria-label={label} className="print:hidden desktop:hidden">
         <details className="group rounded-control border border-border bg-card">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-target cursor-pointer list-none items-center justify-between gap-2 px-3 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
             {label}
             <ChevronDown className="size-4 shrink-0 motion-safe:transition-transform group-open:rotate-180" aria-hidden />
           </summary>

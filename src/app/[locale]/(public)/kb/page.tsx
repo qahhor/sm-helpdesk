@@ -86,7 +86,7 @@ export default async function KbHomePage() {
               <a
                 key={query}
                 href={`${publicSearchPath(locale)}?${new URLSearchParams({ q: query })}`}
-                className="inline-flex min-h-11 items-center rounded-chip border border-input bg-card px-4 font-semibold text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex min-h-target items-center rounded-chip border border-input bg-card px-4 font-semibold text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {query}
               </a>

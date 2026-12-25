@@ -123,7 +123,7 @@ export function ResultRow({ card, href, locale, timeZone, labels, onOpen, embedd
       target={embedded ? '_blank' : undefined}
       rel={embedded ? 'noopener noreferrer' : undefined}
       onClick={onOpen}
-      className="flex min-h-11 flex-col justify-center gap-0.5 rounded-control px-2 py-2.5 outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="flex min-h-target flex-col justify-center gap-0.5 rounded-control px-2 py-2.5 outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <span className="font-semibold text-link wrap-anywhere" lang={lang}>
         {markWords(card.title, q)}
@@ -251,17 +251,17 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
                 </div>
               </div>
               {/* Строки источника и оценки готового ответа: место занято заранее, список ниже не сдвигается. */}
-              <div className="min-h-11" aria-hidden />
-              <div className="min-h-11" aria-hidden />
+              <div className="min-h-target" aria-hidden />
+              <div className="min-h-target" aria-hidden />
             </section>
           )}
           {slot === 'missing' && (
-            <Card asChild className="flex min-h-11 items-center px-4 py-2 text-sm text-secondary-foreground">
+            <Card asChild className="flex min-h-target items-center px-4 py-2 text-sm text-secondary-foreground">
               <p data-testid="kb-answer-none">{labels.status.noAnswer}</p>
             </Card>
           )}
           {slot === 'unavailable' && answer.state === 'unavailable' && labels.unavailable && (
-            <Card asChild className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm text-secondary-foreground"><p data-testid="kb-answer-unavailable" data-reason={answer.reason}>
+            <Card asChild className="flex min-h-target flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm text-secondary-foreground"><p data-testid="kb-answer-unavailable" data-reason={answer.reason}>
               <span>{labels.unavailable[answer.reason]}</span>
               {onRetry && (
                 <Button variant="secondary" size="small" onClick={onRetry}>
@@ -279,7 +279,7 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
               <ul className="flex flex-col gap-2">
                 {answer.options.map((card) => (
                   <li key={card.number} className="min-w-0">
-                    <Button variant="secondary" className="h-auto min-h-11 w-full justify-start whitespace-normal py-2 text-start wrap-anywhere" onClick={() => onChoose?.(card)} data-clarify-option={card.number}>
+                    <Button variant="secondary" className="h-auto min-h-target w-full justify-start whitespace-normal py-2 text-start wrap-anywhere" onClick={() => onChoose?.(card)} data-clarify-option={card.number}>
                       {card.title}
                     </Button>
                   </li>

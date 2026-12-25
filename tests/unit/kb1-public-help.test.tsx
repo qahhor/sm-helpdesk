@@ -185,7 +185,7 @@ test('ответа нет: место сворачивается в одну с�
   expect(markup).toContain('Ответа нет, ниже статьи по запросу.');
   expect(markup).not.toContain('tez-thinking');
   expect(markup).not.toContain('kb-bot-check');
-  expect(classOf(markup, 'kb-answer-none')).toContain('min-h-11');
+  expect(classOf(markup, 'kb-answer-none')).toContain('min-h-target');
 });
 
 test('пустой поиск: EmptyState "ничего не найдено" с крупным Тезом "крылья сложены", один крупный Тез', () => {

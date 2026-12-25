@@ -22,7 +22,7 @@ export function ApiVerb({ operation }: { operation: string | null }) {
   return <span data-verb={verb} className={cn('shrink-0 font-mono text-xs font-semibold', VERB[verb] ?? 'text-muted-foreground')}>{verb}</span>;
 }
 
-const ITEM = 'flex min-h-11 items-center gap-2 rounded-e-control border-s-2 py-1 pe-2 ps-3 text-sm outline-none wrap-anywhere motion-safe:transition-colors hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring';
+const ITEM = 'flex min-h-target items-center gap-2 rounded-e-control border-s-2 py-1 pe-2 ps-3 text-sm outline-none wrap-anywhere motion-safe:transition-colors hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring';
 
 export function ApiNavList({ tree, current, locale, hrefOf, openAll = false }: { tree: ApiTree; current?: number; locale: string; hrefOf: (item: ApiNavItem) => string; openAll?: boolean }) {
   const list = (items: ApiNavItem[]) => (
@@ -46,7 +46,7 @@ export function ApiNavList({ tree, current, locale, hrefOf, openAll = false }: {
       {tree.articles.length > 0 && list(tree.articles)}
       {tree.sections.map((section) => (
         <details key={section.number} className="group/api" open={openAll || section.articles.some((item) => item.number === current) || tree.sections.length === 1}>
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-control px-3 text-sm font-semibold outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-target cursor-pointer list-none items-center justify-between gap-2 rounded-control px-3 text-sm font-semibold outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
             <span className="min-w-0 wrap-anywhere">{section.name}</span>
             <ChevronDown className="size-4 shrink-0 motion-safe:transition-transform group-open/api:rotate-180" aria-hidden />
           </summary>
@@ -65,7 +65,7 @@ export function ApiLayout({ tree, current, locale, label, hrefOf, children }: { 
     <div data-reader-wide="" className="flex min-w-0 flex-col gap-4 not-print:laptop:grid laptop:grid-cols-[var(--container-section-nav)_minmax(0,1fr)] laptop:items-start laptop:gap-8">
       <nav aria-label={label} className="print:hidden laptop:hidden">
         <details className="group rounded-control border border-border bg-card">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-target cursor-pointer list-none items-center justify-between gap-2 px-3 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
             {label}
             <ChevronDown className="size-4 shrink-0 motion-safe:transition-transform group-open:rotate-180" aria-hidden />
           </summary>

@@ -24,7 +24,7 @@ export default async function HelpSearchPage() {
   return (
     <HelpColumns aside={<HelpLinks />}>
       <div className="flex flex-col gap-2 rounded-card bg-card px-4 pt-2 pb-4 shadow-hairline">
-        <Link href="/help" className="inline-flex min-h-11 items-center gap-2 self-start rounded-control text-sm font-semibold text-link outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+        <Link href="/help" className="inline-flex min-h-target items-center gap-2 self-start rounded-control text-sm font-semibold text-link outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
           <ArrowLeft aria-hidden className="size-4" />
           {th('all')}
         </Link>

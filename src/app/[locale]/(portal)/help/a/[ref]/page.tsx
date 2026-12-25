@@ -88,7 +88,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
         {found.replacement && (
           <p className="flex flex-wrap items-center justify-center gap-x-2 px-4 pb-6 text-center" data-testid="solution-replacement">
             <span>{tr('archived.replacement')}</span>
-            <ReaderLink href={found.replacement.href} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2 wrap-anywhere">
+            <ReaderLink href={found.replacement.href} className="inline-flex min-h-target items-center font-semibold text-link underline underline-offset-2 wrap-anywhere">
               {found.replacement.title}
             </ReaderLink>
           </p>
@@ -164,7 +164,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
               <ol lang={solution.locale} className="divide-y divide-border pb-2">
                 {outline.map((item) => (
                   <li key={item.id}>
-                    <a href={`#${item.anchor}`} className="flex min-h-11 items-center rounded-control py-2 text-sm text-link wrap-anywhere outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                    <a href={`#${item.anchor}`} className="flex min-h-target items-center rounded-control py-2 text-sm text-link wrap-anywhere outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
                       {item.text}
                     </a>
                   </li>
@@ -216,7 +216,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
             {/* Версия для печати (поток Г, задача Г3): отдельная страница на общем компоненте PrintArticle. */}
             <div id="export"><ExportActions target="article" number={article.number} locale={locale} /></div>
             <p>
-              <ReaderLink href={helpPrintPath(locale, article.number, article.slug)} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
+              <ReaderLink href={helpPrintPath(locale, article.number, article.slug)} className="inline-flex min-h-target items-center font-semibold text-link underline underline-offset-2">
                 {tr('print.link')}
               </ReaderLink>
             </p>

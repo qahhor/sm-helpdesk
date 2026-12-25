@@ -146,7 +146,7 @@ test('подвал справки: полоса на фоне карточки',
     releases: 'Что нового',
   };
   const out = html(<ReaderFooter locale="ru" policy labels={labels} />);
-  expect(out).toMatch(/data-testid="reader-footer-bar" class="[^"]*bg-card[^"]*min-h-11[^"]*"/);
+  expect(out).toMatch(/data-testid="reader-footer-bar" class="[^"]*bg-card[^"]*min-h-target[^"]*"/);
   expect(out).toContain('href="tel:+998712030305"');
 });
 

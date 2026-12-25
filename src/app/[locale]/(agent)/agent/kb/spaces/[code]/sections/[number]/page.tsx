@@ -131,7 +131,7 @@ export default async function KbSectionOrderPage({ params, searchParams }: { par
             })}
           </ol>
         )}
-        <Link href={`/agent/kb/spaces/${data.space.code}`} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-link underline-offset-2 hover:underline">
+        <Link href={`/agent/kb/spaces/${data.space.code}`} className="inline-flex min-h-target items-center self-start text-sm font-semibold text-link underline-offset-2 hover:underline">
           {k('order.back')}
         </Link>
       </section>

@@ -157,7 +157,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
             <ol lang={article.locale} className="divide-y divide-border pb-2">
               {outline.filter((item) => item.level === 2).map((item) => (
                 <li key={item.id}>
-                  <a href={`#${item.anchor}`} className="flex min-h-11 items-center rounded-control py-2 text-sm text-link wrap-anywhere outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">{item.text}</a>
+                  <a href={`#${item.anchor}`} className="flex min-h-target items-center rounded-control py-2 text-sm text-link wrap-anywhere outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">{item.text}</a>
                 </li>
               ))}
             </ol>

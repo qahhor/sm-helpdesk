@@ -14,7 +14,7 @@ export type ReaderFooterLabels = {
   releases: string;
 };
 
-const LINK = 'inline-flex min-h-11 items-center text-link underline-offset-2 hover:underline';
+const LINK = 'inline-flex min-h-target items-center text-link underline-offset-2 hover:underline';
 /** Номер телефона поддержки для ссылки tel: только цифры и плюс из видимой строки. */
 const telOf = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`;
 
@@ -35,7 +35,7 @@ export function ReaderFooter({ locale, policy, labels, links }: { locale: Locale
         <p className="font-semibold">{labels.ask.title}</p>
         <VisitorAsk href={signInTicketPath(locale)} label={labels.ask.button} note={labels.ask.note} />
       </div>
-      <div data-testid="reader-footer-bar" className="flex w-full justify-center border-t border-border bg-card min-h-11 px-4 py-2">
+      <div data-testid="reader-footer-bar" className="flex w-full justify-center border-t border-border bg-card min-h-target px-4 py-2">
         <nav aria-label={labels.label} data-testid="reader-footer" className="w-full max-w-client-text text-sm text-secondary-foreground">
           <FooterLinks locale={locale} policy={policy} labels={labels} {...(links ? { links } : {})} />
         </nav>

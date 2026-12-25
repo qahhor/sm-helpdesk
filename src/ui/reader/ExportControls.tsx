@@ -86,7 +86,7 @@ export function ExportControls({ target, number, locale, labels }: {
       {/* Кнопка не выключается: фокус остаётся на ней, пока файл готовится (HDK2, У23). */}
       <Button type="button" variant="secondary" aria-busy={busy} aria-disabled={busy || undefined} onClick={start}>{labels.start}</Button>
       <span role="status" className="text-sm">
-        {status === 'ready' ? <>{labels.ready} <a href={`/api/kb/exports/${jobId}/download`} download className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">{labels.download}</a></>
+        {status === 'ready' ? <>{labels.ready} <a href={`/api/kb/exports/${jobId}/download`} download className="inline-flex min-h-target items-center font-semibold text-link underline underline-offset-2">{labels.download}</a></>
           : status !== 'idle' && labels[status]}
       </span>
       {status === 'unavailable' && <Button type="button" variant="secondary" onClick={() => { setStatus('queued'); setRefresh((v) => v + 1); }}>{labels.refresh}</Button>}

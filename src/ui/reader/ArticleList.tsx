@@ -24,7 +24,7 @@ export function ArticleList({ items, testId = 'reader-articles', bare = false }:
         <li key={item.href} className="min-w-0">
           <ReaderLink
             href={item.href}
-            className="flex min-h-11 items-center gap-3 rounded-control p-2 outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="flex min-h-target items-center gap-3 rounded-control p-2 outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             <span
               data-row-icon=""

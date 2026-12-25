@@ -8,7 +8,7 @@ import type { Locale } from '@/i18n/locales';
 import { clientSolutionPage } from '@/modules/hdk/api/client';
 import { searchKb } from '@/modules/hdk/api/kb-search';
 import { SIMILAR_MAX, similarTo } from '@/ui/reader/similar';
-import { clientHelpArticle, clientHelpArticleLinks, helpArticlePath, helpPrintPath, helpSectionPath } from '@/modules/hdk/api/reader';
+import { clientHelpArticle, clientHelpArticleLinks, clientHelpNav, helpArticlePath, helpPrintPath, helpSectionPath } from '@/modules/hdk/api/reader';
 import { listActiveModules } from '@/modules/hdr/api';
 import { noteArticleView } from '@/modules/hdk/api/article-metrics';
 import { requireClientActor } from '@/modules/hdu/api';
@@ -21,6 +21,8 @@ import { ArticleToc } from '@/ui/reader/ArticleToc';
 import { docOutline, TOC_MIN_HEADINGS } from '@/ui/doc/outline';
 import { DocView } from '@/ui/doc/DocView';
 import { docCodeLabels } from '@/ui/doc/code-labels';
+import { ApiNavList } from '@/ui/reader/ApiNav';
+import { ReaderNavList } from '@/ui/reader/ReaderNav';
 import { ArticlePager } from '@/ui/reader/ArticlePager';
 import { ArticleList } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
@@ -95,6 +97,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
     );
 
   const article = found;
+  const tree = article.api ? null : await clientHelpNav(client, { space: article.space.code, section: article.crumbs.at(-1)?.number ?? null, locale });
   const page = await clientSolutionPage(client, { ref: `${article.number}-${article.slug}`, locale });
   const similar = await similarTo(searchKb(client.actor, { text: article.title, locale, limit: SIMILAR_MAX + 1 + article.more.length, like: article.number }), [article.number, ...article.more.map((card) => card.number)]);
   // Между двумя чтениями статью могли снять: тогда её нет.
@@ -131,6 +134,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
               {moduleNames.length > 0 && <span>{t('module', { module: moduleNames.join(', ') })} · </span>}
               {t('updated', { date: d.date(solution.publishedOn) })}
               {solution.productVersion && <span> · {t('productVersion', { version: solution.productVersion })}</span>}
+              {article.changedIn && <> · <Link href={`/help/releases/${article.changedIn}`} className="text-link underline underline-offset-2">{tr('article.changedIn', { version: article.changedIn })}</Link></>}
             </p>
           </header>
           {/* "Коротко" первым блоком (KB-61, веха K1, задача 2): ответ одним-двумя предложениями из опубликованной копии. */}
@@ -196,6 +200,16 @@ export default async function SolutionPage({ params, searchParams }: { params: P
           </Card>
         </div>
         <aside className="flex min-w-0 flex-col gap-4 laptop:col-start-2 laptop:row-span-2 laptop:row-start-1">
+          {tree && (
+            <nav aria-label={tr('tree')} className="rounded-card bg-card p-2 shadow-hairline">
+              <ReaderNavList tree={tree} current={article.number} locale={locale} hrefs={{ section: (number, slug) => helpSectionPath(locale, number, slug), article: (number, slug) => helpArticlePath(locale, number, slug) }} />
+            </nav>
+          )}
+          {article.api && (
+            <nav aria-label={tr('api.nav')} className="rounded-card bg-card p-2 shadow-hairline">
+              <ApiNavList tree={article.api} current={article.number} locale={locale} hrefOf={(item) => helpArticlePath(locale, item.number, item.slug)} />
+            </nav>
+          )}
           <ArticleToc label={tr('toc.label')} items={outline} />
           <Card className="flex flex-col gap-2 p-4">
             <SectionTitle size="sub">{th('saveArticle')}</SectionTitle>

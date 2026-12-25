@@ -9,6 +9,7 @@ import {
   Braces,
   Bold,
   Blocks,
+  ChevronDown,
   ChevronsDownUp,
   Code,
   Columns2,
@@ -44,10 +45,12 @@ import type { GlossaryTerm } from '@/modules/hdk/api/glossary-rules';
 import { ARTICLE_LINK_MAX, CAPTION_MAX, CODE_LANGUAGES, CODE_TITLE_MAX, codeLanguageOf, docMeasures, isAllowedHref, parseVideoUrl, stripInvisible, VIDEO_PROVIDERS } from '@/modules/hdk/api/doc-rules';
 import { cn } from '@/ui/cn';
 import type { EditorBlockLabels } from './block-labels';
+import { BlockHandle } from './block-handle';
 import { fromEditorJson, toEditorJson } from './convert';
 import { currentTopBlockId, REMOTE_META, replaceDocRemote, setBusyBlocks } from './coedit';
 import { createSolutionExtensions, findingsKey, type ImageSrcResolver, type NodeLabels } from './extensions';
 import { type GlossaryCursorHit, glossaryHitAt, glossarySignature, replaceGlossaryHit, setGlossary } from './glossary-highlight';
+import { pasteMarkdown } from './markdown-paste';
 import { pasteLimits } from './paste-limits';
 import { planPastedImages } from './paste-images';
 import { SlashMenu } from './SlashMenu';
@@ -92,6 +95,8 @@ export type SolutionEditorLabels = {
   moveDown: string;
   undo: string;
   redo: string;
+  /** "Ещё": остальные кнопки панели. */
+  more: string;
   /** Веха K1, задача 1: подписи новых блоков, команды "/" и вставки. Без них новых кнопок и команды "/" нет. */
   blocks?: EditorBlockLabels;
 };
@@ -110,6 +115,21 @@ function StepView() {
 
 type Tool = { key: string; label: string; icon: LucideIcon; run: (editor: Editor) => void; active?: (editor: Editor) => boolean; enabled?: (editor: Editor) => boolean };
 type ToolSpec = Omit<Tool, 'label'> & { key: Exclude<keyof SolutionEditorLabels, 'blocks'> };
+
+/**
+ * Панель (план HDK3, У8): эти кнопки видны всегда, остальные под "Ещё". Кнопки таблицы, вкладок, подписи и языка кода
+ * появляются сами, когда курсор стоит в таком блоке, и в "Ещё" не лежат.
+ */
+const PRIMARY_TOOLS = new Set(['bold', 'italic', 'link', 'heading2', 'bulletList', 'orderedList', 'step', 'image', 'table', 'undo']);
+const CONTEXT_TOOLS = new Set(['addRow', 'addColumn', 'deleteTable', 'addTab', 'removeTab', 'caption', 'codeSettings']);
+const MORE_KEY = 'hub:editor-tools';
+const moreOpen = () => {
+  try {
+    return localStorage.getItem(MORE_KEY) === 'open';
+  } catch {
+    return false;
+  }
+};
 
 type ImageSource = { fileId: string; alt: string } | (() => Promise<{ fileId: string; alt: string } | null>);
 
@@ -203,30 +223,43 @@ function blockTools(labels: EditorBlockLabels, actions: BlockActions): Tool[] {
 /** Пункты команды "/" (UX-W-13; план K1, решение 17): блоки KB-37 в порядке плана, затем заголовки и списки. */
 function slashItems(labels: SolutionEditorLabels, blocks: EditorBlockLabels, actions: BlockActions): SlashItem[] {
   const items: (SlashItem | null)[] = [
-    { key: 'step', label: labels.step, keywords: blocks.keywords.step, run: (e) => e.chain().focus().toggleStep().run() },
-    { key: 'calloutWarning', label: labels.calloutWarning, keywords: blocks.keywords.calloutWarning, run: (e) => e.chain().focus().toggleCallout('warning').run() },
-    { key: 'calloutInfo', label: labels.calloutInfo, keywords: blocks.keywords.calloutInfo, run: (e) => e.chain().focus().toggleCallout('info').run() },
-    { key: 'table', label: labels.table, keywords: blocks.keywords.table, run: (e) => e.chain().focus().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run() },
-    { key: 'image', label: labels.image, keywords: blocks.keywords.image, run: actions.image },
-    VIDEO_PROVIDERS.length > 0 ? { key: 'video', label: blocks.video, keywords: blocks.keywords.video, run: actions.video } : null,
-    { key: 'codeBlock', label: blocks.codeBlock, keywords: blocks.keywords.codeBlock, run: (e) => e.chain().focus().toggleCodeBlock().run() },
-    { key: 'details', label: blocks.details, keywords: blocks.keywords.details, run: (e) => e.chain().focus().insertDetails().run() },
-    { key: 'tabs', label: blocks.tabs, keywords: blocks.keywords.tabs, run: (e) => e.chain().focus().insertTabs().run() },
-    { key: 'columns', label: blocks.columns, keywords: blocks.keywords.columns, run: (e) => e.chain().focus().insertColumns(2).run() },
-    { key: 'articleLink', label: blocks.articleLink, keywords: blocks.keywords.articleLink, run: actions.articleLink },
-    actions.reusable ? { key: 'reusableBlock', label: blocks.reusableBlock, keywords: blocks.keywords.reusableBlock, run: actions.reusable } : null,
-    { key: 'heading2', label: labels.heading2, run: (e) => e.chain().focus().setHeading({ level: 2 }).run() },
-    { key: 'heading3', label: labels.heading3, run: (e) => e.chain().focus().setHeading({ level: 3 }).run() },
-    { key: 'bulletList', label: labels.bulletList, run: (e) => e.chain().focus().toggleBulletList().run() },
-    { key: 'orderedList', label: labels.orderedList, run: (e) => e.chain().focus().toggleOrderedList().run() },
+    { key: 'step', node: 'step', label: labels.step, keywords: blocks.keywords.step, run: (e) => e.chain().focus().toggleStep().run() },
+    { key: 'calloutWarning', node: 'callout', label: labels.calloutWarning, keywords: blocks.keywords.calloutWarning, run: (e) => e.chain().focus().toggleCallout('warning').run() },
+    { key: 'calloutInfo', node: 'callout', label: labels.calloutInfo, keywords: blocks.keywords.calloutInfo, run: (e) => e.chain().focus().toggleCallout('info').run() },
+    { key: 'table', node: 'table', label: labels.table, keywords: blocks.keywords.table, run: (e) => e.chain().focus().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run() },
+    { key: 'image', node: 'image', label: labels.image, keywords: blocks.keywords.image, run: actions.image },
+    VIDEO_PROVIDERS.length > 0 ? { key: 'video', node: 'video', label: blocks.video, keywords: blocks.keywords.video, run: actions.video } : null,
+    { key: 'codeBlock', node: 'codeBlock', label: blocks.codeBlock, keywords: blocks.keywords.codeBlock, run: (e) => e.chain().focus().toggleCodeBlock().run() },
+    { key: 'details', node: 'details', label: blocks.details, keywords: blocks.keywords.details, run: (e) => e.chain().focus().insertDetails().run() },
+    { key: 'tabs', node: 'tabs', label: blocks.tabs, keywords: blocks.keywords.tabs, run: (e) => e.chain().focus().insertTabs().run() },
+    { key: 'columns', node: 'columns', label: blocks.columns, keywords: blocks.keywords.columns, run: (e) => e.chain().focus().insertColumns(2).run() },
+    { key: 'articleLink', node: 'articleLink', label: blocks.articleLink, keywords: blocks.keywords.articleLink, run: actions.articleLink },
+    actions.reusable ? { key: 'reusableBlock', node: 'reusableBlock', label: blocks.reusableBlock, keywords: blocks.keywords.reusableBlock, run: actions.reusable } : null,
+    { key: 'heading2', node: 'heading', label: labels.heading2, run: (e) => e.chain().focus().setHeading({ level: 2 }).run() },
+    { key: 'heading3', node: 'heading', label: labels.heading3, run: (e) => e.chain().focus().setHeading({ level: 3 }).run() },
+    { key: 'bulletList', node: 'bulletList', label: labels.bulletList, run: (e) => e.chain().focus().toggleBulletList().run() },
+    { key: 'orderedList', node: 'orderedList', label: labels.orderedList, run: (e) => e.chain().focus().toggleOrderedList().run() },
   ];
   return items.filter((item): item is SlashItem => item !== null);
 }
 
 function Toolbar({ editor, labels, groups }: { editor: Editor; labels: SolutionEditorLabels; groups: Tool[][] }) {
   // Набор кнопок может смениться (подписи, выбор блока): состояние считается по ключам, а не по функциям.
-  const keys = groups.flat().map((tool) => tool.key).join(' ');
-  const flat = groups.flat();
+  // Редактор живёт только в браузере (immediatelyRender: false), поэтому выбор автора читается сразу.
+  const [open, setOpen] = useState(moreOpen);
+  const all = groups.flat();
+  const contexts = useEditorState({ editor, selector: ({ editor: e }) => all.filter((tool) => CONTEXT_TOOLS.has(tool.key) && tool.enabled?.(e)).map((tool) => tool.key).join(' ') });
+  const shown = groups.map((group) => group.filter((tool) => (CONTEXT_TOOLS.has(tool.key) ? contexts?.split(' ').includes(tool.key) : open || PRIMARY_TOOLS.has(tool.key)))).filter((group) => group.length > 0);
+  const flat = shown.flat();
+  const keys = flat.map((tool) => tool.key).join(' ');
+  const toggle = () => {
+    setOpen(!open);
+    try {
+      localStorage.setItem(MORE_KEY, open ? '' : 'open');
+    } catch {
+      // Хранилище закрыто: выбор действует до закрытия страницы.
+    }
+  };
   const [focusIndex, setFocusIndex] = useState(0);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   // Состояние кнопок пересчитывается при каждой правке и смене выделения.
@@ -237,18 +270,21 @@ function Toolbar({ editor, labels, groups }: { editor: Editor; labels: SolutionE
   })?.state;
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const moves: Record<string, number> = { ArrowRight: focusIndex + 1, ArrowLeft: focusIndex - 1, Home: 0, End: flat.length - 1 };
+    const moves: Record<string, number> = { ArrowRight: focusIndex + 1, ArrowLeft: focusIndex - 1, Home: 0, End: flat.length };
     if (!(event.key in moves)) return;
     event.preventDefault();
-    const next = (moves[event.key]! + flat.length) % flat.length;
+    // Последняя остановка это "Ещё".
+    const next = (moves[event.key]! + flat.length + 1) % (flat.length + 1);
     setFocusIndex(next);
     refs.current[next]?.focus();
   };
 
-  const offsets = groups.map((_, g) => groups.slice(0, g).reduce((sum, group) => sum + group.length, 0));
+  const offsets = shown.map((_, g) => shown.slice(0, g).reduce((sum, group) => sum + group.length, 0));
+  // Набор кнопок сменился под фокусом: остановка Tab остаётся на существующей кнопке.
+  const stop = Math.min(focusIndex, flat.length);
   return (
     <div role="toolbar" aria-label={labels.toolbar} aria-orientation="horizontal" onKeyDown={onKeyDown} className="flex flex-wrap items-center gap-1 border-b border-border p-2">
-      {groups.map((group, g) => (
+      {shown.map((group, g) => (
         <div key={g} role="group" className="flex flex-wrap items-center gap-1 pe-2 not-last:border-e not-last:border-border">
           {group.map((tool, t) => {
             const i = offsets[g]! + t;
@@ -261,7 +297,7 @@ function Toolbar({ editor, labels, groups }: { editor: Editor; labels: SolutionE
                   refs.current[i] = element;
                 }}
                 type="button"
-                tabIndex={i === focusIndex ? 0 : -1}
+                tabIndex={i === stop ? 0 : -1}
                 aria-label={tool.label}
                 title={tool.label}
                 aria-pressed={tool.active ? active : undefined}
@@ -280,6 +316,21 @@ function Toolbar({ editor, labels, groups }: { editor: Editor; labels: SolutionE
           })}
         </div>
       ))}
+      <button
+        ref={(element) => {
+          refs.current[flat.length] = element;
+        }}
+        type="button"
+        tabIndex={stop === flat.length ? 0 : -1}
+        aria-expanded={open}
+        onFocus={() => setFocusIndex(flat.length)}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={toggle}
+        className="inline-flex h-control-small items-center gap-1 rounded-control px-2 text-sm text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {labels.more}
+        <ChevronDown className={cn('size-4 motion-safe:transition-transform', open && 'rotate-180')} aria-hidden="true" />
+      </button>
     </div>
   );
 }
@@ -435,6 +486,8 @@ export function SolutionEditor({
   // Блоки, выбранные в этом сеансе: заставка показывает название и до перезагрузки страницы.
   const [picked] = useState(() => new Map<string, PickedReusable>());
   const pasteReport = useRef<PasteReport | null>(null);
+  /** Последнее сочетание с Shift: "вставить без оформления" не превращает Markdown в блоки. */
+  const plainPaste = useRef(false);
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
     live.set({ labels, imageSrc, reusableBlock, onPasteImage, onPasteImages, onChange });
@@ -542,6 +595,8 @@ export function SolutionEditor({
       extra: [
         // Команда "/": пункты кладёт эффект ниже (setSlashItems), расширение читает их при каждом нажатии.
         SlashMenuExtension,
+        // Ручка у любого блока верхнего уровня (план HDK3, А4).
+        BlockHandle,
         // Пределы KB-59 и 400 блоков при вставке: вставка сверх предела не применяется, автор видит почему.
         pasteLimits(() => {
           const current = blockLabels();
@@ -579,6 +634,10 @@ export function SolutionEditor({
           if (plan.files.length > 0) queueMicrotask(() => live.get().onPasteImages?.(plan.files));
           if (notInserted > 0 && page.labels.blocks) setNotice(fill(page.labels.blocks.pasteDropped, { count: notInserted }));
         }
+        return pasteMarkdown(view, event, plainPaste.current);
+      },
+      handleKeyDown: (_, event) => {
+        plainPaste.current = event.shiftKey && (event.ctrlKey || event.metaKey);
         return false;
       },
     }),

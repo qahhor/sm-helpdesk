@@ -115,6 +115,14 @@ test('поиск сотрудника находит по тексту внут�
   const closed = await staffKbSearch(staffCtx(onlyClients), { q: 'инкассацией кассовый журнал', ...RU });
   expect(closed.status === 'found' && closed.items.map((item) => item.title)).not.toContain('Памятка по кассе');
   expect(await staffKbSearch(staffCtx(reader), { q: 'и', ...RU })).toEqual({ status: 'short' });
+  // Отбор по базе (план HDK3, Е2): своя база та же статья, другая база пусто, закрытая сотруднику пусто; в журнал не пишется.
+  const logged = async () => (await pools.root.query(`select count(*)::int as n from hdk_search_log`)).rows[0].n as number;
+  const before = await logged();
+  const q = 'инкассацией кассовый журнал';
+  expect(await staffKbSearch(staffCtx(reader), { q, space: 'internal', ...RU })).toMatchObject({ status: 'found', logId: null, items: [{ number: w.memo }] });
+  for (const [who, space] of [[reader, 'help'], [onlyClients, 'internal'], [reader, 'nobase']] as const)
+    expect(await staffKbSearch(staffCtx(who), { q, space, ...RU })).toEqual({ status: 'found', items: [], logId: null });
+  expect(await logged()).toBe(before);
 });
 
 test('журнал поиска: вопрос сотрудника без имени, зона рабочего места, открытая внутренняя статья отмечается', async () => {

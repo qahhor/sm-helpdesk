@@ -6,11 +6,12 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
+import { KeptForm } from '../_flow/KeptForm';
 import { saveGlossaryAction } from './actions';
 import { SectionTitle } from '@/ui/components/typography';
 
 // Форма термина глоссария на трёх языках (веха K5, поток Б, задача 5; KB-40; решение 8 плана K5): термин, запрещённые
-// и допустимые варианты по одному в строке, пояснение. Без скриптов браузера: серверное действие и проверка модулем
+// и допустимые варианты по одному в строке, пояснение. Проверяет модуль
 // hdk (длины, повторы, вариант не равен термину). Русский термин обязателен.
 
 export type GlossaryFormLabels = {
@@ -25,6 +26,7 @@ export type GlossaryFormLabels = {
   note: string;
   noteHint: string;
   submit: string;
+  errors: Record<string, string>;
 };
 
 export function GlossaryForm({ term, labels }: { term?: GlossaryTerm; labels: GlossaryFormLabels }) {
@@ -37,7 +39,7 @@ export function GlossaryForm({ term, labels }: { term?: GlossaryTerm; labels: Gl
       <p className="max-w-prose text-sm text-secondary-foreground">{labels.hint}</p>
       <Card className="max-w-prose">
         <CardContent className="pt-6">
-          <form action={saveGlossaryAction} className="flex flex-col gap-6" data-testid="glossary-form" key={key}>
+          <KeptForm action={saveGlossaryAction} errors={labels.errors} className="flex flex-col gap-6" data-testid="glossary-form" key={key}>
             {term && <input type="hidden" name="termId" value={term.termId} />}
             {LOCALES.map((locale) => (
               <fieldset key={locale} className="flex flex-col gap-3" lang={locale}>
@@ -91,7 +93,7 @@ export function GlossaryForm({ term, labels }: { term?: GlossaryTerm; labels: Gl
               </p>
             </div>
             <SubmitButton className="self-start">{labels.submit}</SubmitButton>
-          </form>
+          </KeptForm>
         </CardContent>
       </Card>
     </section>

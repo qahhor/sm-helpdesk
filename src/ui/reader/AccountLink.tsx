@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useLocale, usePathname } from '@/i18n/navigation';
 import { cn } from '@/ui/cn';
 import { signInPathOf } from './paths';
+import { useSiteAddress, useSitePath } from './SiteAddress';
 
 // Шапка открытой справки (решение 14 плана K3): страница собрана без сессии и одинакова для всех, поэтому в разметке
 // сервера всегда "Войти в кабинет". Имя и ссылку "В кабинет" подставляет браузер запросом GET /api/me (ответ
@@ -24,9 +25,13 @@ function isMe(value: unknown): value is Me & { signedIn: true } {
 export function SignInLink({ label, className, iconOnPhone = false }: { label: string; className?: string; iconOnPhone?: boolean }) {
   const locale = useLocale();
   const path = usePathname();
+  const site = useSiteAddress();
+  const short = useSitePath();
+  // На домене базы адрес статьи короткий (/a/12-...): возврат после входа строится от прежнего (/kb/a/12-...).
+  const page = site && /^\/(?:a|s)\//.test(path) ? `/kb${path}` : path;
   return (
     // Вход и кабинет закрыты от поисковиков: ссылки шапки с nofollow (план IMP2, решение 13; находка P3-21).
-    <a href={signInPathOf(locale, path)} rel="nofollow" className={className} data-testid="reader-sign-in">
+    <a href={short(signInPathOf(locale, page))} rel="nofollow" className={className} data-testid="reader-sign-in">
       {iconOnPhone && <LogIn className="size-5 tablet:hidden" aria-hidden />}
       <span className={iconOnPhone ? 'max-tablet:sr-only' : undefined}>{label}</span>
     </a>
@@ -36,7 +41,10 @@ export function SignInLink({ label, className, iconOnPhone = false }: { label: s
 export function AccountLink({ labels, className }: { labels: { signIn: string; cabinet: string; workplace: string }; className?: string }) {
   const locale = useLocale();
   const [me, setMe] = useState<Me | null>(null);
+  const site = useSiteAddress();
   useEffect(() => {
+    // Кука сессии привязана к адресу портала: на домене базы вошедших нет, спрашивать не о чем.
+    if (site) return;
     let alive = true;
     fetch('/api/me', { credentials: 'same-origin', headers: { accept: 'application/json' } })
       .then((response) => (response.ok ? response.json() : null))
@@ -48,7 +56,7 @@ export function AccountLink({ labels, className }: { labels: { signIn: string; c
     return () => {
       alive = false;
     };
-  }, []);
+  }, [site]);
   // "Войти в кабинет" от планшета белой кнопкой на тёмной шапке, на телефоне значком (план U2, шаг U2-5а; холст, метка Ш3).
   if (!me)
     return (

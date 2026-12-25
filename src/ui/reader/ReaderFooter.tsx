@@ -25,7 +25,7 @@ const telOf = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`;
  * данных, когда она утверждена (раздел 14.6 ТЗ, решение 0017), и релизы. Постоянная часть стоит полосой не ниже 44 px
  * на фоне карточки во всю ширину, как подвал Smartup Web 11.11.2026 (план U2, шаг U2-1).
  */
-export function ReaderFooter({ locale, policy, labels }: { locale: Locale; policy: boolean; labels: ReaderFooterLabels }) {
+export function ReaderFooter({ locale, policy, labels, links }: { locale: Locale; policy: boolean; labels: ReaderFooterLabels; links?: readonly { label: string; url: string }[] }) {
   return (
     <footer className="mt-6 flex w-full flex-col print:hidden">
       <div
@@ -37,7 +37,7 @@ export function ReaderFooter({ locale, policy, labels }: { locale: Locale; polic
       </div>
       <div data-testid="reader-footer-bar" className="flex w-full justify-center border-t border-border bg-card min-h-11 px-4 py-2">
         <nav aria-label={labels.label} data-testid="reader-footer" className="w-full max-w-client-text text-sm text-secondary-foreground">
-          <FooterLinks locale={locale} policy={policy} labels={labels} />
+          <FooterLinks locale={locale} policy={policy} labels={labels} {...(links ? { links } : {})} />
         </nav>
       </div>
     </footer>
@@ -51,7 +51,7 @@ export type FooterLinksLabels = Pick<ReaderFooterLabels, 'phoneLabel' | 'phone' 
  * кабинета клиента (план U2, шаг U2-6д; решение 0389): подвал на всех страницах клиента один. first: пункт перед
  * постоянными (в кабинете адрес поддержки, решение 23 вехи M4).
  */
-export function FooterLinks({ locale, policy, labels, first }: { locale: Locale; policy: boolean; labels: FooterLinksLabels; first?: ReactNode }) {
+export function FooterLinks({ locale, policy, labels, first, links = [] }: { locale: Locale; policy: boolean; labels: FooterLinksLabels; first?: ReactNode; links?: readonly { label: string; url: string }[] }) {
   return (
     <ul className="flex flex-wrap items-center gap-x-4">
       {first && <li>{first}</li>}
@@ -78,6 +78,14 @@ export function FooterLinks({ locale, policy, labels, first }: { locale: Locale;
           {labels.releases}
         </a>
       </li>
+      {/* Ссылки сайта базы (план HDK3, Д2): адреса только https, проверены при сохранении. */}
+      {links.map((link) => (
+        <li key={`${link.url}${link.label}`}>
+          <a href={link.url} rel="noopener" className={LINK}>
+            {link.label}
+          </a>
+        </li>
+      ))}
     </ul>
   );
 }

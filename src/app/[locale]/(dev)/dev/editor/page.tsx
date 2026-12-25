@@ -91,6 +91,7 @@ export default async function EditorTrialPage({ searchParams }: PageProps<'/[loc
     moveDown: toolbar('moveDown'),
     undo: toolbar('undo'),
     redo: toolbar('redo'),
+    more: toolbar('more'),
     // Веха K1, задача 1: полный набор блоков и команда "/" (проба вставки kb-editor-blocks.spec.ts).
     blocks: editorBlockLabels(kbBlocks, kbPaste),
   };

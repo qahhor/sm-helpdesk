@@ -6,7 +6,7 @@ import { problemResponse } from '@/modules/hdc/api';
 import { currentStaff } from '@/modules/hdu/api';
 import { isHdkError } from '../error';
 import { readImportBytes } from '../transfer/source-fetch';
-import { IMPORT_UPLOAD_LIMIT, processKbImport, startKbImport } from './imports';
+import { importSourceOf, IMPORT_UPLOAD_LIMIT, processKbImport, startKbImport } from './imports';
 
 const headers = { 'Cache-Control': 'private, no-store' };
 
@@ -41,14 +41,16 @@ export async function handleKbImportRequest(request: Request): Promise<Response>
       runId = z.uuid().parse(retry);
     } else {
       const source = form.get('source');
-      const common = { source, spaceCode: form.get('spaceCode'), locale: form.get('locale') };
+      const sectionId = form.get('sectionId');
+      const common = { source, spaceCode: form.get('spaceCode'), locale: form.get('locale'), ...(sectionId ? { sectionId } : {}) };
       if (source === 'site') {
         const value = form.get('urls');
         runId = await startKbImport(staff, { ...common, urls: typeof value === 'string' ? value.split(/\r?\n/).map((url) => url.trim()).filter(Boolean) : [] });
       } else {
         const file = form.get('upload');
         if (!(file instanceof File) || file.size > IMPORT_UPLOAD_LIMIT) throw new Error('invalid_upload');
-        runId = await startKbImport(staff, { ...common, filename: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+        // Вид материала определяет файл; прежние явные значения формы тоже принимаются.
+        runId = await startKbImport(staff, { ...common, source: source === 'file' ? importSourceOf(file.name) : source, filename: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
       }
     }
     await processKbImport(staff, runId);

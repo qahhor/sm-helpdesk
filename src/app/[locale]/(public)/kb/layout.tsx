@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isLocale, type Locale } from '@/i18n/locales';
-import { publicFeedPath } from '@/modules/hdk/api/public';
+import { publicFeedPath, publicHost } from '@/modules/hdk/api/public';
 import { searchBoxLabels } from '@/ui/kb/labels';
 import { SearchBox } from '@/ui/kb/SearchBox';
 import { ReaderShell } from '@/ui/reader/ReaderShell';
@@ -21,8 +21,9 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function KbLayout({ children }: LayoutProps<'/[locale]/kb'>) {
   const locale = (await getLocale()) as Locale;
   const t = await getTranslations('kbReader');
+  const { site } = await publicHost();
   return (
-    <ReaderShell search={<SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} />}>
+    <ReaderShell search={<SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} {...(site ? { site: site.code } : {})} />}>
       {isLocale(locale) ? <link rel="alternate" type="application/rss+xml" href={publicFeedPath(locale)} title={t('feed.title')} /> : null}
       {children}
     </ReaderShell>

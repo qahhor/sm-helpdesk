@@ -1,12 +1,21 @@
 import { Extension, type Editor } from '@tiptap/core';
-import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 
 // Команда "/" (веха K1, задача 1; UX-W-13; план K1, решение 17) своим расширением ProseMirror, без нового пакета.
-// "/" в начале пустого абзаца верхнего уровня открывает список блоков; текст после "/" это поиск по названию.
+// "/" в конце любого абзаца открывает список блоков (план HDK3, А4; прежде только в пустом абзаце верхнего уровня): в
+// начале абзаца или после пробела, в том числе внутри шага, списка и вкладки. Текст после "/" это поиск по названию.
+// Блок, который здесь не помещается (таблица внутри шага), встаёт после блока верхнего уровня (placeSlashItem).
 // Стрелки выбирают пункт, Enter и Tab вставляют блок, Escape закрывает список до смены абзаца. Список рисует
 // SlashMenu.tsx по состоянию этого модуля; те же блоки есть в панели кнопок.
 
-export type SlashItem = { key: string; label: string; keywords?: string; run: (editor: Editor) => void };
+export type SlashItem = {
+  key: string;
+  label: string;
+  keywords?: string;
+  /** Узел документа, который вставляет пункт: по нему решается, помещается ли блок на место курсора. */
+  node?: string;
+  run: (editor: Editor) => void;
+};
 
 export type SlashState = {
   active: boolean;
@@ -22,7 +31,9 @@ export type SlashState = {
 type SlashMeta = { type: 'move'; index: number } | { type: 'dismiss' };
 
 const CLOSED: SlashState = { active: false, from: 0, to: 0, query: '', index: 0, dismissed: null };
-const QUERY = /^\/([^/]{0,30})$/;
+const QUERY = /(^|\s)\/([^/]{0,30})$/;
+/** Эти блоки друг в друга не вкладываются (решение 0345). */
+const CONTAINERS = ['details', 'tabs', 'columns'];
 
 export const slashKey = new PluginKey<SlashState>('slashMenu');
 
@@ -33,16 +44,23 @@ export function filterSlashItems(items: readonly SlashItem[], query: string): Sl
   return items.filter((item) => `${item.label} ${item.keywords ?? ''}`.toLocaleLowerCase().includes(needle));
 }
 
-/** Абзац верхнего уровня, весь текст которого "/" и запрос, курсор в конце. */
-function match(state: EditorState): { from: number; to: number; query: string } | null {
+/**
+ * Абзац, который кончается на "/" и запрос, курсор в конце. После текста список открыт, только пока запрос что-то
+ * находит: дробь "1 / 2" и "цена /за шт" остаются текстом.
+ */
+function match(state: EditorState, items: readonly SlashItem[]): { from: number; to: number; query: string } | null {
   const { selection } = state;
   if (!selection.empty) return null;
   const { $from } = selection;
-  if ($from.depth !== 1 || $from.parent.type.name !== 'paragraph') return null;
-  const text = $from.parent.textContent;
+  if ($from.parent.type.name !== 'paragraph' || $from.parentOffset !== $from.parent.content.size) return null;
+  // Перенос строки внутри абзаца занимает одну позицию, как и знак: смещения текста и документа совпадают.
+  const text = $from.parent.textBetween(0, $from.parentOffset, undefined, '\n');
   const found = QUERY.exec(text);
-  if (!found || $from.parentOffset !== text.length) return null;
-  return { from: $from.start(), to: $from.pos, query: found[1]! };
+  if (!found) return null;
+  const query = found[2]!;
+  const at = found.index + found[1]!.length;
+  if (at > 0 && query !== '' && (query.startsWith(' ') || filterSlashItems(items, query).length === 0)) return null;
+  return { from: $from.start() + at, to: $from.pos, query };
 }
 
 export function slashMenuPlugin(getItems: () => readonly SlashItem[], run: (item: SlashItem, range: { from: number; to: number }) => void): Plugin<SlashState> {
@@ -52,7 +70,7 @@ export function slashMenuPlugin(getItems: () => readonly SlashItem[], run: (item
       init: () => CLOSED,
       apply(tr, prev, _old, next) {
         const meta = tr.getMeta(slashKey) as SlashMeta | undefined;
-        const found = match(next);
+        const found = match(next, getItems());
         if (!found) return CLOSED;
         const dismissed = prev.dismissed === null ? null : tr.mapping.map(prev.dismissed);
         if (meta?.type === 'dismiss' || dismissed === found.from) return { ...CLOSED, dismissed: found.from };
@@ -85,9 +103,47 @@ export function slashMenuPlugin(getItems: () => readonly SlashItem[], run: (item
   });
 }
 
-/** Вставка пункта: текст "/запрос" удаляется, затем блок вставляется на место пустого абзаца. */
+/** Помещается ли блок на место пустого абзаца с курсором или сразу после него. */
+function fits(state: EditorState, name: string): boolean {
+  const { $from } = state.selection;
+  const type = state.schema.nodes[name];
+  if (!type) return true;
+  if (CONTAINERS.includes(name)) for (let depth = $from.depth; depth > 0; depth--) if (CONTAINERS.includes($from.node(depth).type.name)) return false;
+  const parent = $from.node(-1);
+  const index = $from.index(-1);
+  return parent.canReplaceWith(index, index + 1, type) || parent.canReplaceWith(index + 1, index + 1, type);
+}
+
+/**
+ * Готовит место для блока, когда текст "/запрос" уже удалён. null: блок встаёт на место пустого абзаца. Иначе
+ * курсор переходит в новый пустой абзац: под текстом абзаца, а если блок сюда не помещается, после блока верхнего уровня.
+ */
+export function placeSlashItem(state: EditorState, name: string | undefined): Transaction | null {
+  const { $from } = state.selection;
+  const empty = $from.parent.content.size === 0;
+  const here = !name || fits(state, name);
+  if (empty && here) return null;
+  const paragraph = state.schema.nodes.paragraph!;
+  const tr = state.tr;
+  let at = here ? $from.after() : $from.after(1);
+  if (!here && empty && $from.depth > 1) {
+    const parent = $from.node(-1);
+    const index = $from.index(-1);
+    // Пустой абзац от "/" не остаётся, если блок обходится без него.
+    if (parent.canReplace(index, index + 1)) {
+      tr.delete($from.before(), $from.after());
+      at = tr.mapping.map(at);
+    }
+  }
+  tr.insert(at, paragraph.create());
+  return tr.setSelection(TextSelection.create(tr.doc, at + 1));
+}
+
+/** Вставка пункта: текст "/запрос" удаляется, находится место блока, затем блок вставляется. */
 export function runSlashItem(editor: Editor, item: SlashItem, range: { from: number; to: number }): void {
   editor.chain().focus().deleteRange(range).run();
+  const place = placeSlashItem(editor.state, item.node);
+  if (place) editor.view.dispatch(place);
   item.run(editor);
 }
 

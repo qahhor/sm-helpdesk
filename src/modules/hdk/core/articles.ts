@@ -1,6 +1,6 @@
 import 'server-only';
 import { randomBytes } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { HdkError } from '../error';
@@ -83,6 +83,24 @@ export async function createDraftTx(tx: Tx, input: NewDraft): Promise<{ articleI
     .returning({ versionId: kbArticleVersions.versionId });
   await tx.insert(kbArticleTranslations).values({ articleId: article!.articleId, locale: input.locale, draftVersionId: version!.versionId, status: 'reviewed' });
   return { articleId: article!.articleId, number: article!.number, versionId: version!.versionId };
+}
+
+/**
+ * Нетронутый черновик сотрудника в том же месте (план HDK3, А2): без заголовка, одна версия, ни разу не сохранён.
+ * "Новая статья" открывает его снова, а не копит пустые черновики.
+ */
+export async function untouchedDraftTx(tx: Tx, input: { ownerId: string; spaceId: string; sectionId: string | null; type: ArticleType; locale: Locale }): Promise<{ articleId: string; number: number; versionId: string } | null> {
+  const { rows } = await tx.execute<{ article_id: string; number: string; version_id: string }>(sql`
+    select a.article_id, a.number, v.version_id from hdk_articles a join hdk_article_versions v on v.article_id = a.article_id
+     where a.owner_id = ${input.ownerId}::uuid and a.created_by = app.user_id() and a.space_id = ${input.spaceId}::uuid
+       and a.section_id is not distinct from ${input.sectionId}::uuid and a.type = ${input.type} and a.original_locale = ${input.locale}
+       and a.status = 'active' and a.modified_on = a.created_on
+       and v.title = '' and v.state = 'draft' and v.modified_on = v.created_on
+       and not exists (select 1 from hdk_article_versions o where o.article_id = a.article_id and o.version_id <> v.version_id)
+     order by a.number desc limit 1
+  `);
+  const row = rows[0];
+  return row ? { articleId: row.article_id, number: Number(row.number), versionId: row.version_id } : null;
 }
 
 export type PublishedRow = typeof kbPublished.$inferSelect;

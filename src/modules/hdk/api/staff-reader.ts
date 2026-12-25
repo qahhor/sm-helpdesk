@@ -7,6 +7,7 @@ import { consumeRateLimit, rateKey, type StaffContext } from '@/modules/hdc/api'
 import { articleByNumberTx, canEditSpaceTx, latestStaffArticlesTx, type ReaderArticle, type ReaderArticleCard, readerLinkTargetsTx, readerLocales, type ReaderPopularCard, type ReaderSection, type ReaderSpacePage, type ReaderTreeSpace, sectionByNumberTx, spacePageTx, staffTreeTx } from '../core/reader';
 import { listReleaseInput, releaseDetailTx, releaseInput, releaseListTx, type ReleaseSummary, type ReleaseView } from '../core/release-reader';
 import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
+import { spaceByCodeTx } from '../core/spaces';
 import { HdkError, parseOrThrow } from '../error';
 import type { KbArticleHit } from '../kb-search-types';
 import { SPACE_CODE_PATTERN } from '../pref';
@@ -35,7 +36,7 @@ const refInput = localeInput.extend({ ref: z.string().max(200) });
 const spaceInput = localeInput.extend({ code: z.string().regex(SPACE_CODE_PATTERN) });
 const treeInput = localeInput.extend({ openSection: z.int().positive().optional(), openSpace: z.string().regex(SPACE_CODE_PATTERN).optional() });
 const linksInput = localeInput.extend({ numbers: z.array(z.int().min(1).max(ARTICLE_LINK_MAX)).max(MAX_BLOCKS) });
-const searchInput = localeInput.extend({ q: z.string() });
+const searchInput = localeInput.extend({ q: z.string(), space: z.string().regex(SPACE_CODE_PATTERN).optional() });
 
 function actorOf(ctx: Staff): StaffActor {
   if (ctx?.actor?.type !== 'staff') throw new HdkError('forbidden');
@@ -119,14 +120,19 @@ export type StaffKbSearch = { status: 'short' } | { status: 'limited'; retryAfte
  * Поиск по тексту статей всех баз сотрудника (план HDK3, Б2). Тот же гибридный поиск, что у клиента, от актора
  * сотрудника. Запрос пишется в журнал поиска без имени (вид staff, зона agent): вопросы без ответа попадают в пробелы.
  */
-export async function staffKbSearch(ctx: Staff, input: { q: string; locale: Locale }): Promise<StaffKbSearch> {
+export async function staffKbSearch(ctx: Staff, input: { q: string; locale: Locale; space?: string }): Promise<StaffKbSearch> {
   const actor = actorOf(ctx);
   const data = parseOrThrow(searchInput, input);
+  // Отбор по базе (план HDK3, Е2): чужой или неизвестный код для сотрудника не существует, выдача пустая.
   const text = data.q.trim().slice(0, KB_SEARCH_QUERY_MAX);
   if (text.length < KB_SEARCH_QUERY_MIN) return { status: 'short' };
   const limit = await consumeRateLimit(rateKey('kb-search:user', actor.userId), KB_SEARCH_RATE);
   if (!limit.allowed) return { status: 'limited', retryAfterSec: limit.retryAfterSec };
-  const { articles } = await searchKb(actor, { text, locale: data.locale, limit: KB_SEARCH_LIMIT_MAX });
+  const only = data.space ? await withActor(actor, (tx) => spaceByCodeTx(tx, data.space!)) : null;
+  if (data.space && !only) return { status: 'found', items: [], logId: null };
+  const { articles } = await searchKb(actor, { text, locale: data.locale, limit: KB_SEARCH_LIMIT_MAX, ...(only ? { spaces: { only: [only.spaceId] } } : {}) });
+  // Уточнение по базе это тот же поиск: вторая строка журнала дала бы ложный пробел знаний.
+  if (only) return { status: 'found', items: articles, logId: null };
   const logId = await logSearch({ text, locale: data.locale, actorKind: 'staff', zone: 'agent', resultsCount: articles.length });
   return { status: 'found', items: articles, logId };
 }

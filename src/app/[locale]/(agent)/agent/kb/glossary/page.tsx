@@ -8,6 +8,7 @@ import { GLOSSARY_QUERY_MAX, type GlossaryTerm } from '@/modules/hdk/api/glossar
 import { listGlossary } from '@/modules/hdk/api/glossary';
 import { myLevels } from '@/modules/hdk/api/spaces';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
@@ -22,7 +23,6 @@ import { deleteGlossaryAction } from './actions';
 import { GlossaryForm, type GlossaryFormLabels } from './GlossaryForm';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
-import { Checkbox } from '@/ui/components/checkbox';
 
 export const generateMetadata = localizedTitle('agent.kb.glossary.title');
 
@@ -78,6 +78,7 @@ export default async function KbGlossaryPage({ searchParams }: { searchParams: P
     note: g('form.note'),
     noteHint: g('form.noteHint'),
     submit,
+    errors: { invalid_input: g('errors.invalid_input'), conflict: g('errors.conflict') },
   });
 
   return (
@@ -180,13 +181,7 @@ export default async function KbGlossaryPage({ searchParams }: { searchParams: P
                 </Link>
                 <form action={deleteGlossaryAction} className="flex flex-wrap items-center gap-3" data-testid="glossary-delete">
                   <input type="hidden" name="termId" value={editing.termId} />
-                  <label className="flex items-center gap-2 text-sm">
-                    <Checkbox name="confirm" required />
-                    {g('form.deleteConfirm')}
-                  </label>
-                  <SubmitButton variant="danger" size="small">
-                    {g('form.delete')}
-                  </SubmitButton>
+                  <ConfirmSubmit variant="danger" size="small" label={g('form.delete')} question={g('form.deleteQuestion')} confirm={g('form.deleteConfirm')} cancel={g('form.cancel')} />
                 </form>
               </div>
             </>

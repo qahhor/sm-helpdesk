@@ -21,6 +21,7 @@ import { listNotes } from '@/modules/hdk/api/staff-notes';
 import { articleTags, listTags } from '@/modules/hdk/api/tags';
 import { translationView } from '@/modules/hdk/api/translations';
 import { listActiveModules } from '@/modules/hdr/api';
+import { articlePlan } from '@/modules/hdk/api/article-plan';
 import { listStaffDirectory } from '@/modules/hdu/api';
 
 // Загрузка страницы статьи (аудит А8; планы HDK2, М19 и HDK3, А3): всё, чему нужна только сама статья, читается
@@ -36,7 +37,7 @@ export async function loadEditorPage(staff: StaffContext, state: SolutionEditorS
   const active = !state.archived;
   const linkNumbers = [...new Set(state.current.doc.blocks.flatMap((block) => (block.type === 'articleLink' ? [block.attrs.articleNumber] : [])))];
   const [
-    metrics, spaces, blocks, documentBlocks, tagRows, tagIds, notes, directory, followUpReviewers, flow, publicCopy, qualityOn, quality,
+    metrics, spaces, blocks, documentBlocks, tagRows, tagIds, notes, directory, plan, followUpReviewers, flow, publicCopy, qualityOn, quality,
     modules, links, bindings, side, sources, signatures, canBind, terms, lock,
   ] = await Promise.all([
     run(() => articleMetrics(staff, { articleIds: [state.articleId], periodDays: opts.period })),
@@ -47,6 +48,7 @@ export async function loadEditorPage(staff: StaffContext, state: SolutionEditorS
     original ? run(() => articleTags(staff, { number })) : [],
     run(() => listNotes(staff, { number })),
     run(() => listStaffDirectory(staff)),
+    run(() => articlePlan(staff, state.number)),
     // Второй сотрудник последующей проверки отката (находка B5, решение 0216): только у публикующего.
     state.canPublish && active ? run(() => followUpReviewersFor(staff, { number })) : [],
     run(() => reviewPage(staff, { number, locale })),
@@ -76,7 +78,7 @@ export async function loadEditorPage(staff: StaffContext, state: SolutionEditorS
   ]);
   return {
     metrics: metrics.get(state.articleId) ?? null,
-    spaces, blocks, documentBlocks, tagRows, tagIds, notes, directory, followUpReviewers, flow, publicCopy, qualityOn, quality,
+    spaces, blocks, documentBlocks, tagRows, tagIds, notes, directory, plan, followUpReviewers, flow, publicCopy, qualityOn, quality,
     modules, links, bindings, side, sources, signatures, canBind, terms, lock,
   };
 }

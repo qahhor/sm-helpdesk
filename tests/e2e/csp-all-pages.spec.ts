@@ -15,9 +15,9 @@ import { contextTokenUrl, HOST, HUB, openHost, useMockContextKeys, widgetFrame, 
 const NO_ID = '00000000-0000-7000-8000-000000000000';
 /**
  * Страницы статей, чья политика пускает кадр видео YouTube без cookie и Vimeo (решение 0209): решение клиента, решение
- * на рабочем месте и предпросмотр. Остальным страницам frame-src сайтов видео не даётся.
+ * на рабочем месте, предпросмотр и статья для чтения сотрудником (план HDK3, Б1). Остальным страницам frame-src сайтов видео не даётся.
  */
-const VIDEO_PAGE_ROUTES = new Set(['[locale]/(portal)/help/a/[ref]', '[locale]/(public)/kb/a/[ref]', '[locale]/(agent)/agent/solutions/[number]', '[locale]/(agent)/agent/solutions/[number]/preview']);
+const VIDEO_PAGE_ROUTES = new Set(['[locale]/(portal)/help/a/[ref]', '[locale]/(public)/kb/a/[ref]', '[locale]/(agent)/agent/kb/read/a/[ref]', '[locale]/(agent)/agent/solutions/[number]', '[locale]/(agent)/agent/solutions/[number]/preview']);
 const VIDEO_FRAME_SRC = 'frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com https://player.vimeo.com;';
 const STATE: Record<CspWho, string | undefined> = { guest: undefined, client: CLIENT_STATE, admin: storageStateOf('admin') };
 

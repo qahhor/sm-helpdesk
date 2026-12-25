@@ -3,10 +3,11 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { localizedTitle } from '@/i18n/page-metadata';
 import type { Locale } from '@/i18n/locales';
-import { PRODUCT_VERSION_PATTERN } from '@/modules/hdk/api/constants';
+import { groupReleaseItems, PRODUCT_VERSION_PATTERN } from '@/modules/hdk/api/constants';
 import { staffKbRelease } from '@/modules/hdk/api/staff-reader';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Card } from '@/ui/components/card';
+import { SectionTitle } from '@/ui/components/typography';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
 import { KbReadPage } from '../../_view/KbReadPage';
 
@@ -31,17 +32,21 @@ export default async function KbReadReleasePage({ params }: { params: Promise<{ 
     >
       <div className="flex max-w-prose flex-col gap-3">
         {release.intro && <p className="whitespace-pre-wrap" lang={release.locale}>{release.intro}</p>}
-        <ul className="flex flex-col gap-3">
-          {release.items.map((item, index) => (
-            <Card asChild key={index} className="p-3">
-              <li>
-                <p className="text-sm font-semibold text-secondary-foreground">{t(item.kind)}</p>
-                <p lang={item.locale} className="whitespace-pre-wrap wrap-anywhere">{item.text}</p>
-                {item.links.map((link) => <ReaderLink key={link.href} href={link.href} className="text-link underline underline-offset-2">{link.label}</ReaderLink>)}
-              </li>
-            </Card>
-          ))}
-        </ul>
+        {groupReleaseItems(release.items).map((group) => (
+          <section key={group.kind} aria-labelledby={`release-${group.kind}`} className="flex flex-col gap-2" data-kind={group.kind}>
+            <SectionTitle id={`release-${group.kind}`}>{t(group.kind)}</SectionTitle>
+            <ul className="flex flex-col gap-3">
+              {group.items.map((item, index) => (
+                <Card asChild key={index} className="p-3">
+                  <li>
+                    <p lang={item.locale} className="whitespace-pre-wrap wrap-anywhere">{item.text}</p>
+                    {item.links.map((link) => <ReaderLink key={link.href} href={link.href} className="text-link underline underline-offset-2">{link.label}</ReaderLink>)}
+                  </li>
+                </Card>
+              ))}
+            </ul>
+          </section>
+        ))}
       </div>
     </KbReadPage>
   );

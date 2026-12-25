@@ -36,6 +36,7 @@ export const KB_NAV = [
     items: [
       { key: 'spaces', href: '/agent/kb/spaces', min: 5 },
       { key: 'imports', href: '/agent/kb/imports', min: 5 },
+      { key: 'tags', href: '/agent/kb/tags', min: 5 },
       { key: 'links', href: '/agent/kb/links', min: 2 },
     ],
   },

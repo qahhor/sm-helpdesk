@@ -1,6 +1,8 @@
 import 'server-only';
 import { listReleaseInput, releaseInput, releaseDetailTx, releaseListTx } from '../core/release-reader';
 import { headers } from 'next/headers';
+import { cache } from 'react';
+import { listActiveModules } from '@/modules/hdr/api';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { type PublicActor, type SystemActor, withActor } from '@/db/with-actor';
@@ -11,21 +13,23 @@ import { consumeRateLimit, problemResponse, readSetting } from '@/modules/hdc/ap
 import { getBotCheck } from '@/security/bot-check';
 import { publishedByNumberTx } from '../core/articles';
 import { articleLocationsTx, type DiscoveryPage, llmsCopiesTx, releaseLocationsTx, sectionLocationsTx, type SpaceScope } from '../core/discovery';
-import { helpSiteByCodeTx, helpSiteOfSpaceCodeTx, helpSitesTx, type HelpSiteRow } from '../core/help-sites';
+import { activeDomain, helpSiteByCodeTx, helpSiteByDomainTx, helpSiteOfSpaceCodeTx, helpSitesTx, type HelpSiteRow } from '../core/help-sites';
+import { spaceTextsTx } from '../core/spaces';
+import { baseHostOf, shortSitePath, type SiteAddress, siteBaseUrl } from '../site-address';
 import { inBatches, indexHomes, type LlmsArticle, llmsFull, llmsIndex, siteSitemap } from '../discovery';
 import { markdownParts } from '../transfer/markdown';
 import { absoluteUrl, publicSitePath } from '../urls';
 import { addFeedbackTx } from '../core/feedback';
 import { type FeedItem, feedItemsTx } from '../core/feed';
 import { mediaByIdTx } from '../core/media';
-import { homeTx, publicPopularIdsTx, publicPopularTx, type ReaderArticle, readerAddressByIdTx, readerHasFileTx, type ReaderHome, readerLinkTargetsTx, type ReaderPopularCard, type ReaderSection } from '../core/reader';
+import { apiTreeTx, homeTx, type ReaderApiTree, type ReaderNav, readerNavTx, publicPopularIdsTx, publicPopularTx, type ReaderArticle, readerAddressByIdTx, readerHasFileTx, type ReaderHome, readerLinkTargetsTx, type ReaderPopularCard, type ReaderSection } from '../core/reader';
 import { type ReaderZone, resolveArticle, resolveSection } from './reader-pages';
 import { countHitTx, redirectByPathTx } from '../core/redirects';
 import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
 import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError, parseOrThrow } from '../error';
 import { buildReleaseRss, buildRss } from '../feed';
-import { ARTICLE_NUMBER_MAX, asPopularQueries, FEEDBACK_REASONS, HELP_SITE_CODE_PATTERN, KB_POPULAR_QUERIES_SETTING, PRODUCT_VERSION_PATTERN, READER_TYPES } from '../pref';
+import { ARTICLE_NUMBER_MAX, asPopularQueries, FEEDBACK_REASONS, HELP_SITE_CODE_PATTERN, KB_POPULAR_QUERIES_SETTING, PRODUCT_VERSION_PATTERN, READER_TYPES, type SiteFooterLink, type SiteHomeBlock } from '../pref';
 import type { HelpSiteAccent } from '../schema';
 import { parseSolutionRef } from '../slug';
 import { publicArticlePath, publicSectionPath } from '../urls';
@@ -42,6 +46,7 @@ import { streamMediaResponse } from './media';
 /** Посетитель без входа: без пользователя, организации и адреса. */
 const VISITOR: PublicActor = Object.freeze({ type: 'public' });
 
+export { siteBaseUrl } from '../site-address';
 export { discoveryResponse, indexHomes, languageLinks, languageSitemap, llmsIndex, SITEMAP_SIZE, sitemapIndex, sitemapParts } from '../discovery';
 export type { DiscoveryPage } from '../core/discovery';
 
@@ -62,8 +67,10 @@ export function publicDiscoveryPages() {
 // общие. Видимость справки решает политика под актором посетителя: пространство, не открытое посетителю, не найдено. ---
 
 /** Справка на странице: адрес главной, название на языке страницы и цвет полосы. */
-export type PublicSiteRef = { code: string; name: string; accent: HelpSiteAccent };
-export type PublicSiteHome = { site: PublicSiteRef & { description: string }; home: ReaderHome };
+export type PublicSiteRef = { code: string; name: string; accent: HelpSiteAccent; /** Свой домен, когда он работает (план HDK3, Д3). */ domain: string | null };
+export type PublicSiteHome = { site: PublicSiteRef & { description: string; homeBlocks: SiteHomeBlock[] }; home: ReaderHome;
+  /** План HDK3, В3: дерево методов базы "Документация API"; у справки null. */
+  api: ReaderApiTree | null };
 
 const siteCode = z.string().regex(HELP_SITE_CODE_PATTERN);
 const siteHomeInput = z.strictObject({ code: siteCode, locale: z.enum(LOCALES) });
@@ -78,14 +85,87 @@ export async function publicHelpSite(input: { code: string; locale: Locale }): P
     const home = await homeTx(tx, parsed.data.locale, site.spaceId);
     const space = home.spaces[0];
     if (!space) return null;
-    return { site: { code: site.code, name: space.name, description: space.description, accent: site.accent }, home };
+    return { site: { code: site.code, name: space.name, description: space.description, accent: site.accent, domain: activeDomain(site), homeBlocks: site.homeBlocks }, home, api: await apiTreeTx(tx, site.spaceId, parsed.data.locale) };
   });
 }
 
 /** Справка пространства статьи или раздела для полосы и крошек; общая справка: null. */
 async function siteOfSpace(spaceCode: string, name: string): Promise<PublicSiteRef | null> {
   const site = await withActor(VISITOR, (tx) => helpSiteOfSpaceCodeTx(tx, spaceCode));
-  return site ? { code: site.code, name, accent: site.accent } : null;
+  return site ? { code: site.code, name, accent: site.accent, domain: activeDomain(site) } : null;
+}
+
+/** Сайт базы на своём домене: что показать и где он. */
+export type PublicHostSite = PublicSiteRef & { footerLinks: SiteFooterLink[]; spaceCode: string };
+
+/** База, чей домен стоит в запросе; домена нет или база не открыта посетителю: null. */
+export async function publicSiteByHost(host: string): Promise<PublicHostSite | null> {
+  return withActor(VISITOR, async (tx) => {
+    const site = await helpSiteByDomainTx(tx, host);
+    if (!site) return null;
+    const names = (await spaceTextsTx(tx, [site.spaceId])).get(site.spaceId)?.names ?? {};
+    return { code: site.code, name: names.ru ?? site.code, accent: site.accent, domain: activeDomain(site), footerLinks: site.footerLinks, spaceCode: site.spaceCode };
+  });
+}
+
+export type PublicHost = {
+  /** Чужой узел, за которым нет открытой базы: страницы отвечают "не найдено". */
+  unknown: boolean;
+  /** База этого домена; на портале null. */
+  site: PublicHostSite | null;
+  /** Для ссылок в браузере; на портале null. */
+  address: SiteAddress | null;
+  /** Начало канонических адресов: домен базы или портал. */
+  base: string;
+  /** Адрес страницы на этом узле. */
+  path: (path: string) => string;
+};
+
+/**
+ * Узел запроса (план HDK3, Д4): портал или домен базы. Из заголовков берётся только Host, соответствие "домен - база"
+ * читается из базы на каждый запрос. Вне запроса (задачи, тесты) это портал.
+ */
+export const publicHost = cache(async (): Promise<PublicHost> => {
+  const portal = getEnv().HUB_URL;
+  let header: string | null = null;
+  try {
+    header = (await headers()).get('host');
+  } catch (error) {
+    // Вне запроса узла нет; прерывание сборки страницы Next.js пробрасывается дальше.
+    if (error instanceof Error && 'digest' in error) throw error;
+  }
+  const host = baseHostOf(header, getEnv().HUB_DOMAIN);
+  if (!host) return { unknown: false, site: null, address: null, base: portal, path: (path) => path };
+  const site = await publicSiteByHost(host);
+  const base = siteBaseUrl(portal, host);
+  if (!site) return { unknown: true, site: null, address: null, base, path: (path) => path };
+  const address = { code: site.code, portal };
+  return { unknown: false, site, address, base, path: (path) => shortSitePath(path, address) };
+});
+
+/**
+ * Страница статьи или раздела на этом узле. На домене базы видны только её статьи; на портале статья базы со своим
+ * работающим доменом перенаправляет на него: у страницы один адрес.
+ */
+async function onThisHost<T extends { kind: string }>(found: (T & { site: PublicSiteRef | null }) | null, path: () => string): Promise<(T & { site: PublicSiteRef | null }) | ReaderMoved | null> {
+  if (!found) return null;
+  const host = await publicHost();
+  if (host.unknown) return null;
+  if (host.site) return found.site?.code === host.site.code ? found : null;
+  if (!found.site?.domain) return found;
+  const portal = getEnv().HUB_URL;
+  return { kind: 'moved', to: absoluteUrl(siteBaseUrl(portal, found.site.domain), shortSitePath(path(), { code: found.site.code, portal })) };
+}
+const movedHere = async (found: ReaderMoved): Promise<ReaderMoved | null> => {
+  const host = await publicHost();
+  return host.unknown ? null : { ...found, to: host.path(found.to) };
+};
+
+/** Адреса сайта базы: на работающем домене короткие, иначе на портале. */
+function siteUrls(site: HelpSiteRow): { base: string; path: (path: string) => string } {
+  const portal = getEnv().HUB_URL;
+  const domain = activeDomain(site);
+  return domain ? { base: siteBaseUrl(portal, domain), path: (path) => shortSitePath(path, { code: site.code, portal }) } : { base: portal, path: (path) => path };
 }
 
 /** Страницы карты отдельной справки: её главная на каждом языке, разделы и статьи её пространства. */
@@ -104,7 +184,9 @@ async function siteDiscovery(code: string): Promise<{ site: HelpSiteRow; pages: 
 /** sitemap.xml отдельной справки (/sites/{code}/sitemap.xml): только её страницы. Справки нет: null. */
 export async function publicSiteSitemap(code: string): Promise<string | null> {
   const found = await siteDiscovery(code);
-  return found ? siteSitemap(getEnv().HUB_URL, found.pages) : null;
+  if (!found) return null;
+  const { base, path } = siteUrls(found.site);
+  return siteSitemap(base, found.pages.map((page) => ({ ...page, path: path(page.path) })));
 }
 
 /** llms.txt отдельной справки (/sites/{code}/llms.txt): главная, разделы и статьи только её пространства. */
@@ -113,16 +195,17 @@ export async function publicSiteLlms(code: string): Promise<string | null> {
   if (!found) return null;
   const rows = await withActor(VISITOR, (tx) => llmsCopiesTx(tx, { only: [found.site.spaceId] }));
   const name = (await publicHelpSite({ code, locale: 'ru' }))?.site.name ?? code;
+  const { base, path } = siteUrls(found.site);
   return llmsIndex(
-    getEnv().HUB_URL,
-    { sections: found.sections, articles: rows.map((row) => ({ locale: row.locale, path: publicArticlePath(row.locale, row.number, row.slug), title: row.title, summary: row.summary })) },
-    { title: name, homePath: (locale: Locale) => publicSitePath(locale, code) },
+    base,
+    { sections: found.sections.map((section) => ({ ...section, path: path(section.path) })), articles: rows.map((row) => ({ locale: row.locale, path: path(publicArticlePath(row.locale, row.number, row.slug)), title: row.title, summary: row.summary })) },
+    { title: name, homePath: (locale: Locale) => path(publicSitePath(locale, code)) },
   );
 }
 
-/** Адреса отдельных справок для robots.txt и индекса карт сайта. */
+/** Адреса отдельных справок для robots.txt и индекса карт сайта портала. У базы на своём домене карта стоит на нём. */
 export async function publicSiteCodes(): Promise<string[]> {
-  return withActor(VISITOR, async (tx) => (await helpSitesTx(tx)).map((site) => site.code));
+  return withActor(VISITOR, async (tx) => (await helpSitesTx(tx)).filter((site) => !activeDomain(site)).map((site) => site.code));
 }
 
 const viewInput = z.strictObject({ number: z.int().positive().max(ARTICLE_NUMBER_MAX), locale: z.enum(LOCALES) });
@@ -193,6 +276,34 @@ export function publicLocations(input: unknown) {
     return releaseLocationsTx(tx, target.version);
   });
 }
+
+const navInput = z.strictObject({ space: z.string().max(40), section: z.number().int().positive().nullable(), locale: z.enum(LOCALES) });
+
+/** Дерево справки у статьи и раздела (план HDK3, Е1): только разделы и статьи, видимые посетителю. */
+export async function publicNav(input: z.input<typeof navInput>): Promise<ReaderNav | null> {
+  const parsed = navInput.safeParse(input);
+  return parsed.success ? withActor(VISITOR, (tx) => readerNavTx(tx, parsed.data)) : null;
+}
+
+/** Отдельные справки для общей главной (план HDK3, Е3): название, описание и адрес главной. */
+export async function publicSites(locale: Locale): Promise<{ code: string; name: string; description: string; href: string }[]> {
+  return withActor(VISITOR, async (tx) => {
+    const sites = await helpSitesTx(tx);
+    const texts = await spaceTextsTx(tx, sites.map((site) => site.spaceId));
+    return sites.map((site) => {
+      const { names = {}, descriptions = {} } = texts.get(site.spaceId) ?? {};
+      const { base, path } = siteUrls(site);
+      return { code: site.code, name: names[locale] ?? names.ru ?? site.code, description: descriptions[locale] ?? descriptions.ru ?? '', href: activeDomain(site) ? absoluteUrl(base, path(publicSitePath(locale, site.code))) : publicSitePath(locale, site.code) };
+    });
+  });
+}
+
+/** Модули выпусков для отбора: только те, что есть в списке. */
+export async function publicReleaseModules(locale: Locale, ids: readonly string[]): Promise<{ moduleId: string; name: string }[]> {
+  return (await listActiveModules(VISITOR, locale)).filter((item) => ids.includes(item.moduleId)).map(({ moduleId, name }) => ({ moduleId, name }));
+}
+
+export { filterReleases, releaseFilterOf } from '../release-filter';
 
 export async function publicReleases(input: unknown) {
   const parsed = listReleaseInput.safeParse(input);
@@ -342,9 +453,10 @@ export async function publicPopular(input: { locale: Locale; site?: string }): P
 export async function publicSection(input: { ref: string; locale: Locale }): Promise<(ReaderSection & { site: PublicSiteRef | null }) | ReaderMoved | null> {
   const parsed = refInput.safeParse(input);
   if (!parsed.success) return null;
-  const found = await resolveSection(PUBLIC_ZONE, parsed.data.ref, parsed.data.locale);
-  if (found?.kind !== 'section') return found;
-  return { ...found, site: await siteOfSpace(found.space.code, found.space.name) };
+  const { ref, locale } = parsed.data;
+  const found = await resolveSection(PUBLIC_ZONE, ref, locale);
+  if (found?.kind !== 'section') return found ? movedHere(found) : null;
+  return onThisHost({ ...found, site: await siteOfSpace(found.space.code, found.space.name) }, () => publicSectionPath(locale, found.number, found.slug));
 }
 
 /**
@@ -358,38 +470,38 @@ export async function publicArticlePage(input: { ref: string; locale: Locale }):
   if (!parsed.success) return null;
   const { ref, locale } = parsed.data;
   const found = await resolveArticle(PUBLIC_ZONE, ref, locale);
-  if (found?.kind === 'article') return { ...found, site: await siteOfSpace(found.space.code, found.space.name) };
-  if (found?.kind !== 'archived') return found;
-  return found.replacement ? { kind: 'moved', to: publicArticlePath(locale, found.replacement.number, found.replacement.slug) } : null;
+  if (found?.kind === 'article') return onThisHost({ ...found, site: await siteOfSpace(found.space.code, found.space.name) }, () => publicArticlePath(locale, found.number, found.slug));
+  if (found?.kind !== 'archived') return found ? movedHere(found) : null;
+  return found.replacement ? movedHere({ kind: 'moved', to: publicArticlePath(locale, found.replacement.number, found.replacement.slug) }) : null;
 }
 
 const linksInput = z.strictObject({ numbers: z.array(z.int().min(1).max(ARTICLE_LINK_MAX)).max(MAX_BLOCKS), locale: z.enum(LOCALES) });
 
 export async function publicMarkdown(ref: string, locale: Locale, notes: { machine: string; outdated: string; original: (locale: Locale) => string }) {
   const row = await publicArticlePage({ ref, locale });
-  const base = getEnv().HUB_URL;
+  const { base, path: here } = await publicHost();
   if (row?.kind === 'moved') {
     const target = await publicArticlePage({ ref: row.to.slice(row.to.lastIndexOf('/') + 1), locale });
     if (target?.kind === 'article') {
-      const path = publicArticlePath(target.locale, target.number, target.slug);
+      const path = here(publicArticlePath(target.locale, target.number, target.slug));
       return new Response(null, { status: 308, headers: { Location: absoluteUrl(base, path + '.md'), 'Cache-Control': 'no-store' } });
     }
   }
   if (row?.kind !== 'article') return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-  const address = absoluteUrl(base, publicArticlePath(row.locale, row.number, row.slug));
+  const address = absoluteUrl(base, here(publicArticlePath(row.locale, row.number, row.slug)));
   if (row.isFallback) return new Response(null, { status: 307, headers: { Location: address + '.md', 'Cache-Control': 'no-store' } });
   const numbers = row.doc.blocks.flatMap(block => block.type === 'articleLink' ? [block.attrs.articleNumber] : []);
   const links = await publicArticleLinks({ numbers, locale });
   const { text } = markdownParts({
     scope: 'article', locale, title: row.title, images: {},
     articles: [{ ...row, url: address, sections: row.crumbs.map(c => c.name), publishedOn: row.publishedOn.toISOString() }],
-    articleLinks: Object.fromEntries([...links].map(([n, target]) => [String(n), absoluteUrl(base, target.href)])),
+    articleLinks: Object.fromEntries([...links].map(([n, target]) => [String(n), /^https?:/.test(target.href) ? target.href : absoluteUrl(base, target.href)])),
   }, file => address + '/files/' + file);
   let body = text;
   if (row.isMachine || row.isOutdated) {
     const original = await publicCopyPath({ number: row.number, locale: row.originalLocale });
     const note = [row.isMachine ? notes.machine : '', row.isOutdated ? notes.outdated : '',
-      original ? '[' + notes.original(row.originalLocale) + '](<' + absoluteUrl(base, original) + '>)' : ''].filter(Boolean).join(' ');
+      original ? '[' + notes.original(row.originalLocale) + '](<' + absoluteUrl(base, here(original)) + '>)' : ''].filter(Boolean).join(' ');
     body = text.replace('\n', () => '\n\n> ' + note + '\n');
   }
   return new Response(body + '\n', { headers: { 'Content-Type': 'text/markdown; charset=utf-8',
@@ -406,7 +518,12 @@ export async function publicArticleLinks(input: unknown): Promise<Map<number, { 
   if (!parsed.success) throw new HdkError('invalid_input');
   const { numbers, locale } = parsed.data;
   const targets = await withActor(VISITOR, (tx) => readerLinkTargetsTx(tx, numbers, locale));
-  return new Map([...targets].map(([number, target]) => [number, { title: target.title, href: publicArticlePath(locale, number, target.slug) }]));
+  // На домене базы статья другой базы открывается через портал: там известно, где она живёт.
+  const host = await publicHost();
+  return new Map([...targets].map(([number, target]) => {
+    const path = publicArticlePath(locale, number, target.slug);
+    return [number, { title: target.title, href: !host.site ? path : target.spaceCode === host.site.spaceCode ? host.path(path) : absoluteUrl(getEnv().HUB_URL, path) }];
+  }));
 }
 
 const fileInput = z.strictObject({ ref: z.string().max(200), fileId: z.uuid() });
@@ -475,7 +592,11 @@ async function redirectTarget(row: { toArticleId: string | null; toPath: string 
 export async function publicFeed(input: { locale: Locale }): Promise<FeedItem[]> {
   const parsed = localeInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
-  return withActor(VISITOR, async (tx) => feedItemsTx(tx, parsed.data.locale, undefined, await mainScopeTx(tx)));
+  const { site } = await publicHost();
+  return withActor(VISITOR, async (tx) => {
+    const own = site ? await helpSiteByCodeTx(tx, site.code) : null;
+    return feedItemsTx(tx, parsed.data.locale, undefined, own ? { only: [own.spaceId] } : await mainScopeTx(tx));
+  });
 }
 
 /**
@@ -488,8 +609,10 @@ export async function publicFeedResponse(input: { locale: string }, channel: { t
   const texts = feedChannelInput.safeParse(channel);
   if (!parsed.success || !texts.success) return problemResponse(404, 'not_found');
   const { locale } = parsed.data;
+  const host = await publicHost();
+  if (host.unknown) return problemResponse(404, 'not_found');
   const items = await publicFeed({ locale });
-  const xml = buildRss({ base: getEnv().HUB_URL, locale, ...texts.data }, items);
+  const xml = buildRss({ base: host.base, locale, ...texts.data, path: host.path }, items);
   return new Response(xml, { status: 200, headers: { 'content-type': 'application/rss+xml; charset=utf-8' } });
 }
 
@@ -541,7 +664,11 @@ const kbSuggestInput = z.strictObject({ prefix: z.string().max(KB_SEARCH_QUERY_M
  * Пространства поиска открытой справки (EXT1-4d): site задан, только её пространство (справки нет: null, пустая
  * выдача); не задан, общая справка без отдельных справок.
  */
-async function searchScope(site: string | undefined): Promise<SpaceScope | null> {
+async function searchScope(asked: string | undefined): Promise<SpaceScope | null> {
+  // На домене базы поиск и ответ Теза идут только по ней, что бы ни стояло в запросе.
+  const host = await publicHost();
+  if (host.unknown) return null;
+  const site = host.site?.code ?? asked;
   return withActor(VISITOR, async (tx) => {
     const sites = await helpSitesTx(tx);
     if (!site) return { except: sites.map((row) => row.spaceId) };
@@ -634,7 +761,7 @@ export async function publicAskQuestion(input: unknown, guard: { rateKey: string
   // Короткий предел адреса до проверки "не робот": каждая проверка это запрос к сервису Cloudflare (находка B-M3).
   // Неудачная проверка расходует место предела, как и вопрос.
   if (!(await consumeRateLimit(`${who.data.rateKey}:short`, KB_ANSWER_PUBLIC_RATE)).allowed) return { status: 'limited', articles: [] };
-  if ((await getBotCheck().verify(who.data.botToken, who.data.ip ?? null)) !== 'passed') return { status: 'bot_check', articles: [] };
+  if ((await getBotCheck().verify(who.data.botToken, who.data.ip ?? null, (await publicHost()).address ? baseHostOf((await headers()).get('host'), getEnv().HUB_DOMAIN) ?? undefined : undefined)) !== 'passed') return { status: 'bot_check', articles: [] };
   if (!(await consumeRateLimit(`${who.data.rateKey}:day`, KB_ANSWER_PUBLIC_DAY_RATE)).allowed) return { status: 'limited', articles: [] };
   const spend = await publicAnswerSpend(SYSTEM);
   if (spend.spentUsd >= spend.budgetUsd) return { status: 'limited', articles: [] };

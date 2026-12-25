@@ -10,7 +10,11 @@ import { publicIndexingOf } from '@/security/indexing';
 vi.mock('next-intl/middleware', () => ({ default: () => (request: NextRequest) => NextResponse.next({ request: { headers: request.headers } }) }));
 const env = { HUB_URL: 'https://hub.example.test', PUBLIC_INDEXING: true };
 vi.mock('@/env', async (actual) => ({ ...(await actual<typeof import('@/env')>()), getEnv: () => env }));
+// Узел запроса (план HDK3, Д5): портал, домен базы или чужой узел без базы.
+const portal = { unknown: false, site: null as { code: string } | null, base: 'https://hub.example.test' };
+let host = portal;
 vi.mock('@/modules/hdk/api/public', () => ({
+  publicHost: async () => host,
   absoluteUrl: (base: string, path: string) => base + path,
   discoveryResponse: (body: string, mime: string) => new Response(body, { headers: { 'Content-Type': mime + '; charset=utf-8', 'Cache-Control': 'no-store' } }),
   publicSiteCodes: async () => ['partners'],
@@ -76,5 +80,16 @@ test('proxy: pages get X-Robots-Tag noindex, nofollow only when indexing is off'
   for (const path of paths) {
     const response = await proxy(new NextRequest(`http://localhost:3100${path}`));
     expect(response.headers.get('X-Robots-Tag'), path).toBe('noindex, nofollow');
+  }
+});
+
+test('robots.txt на домене базы: открыт целиком, карта своя; чужой узел: 404', async () => {
+  try {
+    host = { unknown: false, site: { code: 'partners' }, base: 'https://docs.example.test' };
+    expect(await (await robots.GET()).text()).toBe('User-agent: *\nDisallow: /api/\nAllow: /\nSitemap: https://docs.example.test/sitemap.xml\n');
+    host = { unknown: true, site: null, base: 'https://nobody.example.test' };
+    expect((await robots.GET()).status).toBe(404);
+  } finally {
+    host = portal;
   }
 });

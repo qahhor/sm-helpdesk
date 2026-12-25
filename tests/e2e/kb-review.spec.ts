@@ -225,7 +225,8 @@ test('publisher publishes an urgent edit of a published article choosing a secon
   // Без второго сотрудника не публикуется.
   await expect(review.getByRole('button', { name: 'Опубликовать' })).toBeDisabled();
   await expect(review.getByLabel('Последующая проверка').locator('option').first()).toHaveText('Выберите сотрудника');
-  await review.getByLabel('Последующая проверка').selectOption({ index: 1 });
+  const [second] = await dbRows<{ id: string }>(`select id::text as id from auth."user" where email = $1`, [staffAccount('care').email]);
+  await review.getByLabel('Последующая проверка').selectOption(second!.id);
   await review.getByRole('button', { name: 'Опубликовать' }).click();
   await page.getByTestId('publish-changes').getByRole('button', { name: 'Подтвердить публикацию' }).click();
   // Страница открывается заново с версией 2: "Решение опубликовано." уже было после первой публикации.
@@ -237,6 +238,17 @@ test('publisher publishes an urgent edit of a published article choosing a secon
       [number],
     );
   expect(await followUp()).toEqual([{ kind: 'follow_up', state: 'requested', is_urgent: true }]);
+  // План HDK3, Ж1: проверку закрывает второй сотрудник кнопкой, у публиковавшего её нет.
+  await page.goto(`/ru/agent/kb/review/${number}`);
+  await expect(page.getByTestId('review-follow-up')).toHaveCount(0);
+  const secondContext = await browser.newContext({ storageState: storageStateOf('care') });
+  const checker = await secondContext.newPage();
+  await checker.goto(`/ru/agent/kb/review/${number}`);
+  await checker.getByTestId('review-follow-up').getByRole('button', { name: 'Проверено' }).click();
+  await expect(main(checker).locator('[data-focus-notice]')).toContainText('Проверка закрыта.');
+  await expect(checker.getByTestId('review-follow-up')).toHaveCount(0);
+  expect((await followUp())[0]!.state).not.toBe('requested');
+  await secondContext.close();
   await context.close();
 });
 
@@ -357,6 +369,10 @@ test('publisher types a date on the review page: the mode switches to "by date" 
   await expect(notice).toContainText(`Публикация назначена на ${formatDateTime(at, 'ru')}`);
   await expect(flow).toHaveAttribute('data-state', 'scheduled');
   expect(await publishedCount(number)).toBe(0);
+  // План HDK3, Ж1: дату можно отменить, версия снова утверждённая.
+  await flow.getByRole('button', { name: 'Отменить дату' }).click();
+  await expect(notice).toContainText('Публикация по дате отменена.');
+  await expect(flow).toHaveAttribute('data-state', 'approved');
   await context.close();
 });
 

@@ -42,10 +42,14 @@ import {
   spaceTextsTx,
   updateSpaceTx,
 } from '../core/spaces';
-import { deleteHelpSiteTx, helpSiteOfSpaceCodeTx, upsertHelpSiteTx } from '../core/help-sites';
+import { deleteHelpSiteTx, type HelpSiteRow, helpSiteOfSpaceCodeTx, helpSitesTx, setSiteDomainTx, upsertHelpSiteTx } from '../core/help-sites';
+import { getDomainProbe } from '../domain';
+import { normalizeSiteDomain } from '../site-address';
+import { getEnv } from '@/env';
+import { solutionSlug } from '../slug';
 import { HdkError, mapDbError, parseOrThrow } from '../error';
 import { policyFormSchema, policyFromForm, reviewPeriodSchema } from '../policy';
-import { type ApprovalPolicy, HELP_SITE_ACCENTS, type HelpSiteAccent, kbArticles } from '../schema';
+import { type ApprovalPolicy, HELP_SITE_ACCENTS, kbArticles } from '../schema';
 import {
   APPROVAL_STEPS_MAX,
   defaultApprovalPolicy,
@@ -56,9 +60,14 @@ import {
   type KbSpaceRole,
   READER_TYPES,
   SPACE_AUDIENCES,
+  SPACE_KINDS,
+  type SpaceKind,
   SPACE_CODE_PATTERN,
   SPACE_CODES,
   HELP_SITE_CODE_PATTERN,
+  SITE_FOOTER_LINKS_MAX,
+  SITE_HOME_BLOCKS,
+  type SiteDomainStatus,
   SECTION_DESCRIPTION_MAX,
   SPACE_DESCRIPTION_MAX,
   SPACE_NAME_MAX,
@@ -84,6 +93,7 @@ export type SpaceSummary = {
   /** Уровень сотрудника в пространстве (app.kb_level). */
   level: number;
   names: Names;
+  kind: SpaceKind;
 };
 
 export type SpaceDetail = SpaceSummary & {
@@ -115,6 +125,9 @@ function requireStaff(ctx: StaffContext): void {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
 }
 
+/** Новую базу заводит администратор портала. */
+export const canCreateSpace = (ctx: StaffContext): boolean => ctx.actor.type === 'staff' && ctx.actor.staffRole === 'admin';
+
 function requireFresh(ctx: StaffContext): void {
   requireStaff(ctx);
   if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdkError('stale_session');
@@ -135,6 +148,8 @@ const saveSpaceInput = z
     names,
     descriptions: z.strictObject({ ru: description.optional(), uz: description.optional(), en: description.optional() }).optional(),
     maxAudience: z.enum(SPACE_AUDIENCES),
+    // Вид задаётся при создании и больше не меняется: статьи методов собраны из спецификации (план HDK3, часть В).
+    kind: z.enum(SPACE_KINDS).optional(),
     // finalRoles и notifyEmail (веха K2, миграция 0161): не переданы, остаются прежними; пустой список ролей снимает
     // условие последнего шага.
     approvalPolicy: z
@@ -199,7 +214,7 @@ export async function listSpaces(ctx: StaffContext): Promise<SpaceSummary[]> {
 }
 
 function summary(space: SpaceRow, level: number, spaceNames: Names): SpaceSummary {
-  return { spaceId: space.spaceId, code: space.code, maxAudience: space.maxAudience, isDefault: space.isDefault, position: space.position, level, names: spaceNames };
+  return { spaceId: space.spaceId, code: space.code, maxAudience: space.maxAudience, isDefault: space.isDefault, position: space.position, level, names: spaceNames, kind: space.kind };
 }
 
 /** Уровни сотрудника по кодам видимых ему пространств. */
@@ -269,18 +284,19 @@ export async function saveSpace(ctx: StaffContext, input: unknown): Promise<{ sp
       const existing = await spaceByCodeTx(tx, data.code);
       const policy = data.approvalPolicy ? mergePolicy(existing?.approvalPolicy ?? null, data.approvalPolicy) : undefined;
       if (!existing) {
-        if (ctx.actor.staffRole !== 'admin') throw new HdkError('forbidden');
+        if (!canCreateSpace(ctx)) throw new HdkError('forbidden');
         const spaceId = await insertSpaceTx(tx, {
           code: data.code,
           maxAudience: data.maxAudience,
           approvalPolicy: policy ?? defaultApprovalPolicy(data.maxAudience),
           position: data.position ?? (await nextSpacePositionTx(tx)),
+          kind: data.kind ?? 'help',
         });
         await saveSpaceTextsTx(tx, spaceId, data.names, data.descriptions);
         // Уровни ролей как у пространства по умолчанию с той же аудиторией (ТЗ 18.5, решение 0211).
         const levels = defaultRoleLevels(data.maxAudience);
         for (const role of KB_SPACE_ROLES) await setLevelTx(tx, spaceId, { role }, levels[role]);
-        await writeAudit(tx, { action: 'kb.space_created', objectType: 'kb_space', objectId: spaceId, diff: { code: data.code, maxAudience: data.maxAudience } });
+        await writeAudit(tx, { action: 'kb.space_created', objectType: 'kb_space', objectId: spaceId, diff: { code: data.code, maxAudience: data.maxAudience, kind: data.kind ?? 'help' } });
         return { spaceId, created: true };
       }
       if ((await levelTx(tx, existing.spaceId)) < KB_LEVEL_MAX) throw new HdkError('forbidden');
@@ -309,6 +325,82 @@ export async function saveSpace(ctx: StaffContext, input: unknown): Promise<{ sp
     // 23514: статьи шире новой аудитории (app.hdk_spaces_audience_guard) или ограничение статьи.
     mapSpaceDbError(error, ['23514']);
   }
+}
+
+/**
+ * Свой домен сайта базы (план HDK3, Д3): управляющий базой со свежим входом. Новый домен ждёт запись DNS, null снимает
+ * домен. Занятый другой базой: conflict; не поддомен, адрес портала или база без сайта: invalid_input.
+ */
+export async function saveSiteDomain(ctx: StaffContext, input: unknown): Promise<{ domain: string | null; status: SiteDomainStatus | null }> {
+  requireStaff(ctx);
+  const data = parseOrThrow(z.strictObject({ code, domain: z.string().max(300).nullable() }), input);
+  requireFresh(ctx);
+  const domain = data.domain === null ? null : normalizeSiteDomain(data.domain, getEnv().HUB_DOMAIN);
+  if (data.domain !== null && !domain) throw new HdkError('invalid_input');
+  try {
+    return await withActor(ctx.actor, async (tx) => {
+      const space = await spaceAtTx(tx, data.code, KB_LEVEL_MAX);
+      const site = await helpSiteOfSpaceCodeTx(tx, data.code);
+      if (!site) throw new HdkError('invalid_input');
+      if (site.domain === domain) return { domain, status: site.domainStatus };
+      const status = domain ? 'dns' : null;
+      await setSiteDomainTx(tx, site.siteId, { domain, status, checked: false });
+      await writeAudit(tx, { action: 'kb.site_domain_changed', objectType: 'kb_space', objectId: space.spaceId, diff: { code: data.code, from: site.domain, to: domain } });
+      return { domain, status };
+    });
+  } catch (error) {
+    if (error instanceof HdkError) throw error;
+    mapSpaceDbError(error, ['23505']);
+  }
+}
+
+/** Кнопка "Проверить": портал открывает сайт по домену и записывает состояние. Уровень 5. */
+export async function checkSiteDomain(ctx: StaffContext, input: unknown): Promise<SiteDomainStatus> {
+  requireStaff(ctx);
+  const data = parseOrThrow(z.strictObject({ code }), input);
+  const read = (tx: Tx) => spaceAtTx(tx, data.code, KB_LEVEL_MAX).then((space) => helpSiteOfSpaceCodeTx(tx, data.code).then((site) => ({ space, site })));
+  const before = await withActor(ctx.actor, read);
+  const domain = before.site?.domain;
+  if (!domain) throw new HdkError('invalid_input');
+  // Запрос в сеть вне транзакции: соединение с базой на это время не держится.
+  const status = await getDomainProbe().check(domain, before.site!.code, getEnv().HUB_URL);
+  await withActor(ctx.actor, async (tx) => {
+    const { space, site } = await read(tx);
+    // Пока шла проверка, домен сменили: её итог относится к прежнему.
+    if (!site || site.domain !== domain) throw new HdkError('conflict');
+    await setSiteDomainTx(tx, site.siteId, { domain, status, checked: true });
+    if (site.domainStatus !== status) await writeAudit(tx, { action: 'kb.site_domain_checked', objectType: 'kb_space', objectId: space.spaceId, diff: { code: data.code, domain, from: site.domainStatus, to: status } });
+  });
+  return status;
+}
+
+const newBaseInput = z.strictObject({
+  names,
+  audience: z.enum(SPACE_AUDIENCES),
+  kind: z.enum(SPACE_KINDS),
+  /** Свой адрес латиницей; не задан: собирается из названия. */
+  address: z.string().regex(HELP_SITE_CODE_PATTERN).optional(),
+});
+
+/**
+ * Новая база по четырём ответам мастера (план HDK3, Д1): название, кто читает, что внутри, адрес. Код пространства,
+ * уровни ролей и правило согласования ставятся как у новой базы этой аудитории, открытая база сразу получает свой адрес
+ * сайта. Занятое название получает номер, занятый свой адрес: conflict.
+ */
+export async function createKnowledgeBase(ctx: StaffContext, input: unknown): Promise<{ code: string }> {
+  requireStaff(ctx);
+  const data = parseOrThrow(newBaseInput, input);
+  requireFresh(ctx);
+  const taken = await withActor(ctx.actor, async (tx) => new Set([...(await spacesTx(tx)).map((space) => space.code), ...(await helpSitesTx(tx)).map((site) => site.code.replaceAll('-', '_'))]));
+  // Адрес сайта короче кода базы: одно слово годится обоим (2-26 знаков и место под номер).
+  const base = (data.address ?? (solutionSlug(data.names.ru).replace(/^[^a-z]+/, '').slice(0, 26).replace(/-+$/, '') || 'base')).replaceAll('-', '_');
+  const free = (candidate: string) => candidate.length > 1 && !taken.has(candidate) && HELP_SITE_CODE_PATTERN.test(candidate.replaceAll('_', '-'));
+  if (data.address && !free(base)) throw new HdkError('conflict');
+  const spaceCode = free(base) ? base : Array.from({ length: 98 }, (_, index) => `${base}_${index + 2}`).find(free);
+  if (!spaceCode) throw new HdkError('conflict');
+  await saveSpace(ctx, { code: spaceCode, names: data.names, maxAudience: data.audience, kind: data.kind });
+  if (data.audience === 'public') await saveHelpSite(ctx, { code: spaceCode, site: { code: spaceCode.replaceAll('_', '-'), accent: 'brand' } });
+  return { code: spaceCode };
 }
 
 /** Уровень роли в пространстве. Запись роли admin неизменна (и триггер базы). */
@@ -602,11 +694,17 @@ export async function saveSpaceSettings(ctx: StaffContext, input: unknown): Prom
 // --- EXT1-4d: отдельная справка пространства (KX-2; миграция 0327, решение 0347). Заводит и меняет менеджер
 // пространства (уровень 5), только у открытого пространства. Журнал kb.help_site_changed: прежнее и новое значение. ---
 
-export type HelpSiteSettings = { code: string; accent: HelpSiteAccent };
+export type HelpSiteSettings = Pick<HelpSiteRow, 'code' | 'accent' | 'domain' | 'domainStatus' | 'domainCheckedOn' | 'homeBlocks' | 'footerLinks'>;
+
+const footerLink = z.strictObject({ label: z.string().trim().min(1).max(60), url: z.url({ protocol: /^https$/ }).max(500) });
 
 const helpSiteInput = z.strictObject({
   code,
-  site: z.strictObject({ code: z.string().regex(HELP_SITE_CODE_PATTERN), accent: z.enum(HELP_SITE_ACCENTS) }).nullable(),
+  site: z.strictObject({ code: z.string().regex(HELP_SITE_CODE_PATTERN), accent: z.enum(HELP_SITE_ACCENTS),
+    // Оформление (план HDK3, Д2): не передано, остаётся прежним. Значения только из списка, адреса только https.
+    homeBlocks: z.array(z.enum(SITE_HOME_BLOCKS)).max(SITE_HOME_BLOCKS.length).refine((list) => new Set(list).size === list.length).optional(),
+    footerLinks: z.array(footerLink).max(SITE_FOOTER_LINKS_MAX).optional(),
+  }).nullable(),
 });
 
 /** Справка пространства для экрана настроек; нет справки или не видно: null. */
@@ -615,7 +713,9 @@ export async function helpSiteOfSpace(ctx: StaffContext, input: unknown): Promis
   const data = parseOrThrow(z.strictObject({ code }), input);
   return withActor(ctx.actor, async (tx) => {
     const site = await helpSiteOfSpaceCodeTx(tx, data.code);
-    return site ? { code: site.code, accent: site.accent } : null;
+    if (!site) return null;
+    const { code: siteCode, accent, domain, domainStatus, domainCheckedOn, homeBlocks, footerLinks } = site;
+    return { code: siteCode, accent, domain, domainStatus, domainCheckedOn, homeBlocks, footerLinks };
   });
 }
 

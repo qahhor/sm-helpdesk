@@ -73,6 +73,7 @@ async function addTermAndReplace(browser: Browser): Promise<void> {
   await page.keyboard.press('End');
   await page.keyboard.type(' по ссылке.');
   await page.keyboard.press('Enter');
+  await page.getByRole('toolbar', { name: 'Оформление текста' }).getByRole('button', { name: 'Ещё', exact: true }).click();
   await page.getByRole('button', { name: 'Текст ошибки или код' }).click();
   await page.keyboard.type(`select * from ${VARIANT}`);
   await expect(saveStatus(page)).toHaveText(/Сохранено в/, { timeout: 15_000 });

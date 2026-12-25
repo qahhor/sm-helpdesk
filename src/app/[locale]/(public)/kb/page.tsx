@@ -1,8 +1,8 @@
 import { getLocale, getTranslations } from 'next-intl/server';
-import { Suspense } from 'react';
+import { cache, Suspense } from 'react';
 import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
-import { publicHome, publicPopular, publicReleasePath, publicReleases, publicReleasesPath, publicArticlePath, publicSectionPath } from '@/modules/hdk/api/public';
+import { publicHelpSite, publicHome, publicHost, publicSites, publicPopular, publicReleasePath, publicReleases, publicReleasesPath, publicArticlePath, publicSectionPath } from '@/modules/hdk/api/public';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { searchBoxLabels } from '@/ui/kb/labels';
 import { SearchBox } from '@/ui/kb/SearchBox';
@@ -18,12 +18,21 @@ import { searchDescription } from '@/ui/share/search-description';
 import { homeGraph, StructuredData } from '@/ui/reader/StructuredData';
 import { absoluteUrl, indexHomes, languageLinks, publicHomePath, publicPopularQueries, publicSearchPath } from '@/modules/hdk/api/public';
 import { PageTitle, SectionLabel } from '@/ui/components/typography';
+import { SiteHome, siteHomeMetadata } from './_site/SiteHome';
 
 /** Выпусков в блоке "Что нового" (макет 18.9). */
 const RELEASES_ON_HOME = 2;
 
+/** На домене базы главная это сайт этой базы (план HDK3, Д4). */
+const hostHome = cache(async (locale: Locale) => {
+  const { site } = await publicHost();
+  return site ? publicHelpSite({ code: site.code, locale }) : null;
+});
+
 export async function generateMetadata() {
   const locale = (await getLocale()) as Locale;
+  const own = await hostHome(locale);
+  if (own) return siteHomeMetadata(own, locale);
   const base = getEnv().HUB_URL;
   // Описание для выдачи поисковиков (приёмка KA: Lighthouse SEO, meta-description).
   const t = await getTranslations('kbReader');
@@ -42,8 +51,10 @@ export async function generateMetadata() {
 export default async function KbHomePage() {
   const releases = await getTranslations('releaseReader');
   const locale = (await getLocale()) as Locale;
+  const own = await hostHome(locale);
+  if (own) return <SiteHome locale={locale} site={own} />;
   const t = await getTranslations('kbReader');
-  const [home, popular, published, often] = await Promise.all([publicHome({ locale }), publicPopular({ locale }), publicReleases({ locale }), publicPopularQueries(locale)]);
+  const [home, popular, published, often, sites] = await Promise.all([publicHome({ locale }), publicPopular({ locale }), publicReleases({ locale }), publicPopularQueries(locale), publicSites(locale)]);
   const spaces = home.spaces.filter((space) => space.sections.length > 0);
   const latest = published.slice(0, RELEASES_ON_HOME);
   // Пустая справка только когда посетителю нечего показать: статьи без раздела всё равно бывают в "Популярном"
@@ -95,6 +106,13 @@ export default async function KbHomePage() {
             </Suspense>
           </section>
         ))
+      )}
+      {/* Отдельные справки (план HDK3, Е3): с общей главной в одно нажатие. */}
+      {sites.length > 0 && (
+        <section aria-labelledby="kb-sites" className="flex flex-col gap-3" data-testid="reader-sites">
+          <SectionLabel id="kb-sites">{t('home.sites')}</SectionLabel>
+          <SectionGrid testId="reader-sites-list" items={sites.map((site) => ({ href: site.href, name: site.name, count: site.description }))} />
+        </section>
       )}
       {(popular.length > 0 || latest.length > 0) && (
         <div className="grid grid-cols-1 items-start gap-4 tablet:grid-cols-2">

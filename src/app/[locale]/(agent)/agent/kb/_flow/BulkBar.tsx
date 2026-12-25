@@ -8,6 +8,7 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Checkbox } from '@/ui/components/checkbox';
+import { submitKept } from '@/ui/submit-kept';
 import { bulkAction, type BulkState } from './bulk-actions';
 
 // Панель массовых действий списка статей (веха K2, задача 8; KB-55; ТЗ 18.9 строка 4531 "Выбрано: 0 [Перенести]
@@ -72,14 +73,21 @@ export function BulkBar({
     document.addEventListener('change', recount);
     return () => document.removeEventListener('change', recount);
   }, [formId, state]);
+  // Отказ целиком оставляет отметки и выбранное место; после итога отмеченными остаются только статьи с отказом
+  // (план HDK3, Ж3; HDK2 У19).
   useEffect(() => {
-    if (state.status === 'done') router.refresh();
-  }, [state, router]);
+    if (state.status !== 'done') return;
+    const refused = new Set(state.refused.map((item) => String(item.number)));
+    const boxes = document.querySelectorAll<HTMLInputElement>(`input[name="numbers"][form="${formId}"]:checked`);
+    boxes.forEach((box) => { box.checked = refused.has(box.value); });
+    document.dispatchEvent(new Event('change'));
+    router.refresh();
+  }, [state, router, formId]);
 
   const sections = spaces.find((space) => space.code === spaceCode)?.sections ?? [];
   return (
     <Card className={count || state.status !== 'idle' ? 'flex flex-col gap-3 px-4 py-3' : 'hidden'} data-testid="kb-bulk-bar">
-      <form id={formId} action={formAction} aria-labelledby={`${formId}-title`} className="flex flex-wrap items-end gap-3">
+      <form id={formId} action={formAction} onSubmit={(event) => submitKept(event, formAction)} aria-labelledby={`${formId}-title`} className="flex flex-wrap items-end gap-3">
         <div className="flex min-h-control flex-wrap items-center gap-2 me-auto">
           <h2 id={`${formId}-title`} className="font-semibold">
             {labels.title}

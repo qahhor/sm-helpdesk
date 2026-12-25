@@ -111,3 +111,31 @@ test('select three articles and move them to a section', async ({ browser }) => 
     await dbRows(`delete from hdk_sections where section_id = $1`, [section!.section_id]);
   }
 });
+
+test('отказ целиком оставляет отметки и действие: раздел удалили, пока список был открыт', async ({ browser }) => {
+  const mark = tag();
+  const number = await newDraft(browser, `Отметка ${mark}`);
+  const [space] = await dbRows<{ space_id: string }>(`select space_id from hdk_spaces where code = 'clients'`);
+  const [section] = await dbRows<{ section_id: string }>(`insert into hdk_sections (space_id, parent_id, position) values ($1, null, 951) returning section_id`, [space!.space_id]);
+  await dbRows(`insert into hdk_section_translations (section_id, locale, name, slug) values ($1, 'ru', $2, $3)`, [section!.section_id, `Лишний ${mark}`, `x-${mark}`]);
+  const context = await browser.newContext({ storageState: storageStateOf('l1') });
+  const page = await context.newPage();
+  await page.goto(`/ru/agent/kb?q=${encodeURIComponent(mark)}`);
+  const box = page.getByRole('checkbox', { name: `Выбрать статью ${number}` });
+  await box.check();
+  const bar = page.getByTestId('kb-bulk-bar');
+  await bar.getByLabel('Пространство').selectOption('clients');
+  await bar.getByLabel('Раздел').selectOption({ label: `Лишний ${mark}` });
+  await dbRows(`delete from hdk_sections where section_id = $1`, [section!.section_id]);
+  await bar.getByRole('button', { name: 'Применить' }).click();
+  await expect(bar.getByRole('alert')).toBeVisible();
+  await expect(box).toBeChecked();
+  await expect(bar.getByTestId('kb-bulk-count')).toHaveText('Выбрано: 1');
+  await expect(bar.getByLabel('Пространство')).toHaveValue('clients');
+  // Удачное действие снимает отметку.
+  await bar.getByLabel('Раздел').selectOption('');
+  await bar.getByRole('button', { name: 'Применить' }).click();
+  await expect(bar).toContainText('Сделано: 1. Не сделано: 0.');
+  await expect(box).not.toBeChecked();
+  await context.close();
+});

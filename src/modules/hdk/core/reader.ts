@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
+import { releaseOfArticleTx } from './release-of-article';
 import { CLIENT_AUDIENCES, KB_LEVELS, type KbAudience, READER_TYPES, STAFF_READER_TYPES, type StaffReaderType } from '../pref';
 import { kbPublished, kbSections, kbSectionTranslations, kbSpaces, kbSpaceTranslations } from '../schema';
 
@@ -91,7 +92,18 @@ export type ReaderArticle = {
   next: ReaderArticleCard | null;
   /** Пространство статьи: начало хлебных крошек (поток А, решение 0230). */
   space: ReaderSpaceRef;
+  /** Версия Smartup последнего видимого читателю выпуска, пункт которого ссылается на статью (план HDK3, Г3). */
+  changedIn: string | null;
+  /** План HDK3, часть В: метод и путь статьи справочника ("GET /orders"), у обычной статьи null. */
+  operation: string | null;
+  /** Дерево базы вида "Документация API": группы и методы; у другой базы null. */
+  api: ReaderApiTree | null;
 };
+
+/** Пункт дерева документации API: статья или метод. */
+export type ReaderApiItem = { number: number; slug: string; title: string; locale: Locale; operation: string | null };
+/** articles: обзор, список изменений и статьи без раздела. */
+export type ReaderApiTree = { articles: ReaderApiItem[]; sections: (ReaderCrumb & { articles: ReaderApiItem[] })[] };
 
 /** Пространство раздела или статьи для хлебных крошек: код и название на языке страницы. Адреса у пространства нет. */
 export type ReaderSpaceRef = { code: string; name: string };
@@ -124,8 +136,11 @@ const cardColumns = {
   publishedOn: kbPublished.publishedOn,
   audience: kbPublished.audience,
   position: kbPublished.sectionPosition,
+  operation: kbPublished.apiOperation,
+  sectionKey: kbPublished.sectionKey,
+  spaceId: kbPublished.spaceId,
 };
-type ReaderCardSource = ReaderArticleCard & { articleId: string; audience: KbAudience; position: number };
+type ReaderCardSource = ReaderArticleCard & { articleId: string; audience: KbAudience; position: number; operation: string | null; sectionKey: string; spaceId: string };
 type CardRow = Omit<ReaderCardSource, 'type'> & { type: string };
 
 /** Одна копия на статью: первая по порядку языков. */
@@ -421,7 +436,45 @@ export async function articleByNumberTx(tx: Tx, number: number, locales: readonl
     // Один запрос копий раздела на "Ещё в разделе" и "Назад / Далее" (DOC1-2).
     ...(await sectionNavTx(tx, row, row.articleId, pageLocale)),
     space: { code: space.code, name: space.name },
+    changedIn: await releaseOfArticleTx(tx, row.articleId),
+    operation: row.apiOperation,
+    api: await apiTreeTx(tx, row.spaceId, pageLocale),
   };
+}
+
+/** Дерево справки у статьи и раздела (план HDK3, Е1): разделы базы и статьи открытого раздела. */
+export type ReaderNav = { sections: ReaderTreeSection[]; path: number[]; articles: { number: number; slug: string; title: string; locale: Locale }[] };
+
+/** База не видна актору или в ней нет разделов со статьями: null. */
+export async function readerNavTx(tx: Tx, input: { space: string; section: number | null; locale: Locale }): Promise<ReaderNav | null> {
+  const [row] = await tx.select({ spaceId: kbSpaces.spaceId }).from(kbSpaces).where(eq(kbSpaces.code, input.space)).limit(1);
+  if (!row) return null;
+  const tree = await treeTx(tx, input.locale, row.spaceId);
+  const sections = treeSections(tree, row.spaceId, null);
+  if (sections.length === 0) return null;
+  const open = input.section === null ? undefined : [...tree.sections.values()].find((node) => node.number === input.section);
+  const articles = open ? (await cardsTx(tx, inSection(open.sectionId, open.spaceId), input.locale)).map(({ number, slug, title, locale }) => ({ number, slug, title, locale })) : [];
+  return { sections, path: open ? pathTo(tree, open.sectionId).map((node) => node.number) : [], articles };
+}
+
+/** Дерево базы вида "Документация API" из видимых актору копий; база другого вида: null. */
+export async function apiTreeTx(tx: Tx, spaceId: string, locale: Locale): Promise<ReaderApiTree | null> {
+  const [space] = await tx.select({ kind: kbSpaces.kind }).from(kbSpaces).where(eq(kbSpaces.spaceId, spaceId)).limit(1);
+  if (space?.kind !== 'api') return null;
+  const tree = await treeTx(tx, locale, spaceId);
+  const bySection = new Map<string, ReaderApiItem[]>();
+  for (const card of await cardsTx(tx, eq(kbPublished.spaceId, spaceId), locale))
+    bySection.set(card.sectionKey, [...(bySection.get(card.sectionKey) ?? []), { number: card.number, slug: card.slug, title: card.title, locale: card.locale, operation: card.operation }]);
+  const sections: ReaderApiTree['sections'] = [];
+  const walk = (parentId: string | null) => {
+    for (const node of tree.childrenOf(spaceId, parentId)) {
+      const articles = bySection.get(node.sectionId);
+      if (articles) sections.push({ ...crumbOf(node), articles });
+      if (node.total > node.own) walk(node.sectionId);
+    }
+  };
+  walk(null);
+  return { articles: bySection.get(NO_SECTION) ?? [], sections };
 }
 
 /** Хлебные крошки раздела: от верхнего раздела к самому разделу, только видимое актору. */
@@ -480,7 +533,7 @@ export async function moreInSectionTx(tx: Tx, article: Pick<ReaderArticle, 'arti
   return own ? moreOfTx(tx, own, article.articleId, article.locale, limit) : [];
 }
 
-export type ReaderLinkTarget = { number: number; locale: Locale; title: string; slug: string; audience: KbAudience };
+export type ReaderLinkTarget = { /** База статьи (план HDK3, Д4). */ spaceCode: string; number: number; locale: Locale; title: string; slug: string; audience: KbAudience };
 
 /**
  * Цели ссылок-блоков для страницы читателя (K-T3): копии статей по номерам, видимые актору, видов для чтения, одна на
@@ -489,7 +542,8 @@ export type ReaderLinkTarget = { number: number; locale: Locale; title: string; 
 export async function readerLinkTargetsTx(tx: Tx, numbers: readonly number[], locale: Locale): Promise<Map<number, ReaderLinkTarget>> {
   if (numbers.length === 0) return new Map();
   const cards = await cardsTx(tx, inArray(kbPublished.articleNumber, [...numbers]), locale);
-  return new Map(cards.map((card) => [card.number, { number: card.number, locale: card.locale, title: card.title, slug: card.slug, audience: card.audience }]));
+  const codes = new Map((await tx.select({ spaceId: kbSpaces.spaceId, code: kbSpaces.code }).from(kbSpaces)).map((space) => [space.spaceId, space.code]));
+  return new Map(cards.map((card) => [card.number, { spaceCode: codes.get(card.spaceId) ?? '', number: card.number, locale: card.locale, title: card.title, slug: card.slug, audience: card.audience }]));
 }
 
 /** Действующий адрес статьи по идентификатору для читателя: копия не видна актору или вид скрыт: null. */

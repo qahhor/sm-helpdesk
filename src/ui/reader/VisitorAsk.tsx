@@ -1,5 +1,6 @@
 import { buttonVariants } from '@/ui/components/button';
 import { cn } from '@/ui/cn';
+import { SiteAnchor } from './SiteAddress';
 
 /**
  * "Создать обращение" для посетителя открытой справки (план KB1, решение 6; находка P1-3 оценки 11.12.2026). Подпись
@@ -27,9 +28,9 @@ export function VisitorAsk({
   return (
     <div className={cn('flex flex-col items-start gap-1', className)} data-testid="visitor-ask">
       {/* Вход и кабинет закрыты от поисковиков: ссылка из открытой справки с nofollow (план IMP2, решение 13). */}
-      <a href={href} target={newTab ? '_blank' : undefined} rel={newTab ? 'nofollow noopener noreferrer' : 'nofollow'} className={buttonVariants({ variant })}>
+      <SiteAnchor href={href} target={newTab ? '_blank' : undefined} rel={newTab ? 'nofollow noopener noreferrer' : 'nofollow'} className={buttonVariants({ variant })}>
         {label}
-      </a>
+      </SiteAnchor>
       {note && <p className="text-sm text-muted-foreground">{note}</p>}
     </div>
   );

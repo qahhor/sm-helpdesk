@@ -31,22 +31,23 @@ async function attempt<T extends object>(run: () => Promise<T>): Promise<ActionR
   }
 }
 
-/** Привязка сигнатуры ошибки в редакторе (задача 8): страница открывается заново с итогом. */
-export async function bindSignatureAction(form: FormData): Promise<void> {
+export type BindSignatureState = { reason: 'invalid' | 'failed' } | { reason: 'taken'; number: string } | null;
+
+/** Привязка сигнатуры ошибки в редакторе (задача 8): при успехе страница открывается заново, отказ возвращается форме. */
+export async function bindSignatureAction(_state: BindSignatureState, form: FormData): Promise<BindSignatureState> {
   const staff = await requireStaffActor();
   const page = await getLocale();
   const number = String(form.get('number') ?? '');
   const safeNumber = /^\d{1,12}$/.test(number) ? number : '';
   const code = String(form.get('errorCode') ?? '').trim();
-  let result: string;
   try {
     const bound = await bindSolutionSignature(staff, { number, ...(code ? { errorCode: code } : {}), errorText: String(form.get('errorText') ?? '') });
-    result = bound.status === 'bound' ? 'signature=bound' : `signature=taken&taken=${bound.number}`;
+    if (bound.status !== 'bound') return { reason: 'taken', number: String(bound.number) };
   } catch (error) {
     if (!isHdkError(error)) throw error;
-    result = error.code === 'invalid_input' ? 'signature=invalid' : `error=${error.code}`;
+    return { reason: error.code === 'invalid_input' ? 'invalid' : 'failed' };
   }
-  resultRedirect(`/${page}/agent/solutions/${safeNumber}?${result}#solution-signatures`);
+  resultRedirect(`/${page}/agent/solutions/${safeNumber}?signature=bound#solution-signatures`);
 }
 
 /** Отвязка сигнатуры от решения. */

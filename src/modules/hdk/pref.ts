@@ -145,6 +145,9 @@ export const SPACE_CODE_PATTERN = /^[a-z][a-z0-9_]{1,39}$/;
 /** Самая широкая аудитория статей пространства (hdk_spaces_c2). */
 export const SPACE_AUDIENCES = ['internal', 'clients', 'public'] as const;
 export type SpaceAudience = (typeof SPACE_AUDIENCES)[number];
+/** Вид базы (план HDK3, часть В): статьи или документация API из спецификации. */
+export const SPACE_KINDS = ['help', 'api'] as const;
+export type SpaceKind = (typeof SPACE_KINDS)[number];
 /** Уровни доступа к пространству (ТЗ 18.5): уровень N включает права всех уровней ниже. */
 export const KB_LEVELS = { none: 0, reader: 1, author: 2, reviewer: 3, publisher: 4, manager: 5 } as const;
 export type KbLevel = (typeof KB_LEVELS)[keyof typeof KB_LEVELS];
@@ -549,6 +552,14 @@ export const ATTENTION_NO_VIEWS_DAYS = 180;
 export const ATTENTION_LIST_MAX = 200;
 
 /** Адрес отдельной справки (EXT1-4d, миграция 0327, ограничение hdk_help_sites_c1): от двух знаков, без занятых слов. */
+/** Свой домен сайта базы (план HDK3, Д3): ждёт запись DNS, ждёт сертификат, работает, отвечает другой сервер. */
+export const SITE_DOMAIN_STATUSES = ['dns', 'certificate', 'active', 'error'] as const;
+export type SiteDomainStatus = (typeof SITE_DOMAIN_STATUSES)[number];
+/** Блоки главной сайта базы (Д2), порядок задаёт администратор. */
+export const SITE_HOME_BLOCKS = ['sections', 'popular', 'releases', 'ask'] as const;
+export type SiteHomeBlock = (typeof SITE_HOME_BLOCKS)[number];
+export type SiteFooterLink = { label: string; url: string };
+export const SITE_FOOTER_LINKS_MAX = 6;
 export const HELP_SITE_CODE_PATTERN = /^(?!(?:search|releases|feed)$)[a-z][a-z0-9-]{1,29}$/;
 /** Цвет полосы отдельной справки: только из списка цветов токенов (раздел 8.11 ТЗ; ограничение hdk_help_sites_c2). */
 export const HELP_SITE_ACCENTS = ['brand', 'blue', 'green', 'orange', 'purple', 'teal'] as const;

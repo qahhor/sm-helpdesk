@@ -9,6 +9,7 @@ import { Button } from '@/ui/components/button';
 import { Input } from '@/ui/components/input';
 import { useTypedBeforeHydration } from '@/ui/typed-early';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
+import { useSitePath } from '@/ui/reader/SiteAddress';
 import { cn } from '@/ui/cn';
 import { KB_QUERY_MAX, KB_QUERY_MIN, type KbSuggestion, type KbZone, readSuggestPayload } from './search-client';
 
@@ -55,8 +56,9 @@ export function SearchBox({
 }) {
   const id = useId();
   const router = useRouter();
-  const searchPath = embedded ? `/${locale}/embed/site-search` : zone === 'site' ? publicSearchPath(locale) : helpSearchPath(locale);
-  const articlePath = (item: KbSuggestion) => (zone === 'site' ? publicArticlePath(locale, item.number, item.slug) : helpArticlePath(locale, item.number, item.slug));
+  const short = useSitePath();
+  const searchPath = embedded ? `/${locale}/embed/site-search` : zone === 'site' ? short(publicSearchPath(locale)) : helpSearchPath(locale);
+  const articlePath = (item: KbSuggestion) => (zone === 'site' ? short(publicArticlePath(locale, item.number, item.slug)) : helpArticlePath(locale, item.number, item.slug));
   // На странице поиска поле показывает текущий запрос из адреса. Поле не создаётся заново при новом запросе: фокус
   // остаётся в нём (находка U-M6); значение из адреса подставляется, только если поле не в фокусе.
   const params = useSearchParams();

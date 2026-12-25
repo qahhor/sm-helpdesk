@@ -87,6 +87,7 @@ test('2. перетаскивание шагов мышью и перенос с
   ids = topIds(doc);
   expect(ids.indexOf('samplestep01')).toBeLessThan(ids.indexOf('samplestep02'));
   // Кнопка панели делает то же.
+  await page.getByRole('toolbar').getByRole('button', { name: 'Ещё', exact: true }).click();
   await page.getByRole('toolbar').getByRole('button', { name: /Переместить выше/ }).click();
   doc = await savedDoc(page);
   ids = topIds(doc);
@@ -308,8 +309,11 @@ test('панель инструментов: подписи, клавиатур�
   await open(page);
   const toolbar = page.getByRole('toolbar', { name: 'Оформление текста' });
   const buttons = toolbar.getByRole('button');
+  // План HDK3, А4: десять частых кнопок и "Ещё", за ней остальные.
+  await expect(buttons).toHaveCount(11);
+  await toolbar.getByRole('button', { name: 'Ещё', exact: true }).click();
   expect(await buttons.count()).toBeGreaterThanOrEqual(20);
-  for (const label of await buttons.evaluateAll((list) => list.map((b) => b.getAttribute('aria-label')))) expect(label).toBeTruthy();
+  for (const label of await buttons.evaluateAll((list) => list.map((b) => b.getAttribute('aria-label') ?? b.textContent))) expect(label).toBeTruthy();
   // Одна остановка Tab, дальше стрелки.
   await expect(toolbar.locator('button[tabindex="0"]')).toHaveCount(1);
   // Двойной щелчок по самому слову "появляется", а не по середине абзаца: с оболочкой U2 (меню группы слева, решение

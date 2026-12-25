@@ -42,7 +42,7 @@ export function KbTree({ tree, place, hrefs, locale }: { tree: StaffKbTree; plac
       const active = path.includes(section.number);
       const open = path.at(-1) === section.number;
       return (
-        <li key={section.number}>
+        <li key={section.number} data-section={section.number}>
           <Item href={hrefs.section(section.number, section.slug)} depth={depth} current={open && place.article === undefined} active={active} count={section.articleCount}>{section.name}</Item>
           {active && (section.children.length > 0 || open) && (
             <ul className="flex flex-col gap-0.5">

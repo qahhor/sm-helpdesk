@@ -15,7 +15,8 @@ export type BotVerdict = 'passed' | 'failed' | 'unavailable';
 
 export interface BotCheck {
   readonly enabled: boolean;
-  verify(token: unknown, ip: string | null): Promise<BotVerdict>;
+  /** hostname: свой домен базы (план HDK3, Д4), где показан виджет; без него ждём адрес портала. */
+  verify(token: unknown, ip: string | null, hostname?: string): Promise<BotVerdict>;
 }
 
 const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
@@ -39,7 +40,7 @@ export function createBotCheck(cfg: Config): BotCheck {
   const doFetch = cfg.fetch ?? fetch;
   const timeoutMs = cfg.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  async function ask(token: string, ip: string | null, signal: AbortSignal): Promise<BotVerdict> {
+  async function ask(token: string, ip: string | null, signal: AbortSignal, hostname: string): Promise<BotVerdict> {
     const body = new URLSearchParams({ secret: secret as string, response: token });
     if (ip) body.set('remoteip', ip);
     let response: Response;
@@ -62,11 +63,11 @@ export function createBotCheck(cfg: Config): BotCheck {
     }
     if (typeof result !== 'object' || result === null) return unavailable('ответ не JSON');
     // Токен, полученный на чужом сайте с нашим ключом, не подходит.
-    return result.success === true && result.hostname === cfg.hostname ? 'passed' : 'failed';
+    return result.success === true && result.hostname === hostname ? 'passed' : 'failed';
   }
 
   /** Запрос к сервису с пределом времени. */
-  async function askWithTimeout(token: string, ip: string | null): Promise<BotVerdict> {
+  async function askWithTimeout(token: string, ip: string | null, hostname = cfg.hostname): Promise<BotVerdict> {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<BotVerdict>((resolve) => {
@@ -76,7 +77,7 @@ export function createBotCheck(cfg: Config): BotCheck {
       }, timeoutMs);
     });
     try {
-      return await Promise.race([ask(token, ip, controller.signal), timeout]);
+      return await Promise.race([ask(token, ip, controller.signal, hostname), timeout]);
     } finally {
       clearTimeout(timer);
     }
@@ -94,12 +95,12 @@ export function createBotCheck(cfg: Config): BotCheck {
 
   return {
     enabled: true,
-    async verify(token, ip) {
+    async verify(token, ip, hostname) {
       // Токен неверного вида присылает робот: отказ без запроса.
       if (token !== undefined && token !== null && token !== '' && (typeof token !== 'string' || token.length > TOKEN_LIMIT)) return 'failed';
       // Токена нет: у одного посетителя заблокирован виджет (отказ) или сервис лёг у всех (вход не закрывается).
       if (typeof token !== 'string' || token.length === 0) return (await serviceReachable()) ? 'failed' : 'unavailable';
-      return askWithTimeout(token, ip);
+      return askWithTimeout(token, ip, hostname);
     },
   };
 }

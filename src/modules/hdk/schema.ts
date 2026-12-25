@@ -1,11 +1,13 @@
 import { sql } from 'drizzle-orm';
-import { bigint, bit, boolean, customType, date, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core';
+import { bigint, bit, boolean, customType, date, integer, json, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
 
 import type { Locale } from '@/i18n/locales';
 import type { AnswerPick } from './kb-search-types';
+import type { Difference } from './api-diff';
+import type { JsonObject } from './transfer/openapi';
 // Веха K5, поток В (миграции 0230, 0231): отчёты и замечания проверки качества.
-import type { HelpSiteAccent, QualityFindingState, QualityKind, QualityReportState, QualitySource } from './pref';
+import type { HelpSiteAccent, SiteDomainStatus, SiteFooterLink, SiteHomeBlock, QualityFindingState, QualityKind, QualityReportState, QualitySource } from './pref';
 import type {
   AnswerLeadId,
   AnswerMode,
@@ -36,6 +38,7 @@ import type {
   SearchLogActor,
   SearchLogZone,
   SpaceAudience,
+  SpaceKind,
   TranslationStatus,
   VersionState,
 } from './pref';
@@ -241,6 +244,8 @@ export const kbPublished = pgTable('hdk_published', {
   reusableBlockIds: uuid('reusable_block_ids').array().notNull().default(sql`'{}'`),
   /** Место статьи в разделе (миграция 0301): следует за статьёй каскадом. Только чтение. */
   sectionPosition: integer('section_position').notNull().default(0),
+  /** Метод и путь статьи справочника API (миграция 0616): ставит база. Только чтение. */
+  apiOperation: text('api_operation'),
 });
 
 /** Изображения решений (решение 16). */
@@ -384,6 +389,8 @@ export const kbSpaces = pgTable('hdk_spaces', {
   /** Веха K2, задача 3 (миграция 0162, решение 0211): открыто AI-сотруднику; срок актуальности в сутках, пусто: без напоминания. */
   aiVisible: boolean('ai_visible').notNull().default(false),
   reviewPeriodDays: integer('review_period_days').default(180),
+  /** План HDK3, часть В (миграция 0616): help (статьи) или api (методы публикуются из спецификации). */
+  kind: text('kind').$type<SpaceKind>().notNull().default('help'),
 });
 
 /** Название и описание пространства на языке. */
@@ -512,6 +519,12 @@ export const kbHelpSites = pgTable('hdk_help_sites', {
   code: text('code').notNull(),
   accent: text('accent').$type<HelpSiteAccent>().notNull().default('brand'),
   ...stampColumns,
+  /** План HDK3, Д2 и Д3 (миграция 0618): свой домен и оформление сайта. */
+  domain: text('domain'),
+  domainStatus: text('domain_status').$type<SiteDomainStatus>(),
+  domainCheckedOn: timestamp('domain_checked_on', { withTimezone: true }),
+  homeBlocks: text('home_blocks').array().$type<SiteHomeBlock[]>().notNull().default(sql`'{sections,popular,releases,ask}'`),
+  footerLinks: jsonb('footer_links').$type<SiteFooterLink[]>().notNull().default([]),
 });
 
 // --- Веха K1, задачи 4 и 8: медиатека и поиск персональных данных на снимках (KB-41, UX-W-18; миграции 0150, 0154,
@@ -1028,6 +1041,8 @@ export const kbExports = pgTable('hdk_exports', {
 export const kbImportRuns = pgTable('hdk_import_runs', {
   runId: uuid('run_id').primaryKey().default(sql`uuidv7()`),
   spaceId: uuid('space_id').notNull(),
+  /** План HDK3, А7 (миграция 0620): раздел той же базы для черновиков. */
+  sectionId: uuid('section_id'),
   source: text('source').$type<'notion' | 'markdown' | 'docx' | 'openapi' | 'site'>().notNull(),
   locale: text('locale').$type<Locale>().notNull(),
   startedBy: text('started_by').notNull().default(sql`app.user_id()`),
@@ -1095,5 +1110,40 @@ export const kbQualityFindings = pgTable('hdk_quality_findings', {
   orderNo: smallint('order_no').notNull(),
   resolvedOn: timestamp('resolved_on', { withTimezone: true }),
   status: text('status').$type<QualityFindingState>().notNull().default('open'),
+  ...stampColumns,
+});
+
+// План HDK3, часть В (миграция 0616): база вида "Документация API". Клиенту и посетителю таблицы закрыты.
+
+export type ApiSpecStatus = 'draft' | 'published' | 'superseded';
+/** Версии спецификации OpenAPI базы. */
+export const kbApiSpecs = pgTable('hdk_api_specs', {
+  specId: uuid('spec_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  spaceId: uuid('space_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  title: text('title').notNull(),
+  version: text('version').notNull(),
+  fileName: text('file_name').notNull(),
+  fingerprint: text('fingerprint').notNull(),
+  /** json, а не jsonb: порядок методов и полей из файла нужен справочнику. */
+  source: json('source').$type<JsonObject>().notNull(),
+  operationCount: integer('operation_count').notNull(),
+  changes: jsonb('changes').$type<Difference[]>().notNull().default([]),
+  status: text('status').$type<ApiSpecStatus>().notNull().default('draft'),
+  publishedOn: timestamp('published_on', { withTimezone: true }),
+  ...stampColumns,
+});
+
+/** Метод API и его статья: адрес статьи не меняется между версиями. */
+export const kbApiMethods = pgTable('hdk_api_methods', {
+  methodId: uuid('method_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  spaceId: uuid('space_id').notNull(),
+  articleId: uuid('article_id').notNull(),
+  operationKey: text('operation_key').notNull(),
+  operation: text('operation'),
   ...stampColumns,
 });

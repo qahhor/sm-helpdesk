@@ -2,9 +2,8 @@ import { Archive } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import type { Locale } from '@/i18n/locales';
 import type { listTags } from '@/modules/hdk/api/tags';
+import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
 import { Card } from '@/ui/components/card';
-import { Checkbox } from '@/ui/components/checkbox';
-import { SubmitButton } from '@/ui/components/SubmitButton';
 import { SectionTitle } from '@/ui/components/typography';
 import { ExportActions } from '@/ui/reader/ExportActions';
 import { archiveAction } from '../../actions';
@@ -52,12 +51,8 @@ export async function PropertiesPanel({ number, locale, place, tags, exportable,
             <h2 className="flex items-center gap-2 font-semibold"><Archive className="size-4" aria-hidden />{t('settings.knowledge.desk.archive')}</h2>
             <p className="mt-1 text-secondary-foreground">{s('archive.hint')}</p>
           </div>
-          {/* Снятие с портала необратимо для клиентов до новой публикации: отдельная отметка, браузер не отправит форму без неё. */}
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox name="confirm" required />
-            {s('archive.confirm')}
-          </label>
-          <SubmitButton variant="danger" size="small">{s('archive.submit')}</SubmitButton>
+          {/* Снятие с портала необратимо для клиентов до новой публикации: первое нажатие только спрашивает. */}
+          <ConfirmSubmit variant="danger" size="small" label={s('archive.submit')} question={s('archive.question')} confirm={s('archive.confirm')} cancel={s('archive.cancel')} />
         </form>
       )}
     </>

@@ -5,7 +5,7 @@ import { getLocale } from 'next-intl/server';
 import { isLocale } from '@/i18n/locales';
 import { addReviewComment, decideReview, rejectVersion, replyReviewComment, resolveReviewComment, submitForReview, withdrawApproval } from '@/modules/hdk/api/approval';
 import { type HdkErrorReason, isHdkError } from '@/modules/hdk/api/errors';
-import { publishSolution } from '@/modules/hdk/api/publish';
+import { cancelSchedule, closeFollowUp, publishSolution } from '@/modules/hdk/api/publish';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { decisionErrorCode } from './decision-error';
 
@@ -143,5 +143,23 @@ export async function publishApprovedAction(form: FormData): Promise<void> {
     if (outcome.status === 'published') return 'done=published';
     if (outcome.status === 'scheduled') return 'done=scheduled';
     return outcome.status === 'not_allowed' ? `error=publish_${outcome.reason}` : 'error=publish';
+  });
+}
+
+/** Отмена публикации по дате (план HDK3, Ж1): версия возвращается в утверждённые. */
+export async function cancelScheduleAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  await run(form, async () => {
+    await cancelSchedule(staff, versionRef(form));
+    return 'done=unscheduled';
+  });
+}
+
+/** "Проверено" второго сотрудника после срочной правки (план HDK3, Ж1). */
+export async function closeFollowUpAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  await run(form, async () => {
+    await closeFollowUp(staff, { reviewId: text(form, 'reviewId') });
+    return 'done=checked';
   });
 }

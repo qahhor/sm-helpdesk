@@ -38,8 +38,8 @@ test('discovery formats follow published audiences, translations and withdrawal'
   await staff.goto('/ru/agent/solutions/' + article.number);
   await openArticleTab(staff, 'Свойства');
   const archive = staff.getByTestId('solution-archive');
-  await archive.getByRole('checkbox').check();
-  await archive.getByRole('button').click();
+  await archive.getByRole('button', { name: 'Снять в архив' }).click();
+  await archive.getByRole('button', { name: 'Да, снять' }).click();
   await expect(staff.getByRole('link', { name: 'Открыть опубликованную статью' })).toHaveCount(0);
   await staff.close();
   expect(await read('/sitemap-ru.xml')).not.toContain(path);

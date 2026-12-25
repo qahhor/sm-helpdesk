@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { localeFromCookies } from '@/i18n/locales';
 import { localizedPath, resolveLocale } from '@/i18n/resolve-locale';
 import { routing } from '@/i18n/routing';
+import { baseHostOf, siteBaseUrl, siteRequest } from '@/modules/hdk/api/search-paths';
 import { sessionCookieRefresh } from '@/modules/hdu/api/session-cookie';
 import { buildCsp, createNonce, CSP_HEADER, EDGE_CACHE_HEADER, edgeCacheOverride, isVideoPagePath, siteSearchOrigins, storageOriginOf } from '@/security/csp';
 import { EMBED_KEY_PARAM, embedAncestors, isEmbedPath, isSiteSearchPath, isWidgetPath, siteWidgetAncestors } from '@/security/embed-frame';
@@ -22,8 +23,11 @@ import { isPublicPath } from '@/security/public-paths';
 //    сессию портала не используют: прокси не продлевает её куку и не передаёт куки странице (решение 1 плана M6).
 // 6. Страницы статей (решение клиента, решение на рабочем месте и предпросмотр) пускают в рамку кадр видео YouTube без
 //    cookie и Vimeo (решение 0209): остальные страницы нет.
+// 7. Запрос на свой домен базы знаний обслуживает baseDomain: только открытая зона (план HDK3, Д4).
 
 const withLocale = createMiddleware(routing);
+/** Заголовок языка next-intl (shared/constants): переписанному адресу язык передаёт прокси. */
+const HEADER_LOCALE_NAME = 'X-NEXT-INTL-LOCALE';
 
 /** Адрес с испорченной последовательностью %XX: Next.js отвечает на него ошибкой 500 ещё до страницы. */
 function isMalformedPath(pathname: string): boolean {
@@ -76,18 +80,51 @@ async function pageCsp(request: NextRequest, nonce: string): Promise<string> {
   }
 }
 
+/**
+ * Запрос на домен базы (план HDK3, Д4): только страницы открытой зоны, короткий адрес переписывается на прежнюю
+ * страницу. Вход, кабинет, рабочее место и виджет на нём "не найдены", куки не читаются. Есть ли за доменом база,
+ * решают страницы по таблице hdk_help_sites: прокси в базу не ходит.
+ */
+async function baseDomain(request: NextRequest, origin: string): Promise<NextResponse> {
+  const { pathname, search } = request.nextUrl;
+  const target = isMalformedPath(pathname) ? null : siteRequest(pathname);
+  if (target && 'redirect' in target) return NextResponse.redirect(new URL(`${target.redirect}${search}`, origin), 308);
+  const locale = pathname.split('/')[1]!;
+  const page = target?.rewrite ?? `/${locale}/kb/not-found/not-found`;
+  const nonce = createNonce();
+  const csp = buildCsp({ nonce, dev: process.env.NODE_ENV === 'development', storageOrigin: storageOriginOf(process.env), videoFrames: isVideoPagePath(page) });
+  const headers = new Headers(request.headers);
+  headers.delete('cookie');
+  headers.set('x-nonce', nonce);
+  headers.set('x-hub-path', `${page}${search}`);
+  headers.set(HEADER_LOCALE_NAME, locale);
+  headers.set(CSP_HEADER.toLowerCase(), csp);
+  const url = request.nextUrl.clone();
+  url.pathname = page;
+  const response = NextResponse.rewrite(url, { request: { headers } });
+  response.headers.set(CSP_HEADER, csp);
+  const edge = target ? edgeCacheOverride(page, search, request.headers) : 'no-store';
+  if (edge) response.headers.set(EDGE_CACHE_HEADER, edge);
+  if (!publicIndexingOf(process.env)) response.headers.set(NOINDEX_HEADER.key, NOINDEX_HEADER.value);
+  return response;
+}
+
 export async function proxy(request: NextRequest): Promise<NextResponse> {
+  const domain = baseHostOf(request.headers.get('host'), process.env.HUB_DOMAIN);
   const target = localizedPath(request.nextUrl.pathname, () =>
     resolveLocale({
       userPref: localeFromCookies(request.cookies),
       acceptLanguage: request.headers.get('accept-language'),
     }),
   );
+  const origin = domain ? siteBaseUrl(process.env.HUB_URL ?? `https://${domain}`, domain) : '';
   if (target) {
     const url = request.nextUrl.clone();
     url.pathname = target;
-    return NextResponse.redirect(url, 307);
+    // На домене базы узел берётся из запроса, а не из адреса сервера за Caddy.
+    return NextResponse.redirect(domain ? new URL(`${target}${request.nextUrl.search}`, origin) : url, 307);
   }
+  if (domain) return baseDomain(request, origin);
 
   // Испорченный адрес: Next.js разбирает его ещё до страницы и отвечает ошибкой 500, внутренняя перезапись
   // не помогает. Перенаправляем на страницу "не найдено" того же языка (код 404). Адрес без языка к этому

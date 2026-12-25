@@ -30,7 +30,12 @@
     "improved": "Yaxşilandi",
     "fixed": "Tuzatildi",
     "idea": "Ğoya",
-    "problem": "Ma'lum muammo"
+    "problem": "Ma'lum muammo",
+    "all": "Barça õzgarişlar",
+    "allModules": "Barça modullar",
+    "filterKind": "Õzgariş turi",
+    "filterModule": "Modul",
+    "noMatch": "Bu tanlov bõyiça relizlar yõq."
   },
   "ReleasePublication": {
     "audienceConflict": "Içki relizdan mijoz ğoyalarini olib taşlang yoki auditoriyani õzgartiring.",
@@ -4421,7 +4426,11 @@
             "import_interrupted": "Yordam importi tõxtab qoldi",
             "import_item_processed": "Import materiali qayta işlandi",
             "media_imported": "Rasm uçun karantin yozuvi yaratildi",
-            "help_site_changed": "Makonning alohida yordam sayti õzgartirildi"
+            "help_site_changed": "Makonning alohida yordam sayti õzgartirildi",
+            "api_spec_uploaded": "API spetsifikatsiyasi yuklandi",
+            "api_spec_published": "API hujjatlari e'lon qilindi",
+            "site_domain_changed": "Bilimlar bazasi sayti domeni õzgartirildi",
+            "site_domain_checked": "Bilimlar bazasi sayti domeni tekşirildi"
           },
           "channel": {
             "account_created": "Kanal ulandi",
@@ -10656,9 +10665,11 @@
       },
       "archive": {
         "hint": "Olingan yeçimni mijozlar kõrmaydi, eski havola yeçim endi amal qilmasligini kõrsatadi.",
-        "confirm": "Ha, portaldan oliş",
+        "confirm": "Ha, olib taşlaş",
         "submit": "Arxivga oliş",
-        "done": "Yeçim arxivga olindi."
+        "done": "Yeçim arxivga olindi.",
+        "question": "Maqola portaldan olib taşlansinmi? Mijozlar uni kõrmay qoladi.",
+        "cancel": "Bekor qiliş"
       },
       "translations": {
         "tabsLabel": "Yeçim tillari",
@@ -10746,7 +10757,11 @@
         "bound": "Imzo yeçimga boğlandi.",
         "unbound": "Imzo uzildi.",
         "taken": "Bu imzo allaqaçon {number}-yeçimga boğlangan. Avval uni õşa yerda uzing.",
-        "invalid": "Xato kodi yoki matnini kiriting."
+        "invalid": "Xato kodi yoki matnini kiriting.",
+        "actions": "Amallar",
+        "unbindQuestion": "Ajratilsinmi? Bu xato bõyiça maslahat endi yeçimni kõrsatmaydi.",
+        "cancel": "Bekor qiliş",
+        "failed": "Saqlanmadi. Sahifani yangilab, yana urinib kõring."
       },
       "untrusted": {
         "title": "Nomzoddan olingan matn: har bir topilmani tekşiring",
@@ -10782,7 +10797,37 @@
       "expired": "muddati õtgan",
       "periodLabel": "Davr bõyiça kõrsatkiçlar",
       "periodNote": "Ikkala jadvaldagi raqamlar davr uçun: {period}. Davr quyidagi filtrlarda tanlanadi.",
-      "noMetrics": "Ma'lumot yõq: maqola makonida taqrizçi darajasi kerak"
+      "noMetrics": "Ma'lumot yõq: maqola makonida taqrizçi darajasi kerak",
+      "plan": {
+        "title": "Egasi va muddatlar",
+        "owner": "Maqola egasi",
+        "noOwner": "Tayinlanmagan",
+        "ownerSave": "Almaştiriş",
+        "verifyHint": "Egasidan maqolani dastur bilan soliştirişni sõraş. Vazifa uning \"Vazifalarim\" rõyxatida paydo bõladi.",
+        "verify": "Dolzarblikni tekşirişga",
+        "needsReview": "Tekşiruv kutilmoqda",
+        "archive": "Sana bõyiça arxiv",
+        "archiveOn": "Olib taşlaş kuni",
+        "replacedBy": "Õrniga maqola",
+        "replacedHint": "Raqamni kõrsatmasa ham bõladi. Õrniga maqola bõlsa, eski manzil yangisiga olib boradi.",
+        "archiveSave": "Sanani belgilaş",
+        "archiveClear": "Sanani olib taşlaş",
+        "archiveSet": "Maqola {date} arxivga õtadi.",
+        "archiveSetReplaced": "Maqola {date} arxivga õtadi, õrniga {number}-maqola oçiladi.",
+        "done": {
+          "owner": "Egasi almaştirildi.",
+          "verify": "Egasiga vazifa yuborildi.",
+          "verifySame": "Õzgariş yõq: maqola allaqaçon tekşiruvda yoki hali e'lon qilinmagan.",
+          "archive": "Arxiv sanasi belgilandi.",
+          "archiveClear": "Arxiv sanasi olib taşlandi."
+        },
+        "errors": {
+          "forbidden": "Bu amal uçun huquq yetarli emas.",
+          "invalid_input": "Saqlanmadi. Kelgusi kun, boşqa maqola raqami va muallif darajasidagi xodim kerak.",
+          "not_found": "Maqola topilmadi yoki arxivda.",
+          "conflict": "Maqola allaqaçon õzgartirilgan. Sahifani yangilang."
+        }
+      }
     },
     "ideas": {
       "title": "Ğoyalar",
@@ -11957,7 +12002,10 @@
         "existing": "Bunday teg allaqaçon bor: u belgilandi",
         "errorConflict": "Bunday nomli teg allaqaçon bor",
         "errorForbidden": "Bu amal uçun huquq yetarli emas",
-        "errorInvalid": "Teg saqlanmadi. Nomni tekşiring (1 dan 60 belgigaça) yoki boşqasini tanlang"
+        "errorInvalid": "Teg saqlanmadi. Nomni tekşiring (1 dan 60 belgigaça) yoki boşqasini tanlang",
+        "deleted": "Teg õçirildi",
+        "notFound": "Bunday teglar yõq",
+        "cancel": "Bekor qiliş"
       },
       "spaces": {
         "nav": "Bilimlar bazasi makonlari",
@@ -12003,16 +12051,36 @@
         "reauth": "Qayta kiriş",
         "save": "Saqlaş",
         "create": {
-          "title": "Yangi makon",
-          "hint": "Yangi makonni faqat administrator yaratadi.",
-          "code": "Kod",
-          "codeHint": "Lotin harflarida, harf bilan boşlanadi: 2 dan 40 gaça belgi, harflar, raqamlar va pastki çiziq.",
-          "submit": "Makon yaratiş"
+          "title": "Yangi baza",
+          "submit": "Bazani yaratiş",
+          "otherLanguages": "Boşqa tillardagi nom",
+          "steps": {
+            "name": "Baza nomi",
+            "audience": "Uni kim õqiydi",
+            "kind": "Içida nima bor",
+            "address": "Manzil (õtkazib yuboriş mumkin)"
+          },
+          "audienceText": {
+            "public": "Yordam sayti kirişsiz oçiq. E'lon qilişdan oldin maqolani ikki xodim tekşiradi.",
+            "clients": "Mijozlar maqolalarni kabinetga kirgandan keyin kõradi.",
+            "internal": "Jamoa uçun baza, mijozlarga kõrinmaydi."
+          },
+          "kinds": {
+            "help": "Maqolalar",
+            "api": "API hujjatlari"
+          },
+          "kindText": {
+            "help": "Yõriqnomalar, savollarga javoblar, reglamentlar.",
+            "api": "Metodlar OpenAPI faylidan yiğiladi. Yonida oddiy maqolalar ham yoziş mumkin."
+          },
+          "addressHint": "Lotin harflari, raqamlar va çiziqça. Õtkazib yuborsangiz, manzilni nomdan tuzamiz. Õz domeningiz keyin baza kartasida ulanadi."
         },
         "settings": {
           "title": "Nomi va auditoriya",
           "audience": "Kimga kõrinadi",
-          "audienceFixed": "Bu makon auditoriyasini hozir õzgartirib bõlmaydi: ommaviy maqolalar keyingi versiyalarda paydo bõladi."
+          "audienceFixed": "Bu makon auditoriyasini hozir õzgartirib bõlmaydi: ommaviy maqolalar keyingi versiyalarda paydo bõladi.",
+          "description": "Nom ostidagi izoh",
+          "descriptionIn": "Izoh, {language}"
         },
         "roleLevels": {
           "title": "Rollar bõyiça darajalar",
@@ -12088,7 +12156,7 @@
           "invalid_section": "Nomi va ota bõlimni tekşiring: heç narsa saqlanmadi. Bõlim uç darajadan çuqur bõla olmaydi.",
           "not_found": "Topilmadi: sahifa õzgargan bõlişi mumkin. Uni yangilang.",
           "conflict_space": "Auditoriyani toraytirib bõlmaydi: makonda kengroq kõrinadigan maqolalar bor.",
-          "exists": "Bunday kodli makon allaqaçon bor.",
+          "exists": "Bu manzil band. Boşqasini tanlang.",
           "conflict_section": "Bõlimni õçirib bõlmaydi: unda maqolalar yoki içki bõlimlar bor.",
           "duplicate_section": "Bu darajada şunday nomli bõlim allaqaçon bor: heç narsa saqlanmadi."
         },
@@ -12429,7 +12497,9 @@
           "replied": "Javob qõşildi.",
           "resolved": "Izoh yopildi.",
           "scheduled": "E'lon qiliş tanlangan vaqtga belgilandi.",
-          "scheduledAt": "E'lon qiliş Toşkent vaqti bilan {time} ga belgilandi. Şu vaqtgaça mijozlar avvalgi versiyani kõradi."
+          "scheduledAt": "E'lon qiliş Toşkent vaqti bilan {time} ga belgilandi. Şu vaqtgaça mijozlar avvalgi versiyani kõradi.",
+          "unscheduled": "Sana bõyiça naşr bekor qilindi.",
+          "checked": "Tekşiruv yopildi."
         },
         "errors": {
           "forbidden": "Maqola makonida bu amal uçun huquqingiz yetarli emas.",
@@ -12450,6 +12520,15 @@
           "decision_need_comment": "Muallifga faqat oçiq izoh bilan qaytariş mumkin: tuzatiş kerak bõlgan xatboşiga izoh qoldiring.",
           "decision_next_reviewer": "Bosqiç oxirgi emas: rõyxatdan keyingi taqrizçini tanlang.",
           "decision_customer_data": "Oçiq makonning oxirgi bosqiçida maqolada mijoz ma'lumotlari yõqligini belgilang."
+        },
+        "unschedule": {
+          "submit": "Sanani bekor qiliş",
+          "hint": "Versiya tasdiqlanganlarga qaytadi, uni darhol e'lon qiliş yoki boşqa kunni belgilaş mumkin."
+        },
+        "followUp": {
+          "title": "Şoşilinç tahrirdan keyingi tekşiruv",
+          "hint": "Maqola allaqaçon e'lon qilingan. Uni õqib, hammasi tõğriligini belgilang. Xato topsangiz, muharrirni oçib tuzating.",
+          "submit": "Tekşirildi"
         }
       },
       "review": {
@@ -12592,7 +12671,9 @@
           "dirty": "Saqlanmagan õzgarişlar bor",
           "defaultHint": "Bu standart şablon: uni õçirib bõlmaydi.",
           "delete": "Şablonni õçiriş",
-          "deleteConfirm": "Şablonni õçiriş. Şu şablon bõyiça yaratilgan maqolalar õzgarmaydi."
+          "deleteConfirm": "Ha, õçiriş",
+          "deleteQuestion": "Şablon õçirilsinmi? U asosida yaratilgan maqolalar õzgarmaydi.",
+          "deleteCancel": "Bekor qiliş"
         },
         "done": {
           "created": "Şablon yaratildi. Matnni õzgartiring va saqlang.",
@@ -12792,8 +12873,10 @@
           }
         },
         "archive": {
-          "confirm": "Blokni arxivga yuboriş. Uni yangi maqolalarga qõyib bõlmaydi.",
-          "submit": "Arxivga"
+          "confirm": "Ha, arxivga",
+          "submit": "Arxivga",
+          "question": "Blok arxivga yuborilsinmi? Uni yangi maqolalarga qõyib bõlmaydi.",
+          "cancel": "Bekor qiliş"
         },
         "done": {
           "created": "Blok yaratildi. Matnni yozing va qoralamani saqlang.",
@@ -13318,7 +13401,8 @@
           "save": "Atamani saqlaş",
           "cancel": "Bekor qiliş",
           "delete": "Atamani õçiriş",
-          "deleteConfirm": "Atamani õçiriş. Maqolalar matni õzgarmaydi, bu atamaning ajratilişi yõqoladi."
+          "deleteConfirm": "Ha, õçiriş",
+          "deleteQuestion": "Atama õçirilsinmi? Maqolalar matni õzgarmaydi, bu atamaning ajratib kõrsatilişi yõqoladi."
         },
         "done": {
           "created": "Atama qõşildi.",
@@ -13448,20 +13532,21 @@
         "title": "Materiallarni import qiliş",
         "space": "Makon",
         "locale": "Material tili",
-        "source": "Manba",
+        "source": "Nimani yuklaş",
         "sources": {
           "notion": "Notion eksporti (ZIP)",
           "markdown": "Markdown",
           "docx": "DOCX",
           "site": "Sayt sahifalari",
-          "openapi": "OpenAPI spetsifikatsiyasi (JSON yoki YAML)"
+          "openapi": "OpenAPI spetsifikatsiyasi (JSON yoki YAML)",
+          "file": "Fayl"
         },
         "languages": {
           "ru": "Rus tili",
           "uz": "Õzbek tili",
           "en": "Ingliz tili"
         },
-        "upload": "25 MB gaça fayl",
+        "upload": "25 MB gaça fayl: Word, Markdown, Notion eksporti (ZIP) yoki OpenAPI spetsifikatsiyasi",
         "urls": "Sahifa manzillari",
         "urlHint": "Ruxsat berilgan saytlardan 20 tagaça HTTPS manzilini kiriting. Har bir manzil alohida qatorda bõlsin.",
         "start": "Importni boşlaş",
@@ -13553,7 +13638,9 @@
             "header": "sarlavhada",
             "cookie": "cookie da"
           }
-        }
+        },
+        "section": "Bõlim",
+        "noSection": "Bõlimsiz"
       },
       "links": {
         "title": "Maqolalar havolalari",
@@ -13679,7 +13766,8 @@
           "spaces": "Makonlar",
           "imports": "Materiallarni import qiliş",
           "links": "Havolalarni tekşiriş",
-          "report": "Maqolalar kõrsatkiçlari"
+          "report": "Maqolalar kõrsatkiçlari",
+          "tags": "Teglar"
         }
       },
       "number": "№{number}",
@@ -13718,12 +13806,117 @@
           "empty": {
             "title": "«{query}» sõrovi bõyiça heç narsa topilmadi",
             "text": "Boşqa sõzlar bilan urinib kõring. Javobsiz savolni mualliflar bilimlardagi bõşliqlar rõyxatida kõradi."
-          }
+          },
+          "all": "Bilimlar bazasiga",
+          "allSpaces": "Barça makonlar"
         },
-        "create": "Yangi maqola"
+        "create": "Yangi maqola",
+        "import": "Şu yerga import",
+        "importDrop": "Import qiliş uçun faylni qõyib yuboring:",
+        "importing": "Import ketmoqda…"
       },
       "report": {
         "title": "Maqolalar kõrsatkiçlari"
+      },
+      "apiDocs": {
+        "page": {
+          "overview": "API haqida umumiy ma'lumot",
+          "overviewSummary": "Versiya, server manzillari va API'ga kiriş.",
+          "changes": "API'da nima õzgardi",
+          "changesSummary": "Yangi, õzgargan va õçirilgan metodlar versiyalar bõyiça. Mos kelmaydigan õzgarişlar birinçi turadi.",
+          "versionHeading": "{version} versiyasi",
+          "versionDate": "{date} da e'lon qilingan",
+          "body": "Sõrov tanasi",
+          "examples": "Sõrov namunalari",
+          "responses": "Javoblar",
+          "responseBody": "{status} javob tanasi",
+          "field": "Maydon",
+          "deprecated": "Metod eskirgan va õçiriladi. Yangi integratsiyalarda undan foydalanmang.",
+          "more": "Yana õzgarişlar: {count}.",
+          "methodSummary": "{operation} metodi."
+        },
+        "title": "API hujjatlari",
+        "current": "Hozir amal qilmoqda",
+        "none": "Hujjatlar hali e'lon qilinmagan. OpenAPI spetsifikatsiya faylini yuklang.",
+        "specLine": "{version} versiyasi, {methods}, {file} fayli",
+        "methods": "{count, plural, other {# ta metod}}",
+        "publishedOn": "{date} da e'lon qilingan",
+        "draft": "Yangi versiya tayyorlanmoqda",
+        "stage": {
+          "draft": "Qoralama",
+          "in_review": "Tekşiruvda",
+          "approved": "Tasdiqlangan"
+        },
+        "summary": "Õzgaradigan maqolalar: {updated}. Õzgarişsiz: {unchanged}. Arxivga õtadi: {removed}.",
+        "notes": "Tekşiruvçi izohlari",
+        "changes": "Õquvçilar uçun õzgarişlar: {count}",
+        "pages": "Maqolalarni kõriş: {count}",
+        "openArticle": "{number}-maqolani oçiş",
+        "reviewer": "Kim tekşiradi",
+        "choose": "Tanlang",
+        "submit": "Tekşiruvga yuboriş",
+        "noReviewers": "Tekşiradigan xodim yõq. Baza sozlamalarida xodimga taqrizçi darajasini bering yoki \"Tekşiruvsiz\" qoidasini tanlang.",
+        "waiting": "Tekşiruvçi qarori kutilmoqda.",
+        "decide": {
+          "title": "Butun versiya bõyiça qaroringiz",
+          "next": "Keyingi tekşiruvçi",
+          "customerData": "Matnlarda mijozlar ma'lumotlari yõq",
+          "note": "Izoh (qaytarsangiz, kerak)",
+          "approve": "Tasdiqlaş",
+          "return": "Qaytariş"
+        },
+        "confirm": "Matn tekşiruvi topilmalari kõrib çiqildi, e'lon qiliş mumkin",
+        "publish": "Versiyani e'lon qiliş",
+        "uploadFirst": "Spetsifikatsiyani yuklaş",
+        "uploadNext": "Yangi versiyani yuklaş",
+        "uploadReplaces": "Yangi fayl hozir tayyorlanayotgan versiyani almaştiradi.",
+        "upload": "OpenAPI 3.0 yoki 3.1 fayli",
+        "uploadHint": "JSON yoki YAML, 5 MB gaça va 200 tagaça metod. Namunalardagi kalit va parollar saqlanmaydi.",
+        "locale": "Fayldagi tavsiflar tili",
+        "start": "Yuklaş",
+        "starting": "Yuklanmoqda...",
+        "history": "Oldingi versiyalar",
+        "release": {
+          "title": "Relizda xabar beriş",
+          "text": "Amaldagi versiya õzgarişlari reliz qoralamasining bandlariga aylanadi. Mos kelmaydiganlari belgilanadi.",
+          "label": "Reliz qoralamasi",
+          "add": "Bandlarni qõşiş"
+        },
+        "done": {
+          "uploaded": "Fayl õqildi. Nima õzgarişini kõring va versiyani davom ettiring.",
+          "unchanged": "Bu fayl allaqaçon yuklangan: õzgariş yõq.",
+          "submitted": "Versiya tekşiruvga yuborildi.",
+          "approved": "Qaror saqlandi.",
+          "returned": "Versiya izoh bilan qaytarildi.",
+          "published": "Versiya e'lon qilindi. Oldingi metodlar manzillari õzgarmadi.",
+          "released": "Qõşilgan bandlar: {count}.",
+          "releasedNone": "Yangi band yõq: hammasi relizda bor."
+        },
+        "errors": {
+          "file": "Bu OpenAPI 3.0 yoki 3.1 fayli emas yoki unda metodlar yõq.",
+          "size": "Fayl 5 MB dan katta.",
+          "operations": "Faylda 200 tadan kõp metod bor. API'ni bir neçta bazaga bõling.",
+          "duplicate": "Faylda bitta metod ikki marta tavsiflangan.",
+          "locale": "Fayl va tilni tekşiring: yangi versiya tili amaldagisi bilan bir xil bõladi.",
+          "conflict": "Versiya allaqaçon õzgartirilgan. Sahifani yangilang yoki faylni qayta yuklang.",
+          "forbidden": "Bu amal uçun huquq yetarli emas.",
+          "invalid_input": "Forma maydonlarini tekşiring: heç narsa saqlanmadi.",
+          "domain": "{domain} domeni ruxsat etilgan havolalar rõyxatida yõq. Uni administrator bilimlar sozlamalarida qõşadi.",
+          "findings": "Matnda topilmalar bor: telefon, poçta, server manzili yoki içki nom. Maqolani kõring va belgi qõying.",
+          "not_ready": "Metod maqolasi e'lon qilişga tayyor emas.",
+          "reviewer_not_allowed": "Bu xodimni tayinlab bõlmaydi: unda taqrizçi darajasi yõq yoki u muallif.",
+          "review": "Baza qoidasi e'lon qilişdan oldin tekşiruvni talab qiladi.",
+          "four_eyes": "Faylni yuklagan xodim e'lon qilmaydi. Boşqa boşqaruvçidan sõrang.",
+          "public": "Hammaga faqat boşqa xodim tekşirgan versiyani oçiş mumkin.",
+          "next_reviewer": "Keyingi tekşiruvçini tanlang.",
+          "customer_data": "Matnlarda mijozlar ma'lumotlari yõqligini belgilang.",
+          "no_open_comments": "Izoh yozing: usiz qaytarib bõlmaydi.",
+          "open_comments": "Oçiq izohlar bor: tuzatilgan faylni yuklang."
+        },
+        "fromReview": "Bu maqola API spetsifikatsiyasidan tuzilgan. Butun versiya bitta qaror bilan tekşiriladi.",
+        "openDocs": "API hujjatlarini oçiş",
+        "spaceCard": "Metodlar OpenAPI faylidan e'lon qilinadi: spetsifikatsiyani yuklang, kelişing va versiyani e'lon qiling.",
+        "otherPublishes": "Versiya tasdiqlandi. Uni faylni yuklagan xodim emas, boşqasi e'lon qiladi."
       }
     },
     "account": {
@@ -14918,7 +15111,8 @@
         "moveUp": "Yuqoriga suriş (Alt+Shift+↑)",
         "moveDown": "Pastga suriş (Alt+Shift+↓)",
         "undo": "Bekor qiliş",
-        "redo": "Qayta bajariş"
+        "redo": "Qayta bajariş",
+        "more": "Yana"
       },
       "view": {
         "warning": "Diqqat",
@@ -15233,7 +15427,8 @@
       "popular": "Ommabop",
       "askText": "Murojaat yarating: javob beramiz va yordamga maqola qõşamiz. Smartup kabinetiga kiriş kerak.",
       "release": "{version} versiyasi, {date}",
-      "often": "Kõp qidirişadi:"
+      "often": "Kõp qidirişadi:",
+      "sites": "Boşqa yordam saytlari"
     },
     "count": "{count, plural, other {# ta maqola}}",
     "section": {
@@ -15257,7 +15452,8 @@
       "fallback": "Şu tilda kõrsatilgan: {language}",
       "similar": "Õxşaş maqolalar",
       "forVersion": "Versiya uçun dolzarb",
-      "versionShort": "Smartup {version}"
+      "versionShort": "Smartup {version}",
+      "changedIn": "{version} versiyasida õzgargan"
     },
     "languages": {
       "ru": "rus tili",
@@ -15328,7 +15524,12 @@
       "nav": "Bõlim maqolalari tartib bilan",
       "prev": "Orqaga",
       "next": "Keyingisi"
-    }
+    },
+    "api": {
+      "nav": "API metodlari",
+      "title": "Hujjat bõlimlari"
+    },
+    "tree": "Yordam bõlimlari"
   },
   "kbFeedback": {
     "question": "Maqola foydali bõldimi?",

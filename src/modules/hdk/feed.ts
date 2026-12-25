@@ -10,7 +10,7 @@ import { absoluteUrl, publicArticlePath, publicFeedPath, publicHomePath, publicR
 // одному номеру (/ru/kb/a/42): он не меняется при смене заголовка и сам ведёт перенаправлением на действующий адрес.
 
 /** Канал ленты: адрес портала, язык и тексты канала (из messages/*.json, их подставляет маршрут). */
-export type FeedChannel = { base: string; locale: Locale; title: string; description: string };
+export type FeedChannel = { base: string; locale: Locale; title: string; description: string; /** Адрес на своём домене базы (план HDK3, Д5); на портале не задан. */ path?: (path: string) => string };
 
 /** Знаки вне XML 1.0: управляющие, кроме табуляции, перевода строки и возврата каретки; U+FFFE, U+FFFF; одиночные половины суррогатной пары. */
 const NOT_XML = /[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
@@ -24,8 +24,9 @@ export function xmlText(value: string): string {
 const element = (name: string, value: string, attrs = '') => `<${name}${attrs}>${xmlText(value)}</${name}>`;
 
 export function buildRss(channel: FeedChannel, items: readonly FeedItem[]): string {
-  return renderFeed(channel, publicHomePath(channel.locale), publicFeedPath(channel.locale), items.map((item) => ({
-    ...item, path: publicArticlePath(item.locale, item.number, item.slug), guid: publicArticlePath(item.locale, item.number, ''),
+  const path = channel.path ?? ((value: string) => value);
+  return renderFeed(channel, path(publicHomePath(channel.locale)), publicFeedPath(channel.locale), items.map((item) => ({
+    ...item, path: path(publicArticlePath(item.locale, item.number, item.slug)), guid: path(publicArticlePath(item.locale, item.number, '')),
   })));
 }
 

@@ -395,7 +395,7 @@ test.describe('second line with a personal level', () => {
       await expect(page).toHaveURL(/\/ru\/agent\/kb\/spaces$/);
       await expect(page.getByTestId('kb-spaces').locator('[data-space]')).toHaveCount(1);
       await expect(page.getByTestId('kb-spaces').locator('[data-space="clients"]')).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'Новое пространство' })).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'Новая база' })).toHaveCount(0);
       expect((await page.goto('/ru/agent/kb/spaces/internal'))?.status()).toBe(404);
       expect((await page.goto('/ru/agent/kb/spaces/clients'))?.status()).toBe(200);
     } finally {

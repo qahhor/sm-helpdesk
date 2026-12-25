@@ -1,8 +1,10 @@
 import { getEnv } from '@/env';
 import type { Locale } from '@/i18n/locales';
-import { discoveryResponse, languageSitemap, publicDiscoveryPages, SITEMAP_SIZE, sitemapIndex, sitemapParts } from '@/modules/hdk/api/public';
+import { discoveryResponse, languageSitemap, publicDiscoveryPages, publicHost, SITEMAP_SIZE, sitemapIndex, sitemapParts } from '@/modules/hdk/api/public';
 
 export async function localeSitemap(request: Request, locale: Locale) {
+  // Карты по языкам только у портала: на домене базы одна /sitemap.xml.
+  if ((await publicHost()).address || (await publicHost()).unknown) return new Response(null, { status: 404 });
   const base = getEnv().HUB_URL;
   const pages = await publicDiscoveryPages();
   const paths = sitemapParts(locale, pages.filter(item => item.locale === locale).length);

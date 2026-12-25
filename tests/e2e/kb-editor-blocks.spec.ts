@@ -123,7 +123,8 @@ test('slash menu inserts each block with keyboard only', async ({ page }) => {
   page.on('dialog', (dialog) => void dialog.accept('42'));
   // Те же блоки есть в панели кнопок.
   const toolbar = page.getByRole('toolbar', { name: 'Оформление текста' });
-  for (const label of ['Текст ошибки или код', 'Сворачиваемый блок', 'Ссылка на статью', 'Подпись изображения', 'Видео']) await expect(toolbar.getByRole('button', { name: label })).toBeVisible();
+  await toolbar.getByRole('button', { name: 'Ещё', exact: true }).click();
+  for (const label of ['Текст ошибки или код', 'Сворачиваемый блок', 'Ссылка на статью', 'Видео']) await expect(toolbar.getByRole('button', { name: label })).toBeVisible();
   // Документ с новыми блоками принимает сервер: блоки вставлены командой "/" в пустые абзацы подряд.
   await clear(page);
   await page.evaluate(() =>

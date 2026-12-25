@@ -141,6 +141,20 @@ Buyruqlar palitrasida murojaat raqamini yozib, uni darhol oçiş mumkin.
 
 **Bir bosişda yangi maqola.** Makon yoki bõlimni oçing va «Yangi maqola»ni bosing: qoralama darhol şu joyda oçiladi. Tugmani muallif kõradi. Maqola sahifasi matn va yorliqlardan iborat: «Tekşiruv» (tayyorlik, kelişuv va e'lon qiliş), «Xususiyatlar» (modul, tur, joy, teglar, arxiv), «Tarix», «Boğlanişlar» va «Kõrsatkiçlar».
 
+**Muharrir.** "/" buyruği istalgan abzasda, matndan keyin ham işlaydi. Çapdagi dastak blokni siçqonça bilan kõçiradi. Buferdagi Markdown matni darhol sarlavha, rõyxat va jadvalga aylanadi; Shift bilan qõyilsa, matn õzgarmaydi. Kam işlatiladigan tugmalar "Yana" ostida.
+
+**Yangi baza.** Administrator bilimlar bazasining "Sozlamalar" bõlimini oçib, "Yangi baza" tugmasini bosadi: nom, kim õqiydi, içida nima bor va manzil. Qolganini portal õzi qõyadi, keyin baza kartasida õzgartiriş mumkin.
+
+**Õz domeningiz.** Oçiq baza kartasida subdomenni kiriting, masalan docs.example.com, ekranda kõrsatilgan CNAME yozuvini Cloudflare'da yarating va "Tekşiriş" tugmasini bosing. Holat "Işlayapti" bõlgaç, eski havolalar yangi manzilga olib boradi. Kiriş va kabinet portalda qoladi.
+
+**API hujjatlari.** Şu turdagi bazada "API hujjatlari" sahifasini oçib, OpenAPI faylini yuklang. Ekran õquvçilar uçun nima õzgarişini kõrsatadi. Versiyani tekşiruvga yuboring: taqrizçi barça metodlar bõyiça bitta qaror qabul qiladi. E'lon qilingandan keyin oldingi metodlar manzillari õzgarmaydi. API serveri domeniga ruxsat berilmagan bõlsa, ekran uni kõrsatadi: administrator domenni bilimlar sozlamalarida qõşadi.
+
+**Maqola muddatlari.** Xususiyatlar bõlimida naşr qiluvçi egasini almaştiradi, maqolani dastur bilan soliştirişni sõraydi va arxivga õtadigan kunni belgilaydi. Õrniga maqola kõrsatilsa, eski manzil unga olib boradi. Sana bõyiça naşrni tekşiruv sahifasidagi tugma bekor qiladi.
+
+**Import.** Boşqaruvçi faylni bilimlar bazasi daraxtidagi bõlimga taşlaydi yoki daraxt ostidagi "Şu yerga import" havolasini bosadi. Qoralamalar şu bõlimda paydo bõladi.
+
+**Teglar.** Boşqaruvçi teglarni bilimlar bazasi sozlamalaridagi "Teglar" bõlimida õzgartiradi va õçiradi.
+
 **Relizlar.** Mahsulot egasi va administrator versiya, matn, vazifa yoki SUP raqami bõyiça qidiradi. Holat, auditoriya, modul va õzgariş turini tanlang. Rõyxatga qaytganda filtrlar saqlanadi.
 
 Qoralamada versiya, sana va auditoriyani belgilang. RU, UZ va EN tugmalari barça matnlar tilini almaştiradi. Band õçirilsa, barça tillardagi matni ham õçadi. Içki boğlanişlarda vazifa yoki murojaatni raqam yoki nom bilan toping. Versiyaga mos vazifalar va tanlangan vazifa murojaatlarini kõriş mumkin. Kerakli qator yonidagi plyusni bosing. Boğlanişlar qoralama bilan saqlanadi. Ularni mijoz kõrmaydi. Vazifa va murojaat holati õzgarmaydi. E'lon qilişdan avval matnni tekşiring. E'lon qilingan reliz faqat õqiş uçun.

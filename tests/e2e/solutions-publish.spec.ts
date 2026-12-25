@@ -205,8 +205,9 @@ test.describe('клиент', () => {
     await agent.goto(`/ru/agent/solutions/${published}`);
     await openArticleTab(agent, 'Свойства');
     const form = agent.getByTestId('solution-archive');
-    await form.getByLabel('Да, снять с портала').check();
     await form.getByRole('button', { name: 'Снять в архив' }).click();
+    await expect(form).toContainText('Снять статью с портала?');
+    await form.getByRole('button', { name: 'Да, снять' }).click();
     await expect(agent.getByText('Решение снято в архив.')).toBeVisible();
     await context.close();
     await page.goto(`/ru/help/a/${published}`);

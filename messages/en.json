@@ -30,7 +30,12 @@
     "improved": "Improved",
     "fixed": "Fixed",
     "idea": "Idea",
-    "problem": "Known problem"
+    "problem": "Known problem",
+    "all": "All changes",
+    "allModules": "All modules",
+    "filterKind": "Type of change",
+    "filterModule": "Module",
+    "noMatch": "No releases match this filter."
   },
   "ReleasePublication": {
     "audienceConflict": "Remove client ideas from this internal release or change its audience.",
@@ -4421,7 +4426,11 @@
             "import_interrupted": "Knowledge base import interrupted",
             "import_item_processed": "Import material processed",
             "media_imported": "Image quarantine entry created",
-            "help_site_changed": "Space help site changed"
+            "help_site_changed": "Space help site changed",
+            "api_spec_uploaded": "API specification uploaded",
+            "api_spec_published": "API documentation published",
+            "site_domain_changed": "Knowledge site domain changed",
+            "site_domain_checked": "Knowledge site domain checked"
           },
           "channel": {
             "account_created": "Channel connected",
@@ -10656,9 +10665,11 @@
       },
       "archive": {
         "hint": "Clients do not see an archived solution; the old link says it no longer applies.",
-        "confirm": "Yes, remove from the portal",
+        "confirm": "Yes, archive",
         "submit": "Archive",
-        "done": "Solution archived."
+        "done": "Solution archived.",
+        "question": "Take the article off the portal? Clients will stop seeing it.",
+        "cancel": "Cancel"
       },
       "translations": {
         "tabsLabel": "Solution languages",
@@ -10746,7 +10757,11 @@
         "bound": "The signature is linked to the solution.",
         "unbound": "The signature is unlinked.",
         "taken": "This signature is already linked to solution {number}. Unlink it there first.",
-        "invalid": "Enter an error code or text."
+        "invalid": "Enter an error code or text.",
+        "actions": "Actions",
+        "unbindQuestion": "Unlink it? The hint for this error will stop showing this solution.",
+        "cancel": "Cancel",
+        "failed": "Not saved. Refresh the page and try again."
       },
       "untrusted": {
         "title": "Text from a candidate: check every finding",
@@ -10782,7 +10797,37 @@
       "expired": "overdue",
       "periodLabel": "Metrics for the period",
       "periodNote": "Numbers in both tables are for the period: {period}. Choose the period in the filters below.",
-      "noMetrics": "No data: reviewer level in the article space is required"
+      "noMetrics": "No data: reviewer level in the article space is required",
+      "plan": {
+        "title": "Owner and dates",
+        "owner": "Article owner",
+        "noOwner": "Not assigned",
+        "ownerSave": "Change",
+        "verifyHint": "Ask the owner to check the article against the product. The task appears in their \"My tasks\".",
+        "verify": "Request a check",
+        "needsReview": "Waiting for a check",
+        "archive": "Archive on a date",
+        "archiveOn": "Removal day",
+        "replacedBy": "Replacement article",
+        "replacedHint": "The number is optional. With a replacement the old address leads to the new article.",
+        "archiveSave": "Set the date",
+        "archiveClear": "Clear the date",
+        "archiveSet": "The article is archived on {date}.",
+        "archiveSetReplaced": "The article is archived on {date}, article No. {number} opens instead.",
+        "done": {
+          "owner": "The owner is changed.",
+          "verify": "The owner got the task.",
+          "verifySame": "Nothing changed: the article is already waiting for a check or is not published yet.",
+          "archive": "The archive date is set.",
+          "archiveClear": "The archive date is cleared."
+        },
+        "errors": {
+          "forbidden": "You do not have permission for this.",
+          "invalid_input": "Not saved. You need a future day, another article number and a person with the author level.",
+          "not_found": "The article is not found or already archived.",
+          "conflict": "The article has changed. Refresh the page."
+        }
+      }
     },
     "ideas": {
       "title": "Ideas",
@@ -11957,7 +12002,10 @@
         "existing": "This tag already exists: it is ticked",
         "errorConflict": "A tag with this name already exists",
         "errorForbidden": "You do not have permission for this action",
-        "errorInvalid": "The tag was not saved. Check the name (1 to 60 characters) or choose another one"
+        "errorInvalid": "The tag was not saved. Check the name (1 to 60 characters) or choose another one",
+        "deleted": "Tag deleted",
+        "notFound": "No matching tags",
+        "cancel": "Cancel"
       },
       "spaces": {
         "nav": "Knowledge base spaces",
@@ -12003,16 +12051,36 @@
         "reauth": "Sign in again",
         "save": "Save",
         "create": {
-          "title": "New space",
-          "hint": "Only an administrator creates a new space.",
-          "code": "Code",
-          "codeHint": "Latin letters, starting with a letter: 2 to 40 characters, letters, digits and underscore.",
-          "submit": "Create space"
+          "title": "New knowledge base",
+          "submit": "Create",
+          "otherLanguages": "Name in other languages",
+          "steps": {
+            "name": "What is it called",
+            "audience": "Who reads it",
+            "kind": "What is inside",
+            "address": "Address (optional)"
+          },
+          "audienceText": {
+            "public": "The help site is open without sign-in. Two people review an article before it is published.",
+            "clients": "Clients see the articles in their account after signing in.",
+            "internal": "For the team only, clients never see it."
+          },
+          "kinds": {
+            "help": "Articles",
+            "api": "API documentation"
+          },
+          "kindText": {
+            "help": "Guides, answers and policies.",
+            "api": "Methods are built from an OpenAPI file. Regular articles can sit next to them."
+          },
+          "addressHint": "Latin letters, digits and a hyphen. If you skip it, we build the address from the name. You can connect your own domain later in the space settings."
         },
         "settings": {
           "title": "Name and audience",
           "audience": "Who can see",
-          "audienceFixed": "The audience of this space cannot be changed now: public articles come in later versions."
+          "audienceFixed": "The audience of this space cannot be changed now: public articles come in later versions.",
+          "description": "Tagline",
+          "descriptionIn": "Tagline, {language}"
         },
         "roleLevels": {
           "title": "Levels by role",
@@ -12088,7 +12156,7 @@
           "invalid_section": "Check the name and the parent: nothing was saved. A section cannot be deeper than three levels.",
           "not_found": "Not found: the page may have changed. Refresh it.",
           "conflict_space": "The audience cannot be narrowed: the space has articles visible more widely.",
-          "exists": "A space with this code already exists.",
+          "exists": "This address is taken. Choose another one.",
           "conflict_section": "The section cannot be deleted: it has articles or nested sections.",
           "duplicate_section": "A section with this name already exists at this level: nothing was saved."
         },
@@ -12429,7 +12497,9 @@
           "replied": "The reply was added.",
           "resolved": "The comment was closed.",
           "scheduled": "Publication is scheduled for the chosen time.",
-          "scheduledAt": "Publication is scheduled for {time} Tashkent time. Until then clients see the previous version."
+          "scheduledAt": "Publication is scheduled for {time} Tashkent time. Until then clients see the previous version.",
+          "unscheduled": "The scheduled publication is cancelled.",
+          "checked": "The check is closed."
         },
         "errors": {
           "forbidden": "You do not have enough rights in the space of this article.",
@@ -12450,6 +12520,15 @@
           "decision_need_comment": "You can return the article only with an open comment: comment on the paragraph that needs a fix.",
           "decision_next_reviewer": "This is not the last step: choose the next reviewer from the list.",
           "decision_customer_data": "On the last step of a public space, confirm that the article has no client data."
+        },
+        "unschedule": {
+          "submit": "Cancel the date",
+          "hint": "The version goes back to approved. You can publish it now or pick another day."
+        },
+        "followUp": {
+          "title": "Check after an urgent edit",
+          "hint": "The article is already published. Read it and confirm it is correct. If you find a mistake, open the editor and fix it.",
+          "submit": "Checked"
         }
       },
       "review": {
@@ -12592,7 +12671,9 @@
           "dirty": "There are unsaved changes",
           "defaultHint": "This is the default template: it cannot be deleted.",
           "delete": "Delete template",
-          "deleteConfirm": "Delete the template. Articles created from it will not change."
+          "deleteConfirm": "Yes, delete",
+          "deleteQuestion": "Delete the template? Articles created from it stay the same.",
+          "deleteCancel": "Cancel"
         },
         "done": {
           "created": "Template created. Change the text and save it.",
@@ -12792,8 +12873,10 @@
           }
         },
         "archive": {
-          "confirm": "Archive the block. It can no longer be inserted into new articles.",
-          "submit": "Archive"
+          "confirm": "Yes, archive",
+          "submit": "Archive",
+          "question": "Archive the block? It can no longer be inserted into new articles.",
+          "cancel": "Cancel"
         },
         "done": {
           "created": "Block created. Write the text and save the draft.",
@@ -13318,7 +13401,8 @@
           "save": "Save term",
           "cancel": "Cancel",
           "delete": "Delete term",
-          "deleteConfirm": "Delete the term. Article text does not change, the highlight of this term goes away."
+          "deleteConfirm": "Yes, delete",
+          "deleteQuestion": "Delete the term? Article text stays the same, this term is no longer highlighted."
         },
         "done": {
           "created": "Term added.",
@@ -13448,20 +13532,21 @@
         "title": "Import materials",
         "space": "Space",
         "locale": "Content language",
-        "source": "Source",
+        "source": "What to import",
         "sources": {
           "notion": "Notion export (ZIP)",
           "markdown": "Markdown",
           "docx": "DOCX",
           "site": "Website pages",
-          "openapi": "OpenAPI specification (JSON or YAML)"
+          "openapi": "OpenAPI specification (JSON or YAML)",
+          "file": "File"
         },
         "languages": {
           "ru": "Russian",
           "uz": "Uzbek",
           "en": "English"
         },
-        "upload": "File up to 25 MB",
+        "upload": "File up to 25 MB: Word, Markdown, a Notion export (ZIP) or an OpenAPI specification",
         "urls": "Page addresses",
         "urlHint": "Enter up to 20 HTTPS URLs from allowed sites, one per line.",
         "start": "Start import",
@@ -13553,7 +13638,9 @@
             "header": "header",
             "cookie": "cookie"
           }
-        }
+        },
+        "section": "Section",
+        "noSection": "No section"
       },
       "links": {
         "title": "Article links",
@@ -13679,7 +13766,8 @@
           "spaces": "Spaces",
           "imports": "Import materials",
           "links": "Link check",
-          "report": "Article performance"
+          "report": "Article performance",
+          "tags": "Tags"
         }
       },
       "number": "No. {number}",
@@ -13718,12 +13806,117 @@
           "empty": {
             "title": "Nothing found for “{query}”",
             "text": "Try other words. Authors will see the unanswered question in knowledge gaps."
-          }
+          },
+          "all": "To knowledge base",
+          "allSpaces": "All spaces"
         },
-        "create": "New article"
+        "create": "New article",
+        "import": "Import here",
+        "importDrop": "Drop the file to import it into:",
+        "importing": "Importing…"
       },
       "report": {
         "title": "Article performance"
+      },
+      "apiDocs": {
+        "page": {
+          "overview": "API overview",
+          "overviewSummary": "Version, server addresses and API sign-in.",
+          "changes": "What changed in the API",
+          "changesSummary": "New, changed and removed methods by version. Incompatible changes come first.",
+          "versionHeading": "Version {version}",
+          "versionDate": "Published on {date}",
+          "body": "Request body",
+          "examples": "Request examples",
+          "responses": "Responses",
+          "responseBody": "Response body {status}",
+          "field": "Field",
+          "deprecated": "This method is deprecated and will be removed. Do not use it in new integrations.",
+          "more": "More changes: {count}.",
+          "methodSummary": "Method {operation}."
+        },
+        "title": "API documentation",
+        "current": "Live now",
+        "none": "Nothing is published yet. Upload an OpenAPI specification file.",
+        "specLine": "Version {version}, {methods}, file {file}",
+        "methods": "{count, plural, one {# method} other {# methods}}",
+        "publishedOn": "Published on {date}",
+        "draft": "New version in progress",
+        "stage": {
+          "draft": "Draft",
+          "in_review": "In review",
+          "approved": "Approved"
+        },
+        "summary": "Articles to change: {updated}. Unchanged: {unchanged}. To be archived: {removed}.",
+        "notes": "Reviewer notes",
+        "changes": "Changes for readers: {count}",
+        "pages": "View articles: {count}",
+        "openArticle": "Open article No. {number}",
+        "reviewer": "Reviewer",
+        "choose": "Choose",
+        "submit": "Send for review",
+        "noReviewers": "There is nobody to review. Give someone the reviewer level in the space settings or choose the \"No review\" rule.",
+        "waiting": "Waiting for the reviewer.",
+        "decide": {
+          "title": "Your decision on the whole version",
+          "next": "Next reviewer",
+          "customerData": "The texts contain no customer data",
+          "note": "Note (required if you return it)",
+          "approve": "Approve",
+          "return": "Return"
+        },
+        "confirm": "Text check findings are reviewed, it is safe to publish",
+        "publish": "Publish version",
+        "uploadFirst": "Upload specification",
+        "uploadNext": "Upload a new version",
+        "uploadReplaces": "The new file replaces the version in progress.",
+        "upload": "OpenAPI 3.0 or 3.1 file",
+        "uploadHint": "JSON or YAML, up to 5 MB and 200 methods. Keys and passwords from examples are not stored.",
+        "locale": "Language of the descriptions",
+        "start": "Upload",
+        "starting": "Uploading...",
+        "history": "Previous versions",
+        "release": {
+          "title": "Announce in a release",
+          "text": "Changes of the live version become items of the release draft. Incompatible ones are marked.",
+          "label": "Release draft",
+          "add": "Add items"
+        },
+        "done": {
+          "uploaded": "The file is processed. Check what will change and move the version on.",
+          "unchanged": "This file is already uploaded: nothing changed.",
+          "submitted": "The version is sent for review.",
+          "approved": "Decision saved.",
+          "returned": "The version is returned with a note.",
+          "published": "The version is published. Addresses of existing methods did not change.",
+          "released": "Items added: {count}.",
+          "releasedNone": "No new items: everything is already in the release."
+        },
+        "errors": {
+          "file": "This is not an OpenAPI 3.0 or 3.1 file, or it has no methods.",
+          "size": "The file is larger than 5 MB.",
+          "operations": "The file has more than 200 methods. Split the API into several spaces.",
+          "duplicate": "The file describes the same method twice.",
+          "locale": "Check the file and language: a new version keeps the language of the live one.",
+          "conflict": "The version has changed. Refresh the page or upload the file again.",
+          "forbidden": "You do not have permission for this.",
+          "invalid_input": "Check the form: nothing was saved.",
+          "domain": "Domain {domain} is not in the list of allowed links. An administrator adds it in the knowledge settings.",
+          "findings": "The text has findings: a phone, an email, a server address or an internal name. Check the article and tick the box.",
+          "not_ready": "The method article is not ready to publish.",
+          "reviewer_not_allowed": "This person cannot be assigned: no reviewer level or they are the author.",
+          "review": "The space rule requires a review before publishing.",
+          "four_eyes": "The person who uploaded the file cannot publish it. Ask another manager.",
+          "public": "Only a version reviewed by another person can be opened to everyone.",
+          "next_reviewer": "Choose the next reviewer.",
+          "customer_data": "Confirm that the texts contain no customer data.",
+          "no_open_comments": "Write a note: it is required to return the version.",
+          "open_comments": "There are open notes: upload a corrected file."
+        },
+        "fromReview": "This article is built from an API specification. The whole version is reviewed with one decision.",
+        "openDocs": "Open API documentation",
+        "spaceCard": "Methods are published from an OpenAPI file: upload the specification, get it reviewed and publish the version.",
+        "otherPublishes": "The version is approved. Someone other than the uploader publishes it."
       }
     },
     "account": {
@@ -14918,7 +15111,8 @@
         "moveUp": "Move up (Alt+Shift+↑)",
         "moveDown": "Move down (Alt+Shift+↓)",
         "undo": "Undo",
-        "redo": "Redo"
+        "redo": "Redo",
+        "more": "More"
       },
       "view": {
         "warning": "Warning",
@@ -15233,7 +15427,8 @@
       "popular": "Popular",
       "askText": "Create a request: we will answer and add an article to the help. Requires signing in to the Smartup portal.",
       "release": "Version {version} of {date}",
-      "often": "Popular searches:"
+      "often": "Popular searches:",
+      "sites": "Other help sites"
     },
     "count": "{count, plural, one {# article} other {# articles}}",
     "section": {
@@ -15257,7 +15452,8 @@
       "fallback": "Shown in: {language}",
       "similar": "Similar articles",
       "forVersion": "Valid for version",
-      "versionShort": "Smartup {version}"
+      "versionShort": "Smartup {version}",
+      "changedIn": "Changed in version {version}"
     },
     "languages": {
       "ru": "Russian",
@@ -15328,7 +15524,12 @@
       "nav": "Section articles in order",
       "prev": "Previous",
       "next": "Next"
-    }
+    },
+    "api": {
+      "nav": "API methods",
+      "title": "Documentation sections"
+    },
+    "tree": "Help sections"
   },
   "kbFeedback": {
     "question": "Was this article helpful?",

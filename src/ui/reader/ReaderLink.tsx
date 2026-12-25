@@ -1,5 +1,8 @@
+'use client';
+
 import NextLink from 'next/link';
 import type { ComponentProps } from 'react';
+import { useSitePath } from './SiteAddress';
 
 /**
  * Ссылка на страницу справки. Адрес приходит уже с языком: его строит единственный построитель адресов
@@ -7,5 +10,6 @@ import type { ComponentProps } from 'react';
  * Заранее страницы не подгружаются: список статей не должен давать по запросу на каждую строку.
  */
 export function ReaderLink({ href, ...props }: Omit<ComponentProps<typeof NextLink>, 'href' | 'prefetch'> & { href: string }) {
-  return <NextLink href={href} prefetch={false} {...props} />;
+  const path = useSitePath();
+  return <NextLink href={path(href)} prefetch={false} {...props} />;
 }

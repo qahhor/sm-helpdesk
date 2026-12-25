@@ -334,3 +334,40 @@ img.ProseMirror-separator {
   font-size: var(--text-xs);
   font-weight: 400;
 }
+
+/* Ручка блока (план HDK3, А4): стоит в поле слева от текста, только там, где есть мышь. На телефоне поля и ручки нет. */
+.doc-block-handle {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .doc-editor {
+    padding-inline-start: calc(var(--spacing) * 9);
+  }
+
+  .doc-block-handle:not([hidden]) {
+    position: absolute;
+    inset-inline-start: calc(var(--spacing) * 2);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(var(--spacing) * 6);
+    height: calc(var(--spacing) * 6);
+    border-radius: var(--radius-control);
+    color: var(--color-muted-foreground);
+    cursor: grab;
+  }
+
+  .doc-block-handle:hover {
+    background: var(--color-accent);
+  }
+
+  .doc-block-handle svg {
+    width: calc(var(--spacing) * 4);
+    height: calc(var(--spacing) * 4);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+  }
+}

@@ -8,6 +8,7 @@ import { reviewersFor } from '@/modules/hdk/api/approval';
 import { reviewPage } from '@/modules/hdk/api/review-page';
 import { publicCopyPath } from '@/modules/hdk/api/public';
 import { listStaffDirectory, requireStaffActor, type StaffMember } from '@/modules/hdu/api';
+import { apiBaseOfArticle } from '@/modules/hdk/api/api-docs';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent } from '@/ui/components/card';
 import { FocusNotice } from '@/ui/components/FocusNotice';
@@ -18,7 +19,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { FlowBar } from '../../_flow/FlowBar';
 import { ReviewNotes } from '../../_flow/ReviewNotes';
-import { decideReviewAction } from '../actions';
+import { closeFollowUpAction, decideReviewAction } from '../actions';
 import { DECISION_ERRORS } from '../decision-error';
 import { BlockDiff } from './BlockDiff';
 import { SectionTitle } from '@/ui/components/typography';
@@ -31,7 +32,7 @@ export const generateMetadata = localizedTitle('agent.kb.review.title');
 // "не найдено". "Было" и "Стало" по абзацам, замечания у своих абзацев, шаги правила, решение назначенного рецензента
 // и панель согласования. Чужому рецензенту кнопок решения нет, база всё равно проверяет.
 
-const DONE = new Set(['submitted', 'approved', 'returned', 'withdrawn', 'rejected', 'published', 'scheduled', 'commented', 'replied', 'resolved']);
+const DONE = new Set(['submitted', 'approved', 'returned', 'withdrawn', 'rejected', 'published', 'scheduled', 'unscheduled', 'checked', 'commented', 'replied', 'resolved']);
 const ERRORS = new Set(['forbidden', 'invalid_input', 'unsaved', 'not_found', 'conflict', 'not_ready', 'decision', 'publish', 'publish_review', 'publish_four_eyes', 'publish_public', 'publish_urgent_first', 'publish_block_review', 'publish_address', ...DECISION_ERRORS]);
 const NUMBER = /^\d{1,12}$/;
 
@@ -53,6 +54,7 @@ export default async function KbReviewPage({ params, searchParams }: { params: P
   const names = Object.fromEntries(directory.map((m) => [m.userId, m.name]));
   const submitReviewers: StaffMember[] = data.canSubmit ? await reviewersFor(staff, { number: data.number, locale: data.locale, step: 1 }) : [];
   const nextReviewers: StaffMember[] = data.myReview && !data.myReview.last ? await reviewersFor(staff, { number: data.number, locale: data.locale, step: data.myReview.step + 1 }) : [];
+  const apiBase = await apiBaseOfArticle(staff, data.number);
   const title = data.version.title || r('untitled');
   const publicCopy = data.archived ? null : await publicCopyPath({ number: data.number, locale: data.locale });
   const done = query.done === 'scheduled' && data.version.state === 'published' ? 'published' : query.done;
@@ -83,6 +85,26 @@ export default async function KbReviewPage({ params, searchParams }: { params: P
           {r('title')} · {t('kb.number', { number: data.number })} · {r('version', { number: data.version.number })} · {k('language', { language: k(`locales.${data.locale}`) })}
         </p>
 
+        {apiBase && (
+          <Alert tone="info" live={false}>
+            {t('kb.apiDocs.fromReview')}{' '}
+            <Link href={`/agent/kb/spaces/${apiBase}/api`} className="font-semibold underline">{t('kb.apiDocs.openDocs')}</Link>
+          </Alert>
+        )}
+        {data.followUpId && (
+          <Card data-testid="review-follow-up">
+            <CardContent className="flex flex-col gap-3 pt-6">
+              <SectionTitle>{f('followUp.title')}</SectionTitle>
+              <p className="text-sm text-secondary-foreground">{f('followUp.hint')}</p>
+              <form action={closeFollowUpAction}>
+                <input type="hidden" name="number" value={data.number} />
+                <input type="hidden" name="locale" value={data.locale} />
+                <input type="hidden" name="reviewId" value={data.followUpId} />
+                <SubmitButton>{f('followUp.submit')}</SubmitButton>
+              </form>
+            </CardContent>
+          </Card>
+        )}
         <FlowBar data={data} reviewers={submitReviewers} />
 
         {data.myReview ? (

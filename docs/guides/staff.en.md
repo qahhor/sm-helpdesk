@@ -139,6 +139,20 @@ In the command palette you can type a request number and open it at once.
 
 **New article in one click.** Open a space or section and press New article: a draft opens right there. Authors see this button. The article page is the text and tabs: Review (readiness, approval and publishing), Properties (module, type, place, tags, archive), History, Links and Performance.
 
+**Editor.** The "/" command works in any paragraph, after text as well. The handle on the left moves a block with the mouse. Markdown pasted from the clipboard turns into headings, lists and tables; pasting with Shift keeps it as plain text. Rare toolbar buttons are under "More".
+
+**New knowledge base.** An administrator opens the knowledge base "Settings" and presses "New knowledge base": the name, who reads it, what is inside and the address. The portal sets the rest, and you can change it later in the space settings.
+
+**Your own domain.** In the settings of a public space enter a subdomain such as docs.example.com, create the CNAME record shown on the screen in Cloudflare and press "Check". Once the status is "Working", old links lead to the new address. Sign-in and the client account stay on the portal.
+
+**API documentation.** In a space of this kind open "API documentation" and upload an OpenAPI file. The screen shows what will change for readers. Send the version for review: the reviewer makes one decision for all methods. Addresses of existing methods do not change after publishing. If the API server domain is not allowed, the screen names it and an administrator adds it in the knowledge settings.
+
+**Article dates.** On the properties tab a publisher changes the owner, asks for a check against the product and sets the day the article is archived. With a replacement article the old address leads to it. The review page has a button that cancels a scheduled publication.
+
+**Import.** A space manager drops a file on a section in the knowledge base tree or uses "Import here" below it. The drafts appear in that section.
+
+**Tags.** A space manager renames and deletes tags in the knowledge base settings, on the "Tags" tab.
+
 **Releases.** Product owners and admins can search by version, text, task reference or SUP number. Filter by state, audience, module and change type. The back link preserves these filters.
 
 Set the draft version, date and audience. Switch between RU, UZ and EN for all text. Removing an item affects every language. Under internal links, search by number or title, find version matches or open the tickets of a selected task. Use the plus button to choose each source. Saving the draft also saves link changes. Links stay internal and leave source statuses unchanged. Keep customer details out of the release text. Check readiness before publishing. Published releases are read-only.

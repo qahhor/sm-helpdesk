@@ -47,6 +47,9 @@ export type ReviewPageData = {
   canWithdraw: boolean;
   canPublish: boolean;
   canReject: boolean;
+  /** Отменить дату публикации (KB-24) и закрыть проверку после срочной правки (KB-44; план HDK3, Ж1). */
+  canUnschedule: boolean;
+  followUpId: string | null;
 };
 
 const input = z.strictObject({ number: z.coerce.number().int().positive().max(ARTICLE_NUMBER_MAX), locale: z.enum(LOCALES).optional() });
@@ -98,6 +101,8 @@ export async function reviewPage(ctx: StaffContext, raw: unknown): Promise<Revie
       review,
       commentBlocks,
       myReview: mine ? { reviewId: mine.reviewId, step: mine.step, last, needsCustomerData: last && space.maxAudience === 'public' } : null,
+      canUnschedule: state === 'scheduled' && level >= KB_LEVELS.publisher,
+      followUpId: review.reviews.find((r) => r.reviewerId === userId && r.state === 'requested' && r.kind === 'follow_up')?.reviewId ?? null,
       canComment: state === 'in_review' && level >= KB_LEVELS.reviewer,
       canSubmit: state === 'draft' && level >= KB_LEVELS.author && article.status === 'active' && locale === article.originalLocale,
       canWithdraw: state === 'approved' && (isAuthor || level >= KB_LEVELS.publisher),

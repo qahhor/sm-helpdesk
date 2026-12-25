@@ -9,7 +9,7 @@ import { docOutline, TOC_MIN_HEADINGS } from '@/ui/doc/outline';
 import { ArticleToc } from '@/ui/reader/ArticleToc';
 import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
-import { absoluteUrl, publicArticleLinks, publicArticlePage, publicArticlePath, publicHomePath, publicPrintPath, publicSimilarKb, publicSectionPath, publicSitePath } from '@/modules/hdk/api/public';
+import { absoluteUrl, publicArticleLinks, publicArticlePage, publicArticlePath, publicHomePath, publicHost, publicNav, publicReleasePath, publicPrintPath, publicSimilarKb, publicSectionPath, publicSitePath } from '@/modules/hdk/api/public';
 import { searchBoxLabels } from '@/ui/kb/labels';
 import { SearchBox } from '@/ui/kb/SearchBox';
 import { SiteBand } from '@/ui/reader/SiteBand';
@@ -18,7 +18,10 @@ import { Alert } from '@/ui/components/alert';
 import { Card, CardContent } from '@/ui/components/card';
 import { DocView } from '@/ui/doc/DocView';
 import { docCodeLabels } from '@/ui/doc/code-labels';
+import { ApiLayout } from '@/ui/reader/ApiNav';
 import { ArticleHeader } from '@/ui/reader/ArticleHeader';
+import { ReaderLink } from '@/ui/reader/ReaderLink';
+import { ReaderNavLayout, ReaderNavList } from '@/ui/reader/ReaderNav';
 import { ArticlePager } from '@/ui/reader/ArticlePager';
 import { ArticleList, ArticleTiles } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
@@ -47,13 +50,14 @@ export async function generateMetadata({ params }: PageProps<'/[locale]/kb/a/[re
   const found = await load((await params).ref, locale);
   if (found?.kind !== 'article') return {};
   const t = await getTranslations('kbReader');
-  const url = absoluteUrl(getEnv().HUB_URL, publicArticlePath(found.locale, found.number, found.slug));
+  const { base, path } = await publicHost();
+  const url = absoluteUrl(base, path(publicArticlePath(found.locale, found.number, found.slug)));
   return {
     title: t('meta.page', { title: found.title }),
     // Узбекская копия: описание и вариант старой записью латиницы (IMP2-в, решение 0328).
     ...(found.summary ? { description: searchDescription(found.locale, found.summary) } : {}),
     alternates: { canonical: url,
-      languages: languageLinks(getEnv().HUB_URL, await publicLocations({ kind: 'article', number: found.number })) },
+      languages: languageLinks(base, (await publicLocations({ kind: 'article', number: found.number })).map((copy) => ({ ...copy, path: path(copy.path) }))) },
     // Превью ссылки в мессенджерах (план KB1, решение 8): картинку даёт opengraph-image маршрута.
     ...sharePreview({ type: 'article', title: found.title, description: found.summary, url, locale: found.locale, siteName: t('meta.title'),
       modifiedAt: found.publishedOn, section: found.crumbs.at(-1)?.name ?? null }),
@@ -67,25 +71,28 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
   if (!found) notFound();
   if (found.kind === 'moved') permanentRedirect(found.to);
   const article = found;
+  // У документации API своё дерево методов.
+  const tree = article.api ? null : await publicNav({ space: article.space.code, section: article.crumbs.at(-1)?.number ?? null, locale });
   const similar = await similarTo(publicSimilarKb({ number: article.number, text: article.title, locale, limit: SIMILAR_MAX + 1 + article.more.length, ...(article.site ? { site: article.site.code } : {}) }), [article.number, ...article.more.map((card) => card.number)]);
   const t = await getTranslations('kbReader');
   // Ссылки на статьи (K-T3): заголовок и адрес только у статей, копия которых видна посетителю.
   const numbers = [...new Set(article.doc.blocks.flatMap((block) => (block.type === 'articleLink' ? [block.attrs.articleNumber] : [])))];
   const links = numbers.length > 0 ? await publicArticleLinks({ numbers, locale }) : new Map<number, { title: string; href: string }>();
   const address = publicArticlePath(locale, article.number, article.slug);
-  const original = publicArticlePath(article.originalLocale, article.number, '');
-  const base = getEnv().HUB_URL;
-  const url = absoluteUrl(base, address);
+  const original = (await publicHost()).path(publicArticlePath(article.originalLocale, article.number, ''));
+  const { base, path } = await publicHost();
+  const url = absoluteUrl(base, path(address));
   // Статья отдельной справки (EXT1-4d, решение 0347): полоса справки с поиском в ней, крошки и "похожие" из неё.
   const home = article.site ? { name: article.site.name, path: publicSitePath(locale, article.site.code) } : { name: t('breadcrumbs.home'), path: publicHomePath(locale) };
-  const crumbs = [{ name: home.name, url: absoluteUrl(base, home.path) },
-    ...article.crumbs.map(c => ({ name: c.name, url: absoluteUrl(base, publicSectionPath(locale, c.number, c.slug)) })),
+  const crumbs = [{ name: home.name, url: absoluteUrl(base, path(home.path)) },
+    ...article.crumbs.map(c => ({ name: c.name, url: absoluteUrl(base, path(publicSectionPath(locale, c.number, c.slug))) })),
     { name: article.title, url }];
   const languageName = (code: Locale) => t(`languages.${code}`);
   // Оглавление сбоку от ширины ноутбука при трёх и более h2 (план IMP2, решение 7): те же видимые блоки, что у DocView.
   const outline = docOutline(article.doc, { hideEmptySections: true });
-  const withToc = outline.filter((item) => item.level === 2).length >= TOC_MIN_HEADINGS;
-  const site = { base, homeUrl: absoluteUrl(base, publicHomePath(locale)), siteName: t('meta.title'), imageUrl: articleImageUrl(base, address) };
+  // В документации API слева стоит дерево методов (план HDK3, В3): второй колонки оглавления нет.
+  const withToc = !article.api && outline.filter((item) => item.level === 2).length >= TOC_MIN_HEADINGS;
+  const site = { base, homeUrl: absoluteUrl(base, path(publicHomePath(locale))), siteName: article.site?.name ?? t('meta.title'), imageUrl: articleImageUrl(getEnv().HUB_URL, address) };
   const originalLink = (
     <a href={original} className="font-semibold underline" hrefLang={article.originalLocale}>
       {t('article.original', { language: languageName(article.originalLocale) })}
@@ -100,6 +107,8 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
       <ViewBeacon number={article.number} locale={article.locale} />
       {article.site && <SiteBand name={article.site.name} href={home.path} accent={article.site.accent} search={<SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} site={article.site.code} />} />}
       {/* С оглавлением тело и колонка оглавления стоят сеткой; оболочка от ширины ноутбука расширяется (data-reader-wide). */}
+      <ReaderNavLayout label={t('tree')} nav={tree && <ReaderNavList tree={tree} current={article.number} locale={locale} hrefs={{ section: (number, slug) => publicSectionPath(locale, number, slug), article: (number, slug) => publicArticlePath(locale, number, slug) }} />}>
+      <ApiLayout tree={article.api} current={article.number} locale={locale} label={t('api.nav')} hrefOf={(item) => publicArticlePath(locale, item.number, item.slug)}>
       <div
         data-reader-wide={withToc ? '' : undefined}
         className={withToc ? 'laptop:grid laptop:grid-cols-[minmax(0,var(--container-client-text))_var(--container-section-nav)] laptop:justify-center laptop:gap-8' : 'contents'}
@@ -117,6 +126,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
             <time key="updated" dateTime={article.publishedOn.toISOString()}>
               {t('article.updated', { date: formatDate(article.publishedOn, locale) })}
             </time>,
+            ...(article.changedIn ? [<ReaderLink key="changed" href={publicReleasePath(locale, article.changedIn)} className="text-link underline underline-offset-2" data-testid="article-changed-in">{t('article.changedIn', { version: article.changedIn })}</ReaderLink>] : []),
           ]}
           version={article.productVersion ? { label: t('article.forVersion'), text: t('article.versionShort', { version: article.productVersion }) } : null}
           summary={article.summary}
@@ -141,6 +151,18 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
             </>
           }
         />
+        {withToc && (
+          <details className="rounded-card bg-card px-4 shadow-hairline laptop:hidden print:hidden" data-testid="reader-toc-phone">
+            <summary className="cursor-pointer rounded-control py-3 font-semibold text-link outline-none focus-visible:ring-2 focus-visible:ring-ring">{t('toc.label')}</summary>
+            <ol lang={article.locale} className="divide-y divide-border pb-2">
+              {outline.filter((item) => item.level === 2).map((item) => (
+                <li key={item.id}>
+                  <a href={`#${item.anchor}`} className="flex min-h-11 items-center rounded-control py-2 text-sm text-link wrap-anywhere outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">{item.text}</a>
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
         {/* Тело статьи (план IMP2, решение 11): ширина по токену текста; на телефоне без рамки и отступов карточки. */}
         <Card className="max-tablet:bg-transparent max-tablet:shadow-none">
           <CardContent className="pt-6 max-tablet:p-0" lang={article.locale}>
@@ -153,7 +175,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
               videoFrames
               articleLinks={(n) => links.get(n) ?? null}
               // Файл отдаёт маршрут files/[id] после проверки, что он упомянут в копии, видимой посетителю (решение 7).
-              imageSrc={(fileId) => `${address}/files/${fileId.toLowerCase()}`}
+              imageSrc={(fileId) => `${path(address)}/files/${fileId.toLowerCase()}`}
             />
           </CardContent>
         </Card>
@@ -169,7 +191,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
           <ArticleActions
             printHref={publicPrintPath(locale, article.number, article.slug)}
             printLabel={t('print.link')}
-            markdownHref={publicArticlePath(article.locale, article.number, article.slug) + '.md'}
+            markdownHref={path(publicArticlePath(article.locale, article.number, article.slug)) + '.md'}
           />
         </div>
         {/* Оценка статьи (поток В, решения 0231 и 0232): от посетителя, POST /api/kb/feedback без кук и свободного текста,
@@ -226,6 +248,8 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
         <ArticleToc label={t('toc.label')} items={outline} after={<VisitorAsk href={signInTicketPath(locale)} label={t('ask.button')} variant="primary" />} />
       )}
       </div>
+      </ApiLayout>
+      </ReaderNavLayout>
     </LiveStatus>
   );
 }

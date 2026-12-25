@@ -9,6 +9,7 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { KeptForm } from '../../_flow/KeptForm';
 import { deleteSectionAction, moveSectionAction, saveSectionAction } from '../actions';
 import { type Names, sectionPaths, spaceName } from '../names';
 import { SectionEditPanel, SectionTreeProvider, type TreeOption } from './SectionEditPanel';
@@ -42,7 +43,9 @@ export async function SectionsTree({ code, sections, locale, notice }: { code: s
   );
   // Разделы с путём от корня приходят странице один раз: варианты родителя строит форма открытого раздела.
   const items: TreeOption[] = sections.map((section) => ({ sectionId: section.sectionId, parentId: section.parentId, depth: section.depth, path: paths.get(section.sectionId)! }));
+  const errors = { duplicate_section: k('errors.duplicate_section'), invalid_section: k('errors.invalid_section') };
   const treeLabels = {
+    errors,
     root: k('sections.root'),
     rename: k('sections.rename'),
     move: k('sections.move'),
@@ -130,7 +133,7 @@ export async function SectionsTree({ code, sections, locale, notice }: { code: s
       </div>
       <Card className="max-w-prose">
         <CardContent className="pt-6">
-          <form action={saveSectionAction} className="flex flex-col gap-3" aria-labelledby="section-add-title">
+          <KeptForm action={saveSectionAction} errors={errors} className="flex flex-col gap-3" aria-labelledby="section-add-title">
             <h3 id="section-add-title" className="font-semibold">
               {k('sections.add')}
             </h3>
@@ -155,7 +158,7 @@ export async function SectionsTree({ code, sections, locale, notice }: { code: s
             <SubmitButton className="self-start">
               {k('sections.submitAdd')}
             </SubmitButton>
-          </form>
+          </KeptForm>
         </CardContent>
       </Card>
     </section>

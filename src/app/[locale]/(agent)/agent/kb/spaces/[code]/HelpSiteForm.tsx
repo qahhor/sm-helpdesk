@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { getTranslations } from 'next-intl/server';
-import { HELP_SITE_ACCENTS } from '@/modules/hdk/api/constants';
+import { HELP_SITE_ACCENTS, SITE_HOME_BLOCKS } from '@/modules/hdk/api/constants';
 import type { HelpSiteSettings } from '@/modules/hdk/api/spaces';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent } from '@/ui/components/card';
 import { FocusNotice } from '@/ui/components/FocusNotice';
+import { Checkbox } from '@/ui/components/checkbox';
 import { Input } from '@/ui/components/input';
+import { Textarea } from '@/ui/components/textarea';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
@@ -82,6 +84,25 @@ export async function HelpSiteForm({ code, isPublic, site, result, reauth, local
                   ))}
                 </Select>
               </div>
+              {site && (
+                <>
+                  <fieldset className="flex flex-col gap-1">
+                    <legend className="text-sm font-medium">{h('look.blocks')}</legend>
+                    <input type="hidden" name="look" value="1" />
+                    {SITE_HOME_BLOCKS.map((block) => (
+                      <Label key={block} className="flex min-h-control items-center gap-2 font-normal">
+                        <Checkbox name="homeBlocks" value={block} defaultChecked={site.homeBlocks.includes(block)} />
+                        {h(`look.block.${block}`)}
+                      </Label>
+                    ))}
+                  </fieldset>
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="help-site-links">{h('look.links')}</Label>
+                    <Textarea id="help-site-links" name="footerLinks" rows={3} maxLength={3500} spellCheck={false} defaultValue={site.footerLinks.map((link) => `${link.label} ${link.url}`).join('\n')} aria-describedby="help-site-links-hint" />
+                    <p id="help-site-links-hint" className="text-sm text-secondary-foreground">{h('look.linksHint')}</p>
+                  </div>
+                </>
+              )}
               {site && (
                 <p className="text-sm">
                   {h('address')}{' '}

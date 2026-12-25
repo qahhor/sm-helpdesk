@@ -4,7 +4,8 @@ import type { Tx } from '@/db/client';
 import { LOCALES } from '@/i18n/locales';
 import type { PurgeResult } from '@/modules/hdc/api';
 import { kbCdnPurges } from '../schema';
-import { absoluteUrl, publicArticlePath, publicFeedPath, publicHomePath, publicLlmsFullPath, publicLlmsPath, publicPrintPath, publicReleaseFeedPath, publicReleasePath, publicReleasesPath, publicSectionPath, publicSiteLlmsPath } from '../urls';
+import { absoluteUrl, publicArticlePath, publicFeedPath, publicHomePath, publicLlmsFullPath, publicLlmsPath, publicPrintPath, publicReleaseFeedPath, publicReleasePath, publicReleasesPath, publicSectionPath, publicSiteLlmsPath, publicSitePath } from '../urls';
+import { shortSitePath, siteBaseUrl } from '../site-address';
 
 // Модуль hdk, слой core: очередь сброса кеша Cloudflare для открытой справки (веха K3, задача Г1; решение 11 плана K3,
 // решение 0233). Строки кладут триггеры базы (миграция 0194) в транзакции изменения; здесь адреса строки и порция
@@ -104,11 +105,20 @@ export async function takePurgesTx(tx: Tx, limit: number, base: string, now: Dat
   // пространств этих статей и разделов, а не все (план HDK2, М26).
   const sections = rows.flatMap((row) => row.kind === 'section' && row.sectionNumber !== null ? [row.sectionNumber] : []);
   if (numbers.length > 0 || sections.length > 0) {
-    const sites = await tx.execute<{ code: string }>(sql`
-      select distinct s.code from hdk_help_sites s
+    const sites = await tx.execute<{ code: string; domain: string | null; space_id: string }>(sql`
+      select distinct s.code, s.space_id, case when s.domain_status = 'active' then s.domain end as domain from hdk_help_sites s
        where s.space_id in (select a.space_id from hdk_articles a where a.number = any(${sql.param(numbers)}::bigint[])
                             union select x.space_id from hdk_sections x where x.number = any(${sql.param(sections)}::bigint[]))`);
-    for (const { code } of sites.rows) urls.add(absoluteUrl(base, publicSiteLlmsPath(code)));
+    // Главная отдельной справки показывает разделы и "Популярное" (пропуск найден планом HDK3, Д6). У базы со своим
+    // доменом те же страницы лежат в кеше ещё и под коротким адресом домена.
+    for (const { code, domain } of sites.rows) {
+      const own = new Set<string>([absoluteUrl(base, publicSiteLlmsPath(code)), ...LOCALES.map((locale) => absoluteUrl(base, publicSitePath(locale, code)))]);
+      for (const url of own) urls.add(url);
+      if (!domain) continue;
+      const site = siteBaseUrl(base, domain);
+      for (const url of urls) if (url.startsWith(absoluteUrl(base, '/')) && !/\/kb\/feed\.xml$|\/llms(?:-full)?\.txt$/.test(url)) urls.add(absoluteUrl(site, shortSitePath(url.slice(absoluteUrl(base, '/').length - 1), { code, portal: site })));
+      for (const path of ['/llms.txt', '/sitemap.xml', ...LOCALES.map(publicFeedPath)]) urls.add(absoluteUrl(site, path));
+    }
   }
   return { rows: rows.map((row) => ({ purgeId: row.purgeId, attempts: row.attempts })), urls: [...urls] };
 }

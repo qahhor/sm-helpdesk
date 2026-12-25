@@ -25,6 +25,7 @@ import { ReviewNotes } from '../../kb/_flow/ReviewNotes';
 import { editorPageLabels } from './_parts/labels';
 import { loadEditorPage } from './_parts/load';
 import { NotesPanel } from './_parts/NotesPanel';
+import { PlanPanel } from './_parts/PlanPanel';
 import { PropertiesPanel } from './_parts/PropertiesPanel';
 import { DraftAiNotice, ErrorNotice, Notice, ResultNotices } from './_parts/ResultNotices';
 import { SignaturesPanel } from './_parts/SignaturesPanel';
@@ -69,11 +70,11 @@ const FLOW_DONE = new Set(['submitted', 'withdrawn', 'rejected', 'published', 's
 const FLOW_ERRORS = new Set(['forbidden', 'invalid_input', 'unsaved', 'not_found', 'conflict', 'not_ready', 'publish', 'publish_review', 'publish_four_eyes', 'publish_public', 'publish_urgent_first', 'publish_block_review', 'publish_address']);
 const IN_FLOW = new Set(['in_review', 'approved', 'scheduled']);
 
-export default async function SolutionEditorPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ done?: string; error?: string; locale?: string; signature?: string; taken?: string; flowDone?: string; flowError?: string; translationError?: string; period?: string; sources?: string }> }) {
+export default async function SolutionEditorPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ done?: string; error?: string; locale?: string; signature?: string; plan?: string; flowDone?: string; flowError?: string; translationError?: string; period?: string; sources?: string }> }) {
   const staff = await requireStaffActor();
   const { number } = await params;
   if (!/^\d{1,12}$/.test(number)) notFound();
-  const { done, error, locale: requested, signature: signatureResult, taken, flowDone, flowError, translationError, period: periodParam, sources: sourcesParam } = await searchParams;
+  const { done, error, locale: requested, signature: signatureResult, plan: planResult, flowDone, flowError, translationError, period: periodParam, sources: sourcesParam } = await searchParams;
   const lang = requested && isLocale(requested) ? requested : undefined;
   const state = await solutionEditorState(staff, { number, ...(lang ? { locale: lang } : {}) });
   const t = await getTranslations('agent');
@@ -231,6 +232,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   // Вкладки, которые не зависят от того, правит сотрудник статью, читает её или ждёт проверки.
   const tabs: ArticlePanelContent = {
     properties: (
+      <>
       <PropertiesPanel
         number={state.number}
         locale={state.locale}
@@ -239,6 +241,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         exportable={published && !state.archived}
         archivable={state.canPublish && published && !state.archived && !translation}
       />
+      {!translation && data.plan?.canPlan && <PlanPanel number={state.number} plan={data.plan} people={data.directory} {...(planResult ? { result: planResult } : {})} />}
+      </>
     ),
     history: (
       <div id="kb-versions" tabIndex={-1} className="min-w-0 scroll-mt-header">
@@ -257,7 +261,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
     ),
     links: (
       <>
-        {!translation && <SignaturesPanel number={state.number} archived={state.archived} signatures={data.signatures} canBind={data.canBind} result={signatureResult} takenNumber={taken && /^\d{1,12}$/.test(taken) ? taken : null} />}
+        {!translation && <SignaturesPanel number={state.number} archived={state.archived} signatures={data.signatures} canBind={data.canBind} result={signatureResult} />}
         {state.canWrite && !state.archived && <LinkChecks staff={staff} number={state.number} locale={state.locale} versionId={state.current.versionId} />}
         {data.bindings && (
           <ContextBindingsForm {...data.bindings} labels={(await getTranslations()).raw('KbBindings') as ContextBindingLabels} saveAction={saveContextBindingsAction.bind(null, state.number)} />

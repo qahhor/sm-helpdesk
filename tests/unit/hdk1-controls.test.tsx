@@ -44,6 +44,7 @@ test('Д3: пункты выпуска и "Назад / Далее" справк
     <ReleaseContent
       release={{ version: '1.0', releasedAt: '2026-12-01', locale: 'ru', title: 'Выпуск', intro: '', items: [{ kind: 'new', locale: 'ru', text: 'Пункт', links: [] }] } as never}
       labels={{ new: 'Новое' }}
+      locale="ru"
     />,
   );
   expect(release).toMatch(/<li class="[^"]*rounded-card[^"]*shadow-hairline/);

@@ -11,6 +11,8 @@ import { Button, buttonVariants } from '@/ui/components/button';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PILL_OFF, PILL_ON } from '@/ui/components/FilterPill';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
+import { markWords } from './mark-words';
+import { useSitePath } from '@/ui/reader/SiteAddress';
 import { VisitorAsk } from '@/ui/reader/VisitorAsk';
 import { cn } from '@/ui/cn';
 import { TezTip } from '@/ui/components/TezTip';
@@ -112,7 +114,7 @@ export function updatedLabel(iso: string, locale: Locale, template: string, time
 }
 
 /** Строка выдачи (макет 18.9): заголовок, "коротко", раздел и дата обновления копии. */
-export function ResultRow({ card, href, locale, timeZone, labels, onOpen, embedded }: { card: KbCard; href: string; locale: Locale; timeZone?: string; labels: Pick<SearchResultsLabels, 'updated' | 'version'>; onOpen?: () => void; embedded?: boolean }) {
+export function ResultRow({ card, href, locale, timeZone, labels, onOpen, embedded, q = '' }: { card: KbCard; href: string; /** Запрос: его слова выделены (план HDK3, Е2). */ q?: string; locale: Locale; timeZone?: string; labels: Pick<SearchResultsLabels, 'updated' | 'version'>; onOpen?: () => void; embedded?: boolean }) {
   const lang = card.locale !== locale ? card.locale : undefined;
   return (
     <ReaderLink
@@ -123,11 +125,11 @@ export function ResultRow({ card, href, locale, timeZone, labels, onOpen, embedd
       className="flex min-h-11 flex-col justify-center gap-0.5 rounded-control px-2 py-2.5 outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <span className="font-semibold text-link wrap-anywhere" lang={lang}>
-        {card.title}
+        {markWords(card.title, q)}
       </span>
       {card.summary && (
         <span className="text-sm text-secondary-foreground wrap-anywhere" lang={lang}>
-          {card.summary}
+          {markWords(card.summary, q)}
         </span>
       )}
       {(card.section || card.updatedOn || (card.versionFit && labels.version)) && (
@@ -177,7 +179,8 @@ export type SearchResultsViewProps = {
 
 /** Разметка страницы поиска по состоянию: без запросов и эффектов, проверяется без браузера. */
 export function SearchResultsView({ q, zone, locale, timeZone, labels, results, answer, rating, helped = false, onRate, botSlot, onOpen, onChoose, chosen, onOthers, onRetry, embedded }: SearchResultsViewProps) {
-  const articleHref = (card: KbCard) => (zone === 'site' ? publicArticlePath(locale, card.number, card.slug) : helpArticlePath(locale, card.number, card.slug));
+  const short = useSitePath();
+  const articleHref = (card: KbCard) => (zone === 'site' ? short(publicArticlePath(locale, card.number, card.slug)) : helpArticlePath(locale, card.number, card.slug));
   const logId = results.state === 'done' ? results.logId : null;
   const { view, ...answerLabels } = labels.answer;
   const cardLabels: AnswerCardLabels = { ...answerLabels, view: { warning: view.warning, info: view.info, step: (n) => view.step.replace('{n}', String(n)) } };
@@ -293,7 +296,7 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
               articleHref={articleHref}
               imageHref={(number, fileId) => {
                 const card = sources.get(number);
-                const base = zone === 'site' ? publicArticlePath(locale, number, card?.slug ?? '') : helpArticlePath(locale, number, card?.slug ?? '');
+                const base = zone === 'site' ? short(publicArticlePath(locale, number, card?.slug ?? '')) : helpArticlePath(locale, number, card?.slug ?? '');
                 return `${base}/files/${fileId.toLowerCase()}`;
               }}
               onOpen={(card) => onOpen?.(logId, card)}
@@ -313,7 +316,7 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
         (results.articles.length > 0 ? (
           // Статьи карточкой с подписью внутри, как "Популярное" (план U2, шаг U2-5г; холст, метка П3).
           <FoundArticles key={q} articles={results.articles} labels={labels}>
-            {(card) => <ResultRow card={card} href={articleHref(card)} locale={locale} timeZone={timeZone} labels={labels} onOpen={() => onOpen?.(results.logId, card)} embedded={embedded} />}
+            {(card) => <ResultRow q={q} card={card} href={articleHref(card)} locale={locale} timeZone={timeZone} labels={labels} onOpen={() => onOpen?.(results.logId, card)} embedded={embedded} />}
           </FoundArticles>
         ) : (
           <div data-testid="kb-search-empty">

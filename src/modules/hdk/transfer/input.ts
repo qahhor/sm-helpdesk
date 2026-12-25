@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
-import { micromark } from 'micromark';
+import { markdownHtml } from '../markdown-html';
 import { parse, parseFragment, type DefaultTreeAdapterMap } from 'parse5';
 import {
   CODE_TEXT_MAX, codeLanguageOf, DOC_IMAGES_MAX, DOC_TEXT_MAX_BYTES, MAX_BLOCKS, TEXT_NODE_MAX, stripInvisible,
@@ -398,53 +398,6 @@ export function parseTransferHtml(html: string, sourceKey: string): ParsedTransf
   const body = document && elements(document).find((node) => node.tagName === 'body');
   const content = body && descendants(body, new Set(['main', 'article']))[0];
   return convertHtml(content ?? body ?? parsed, sourceKey, undefined, [], title && rawText(title));
-}
-
-function renderMarkdown(source: string): string {
-  // This HTML goes to a detached parse5 tree. Conversion retains only supported blocks and marks.
-  return micromark(source, { allowDangerousHtml: true, allowDangerousProtocol: true });
-}
-
-function splitTableRow(line: string): string[] {
-  return line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map((cell) => cell.trim());
-}
-
-function markdownHtml(source: string): string {
-  if (!source.includes('|')) return renderMarkdown(source);
-  const lines = source.split(/\r?\n/);
-  const output: string[] = [];
-  let sectionStart = 0;
-  let fence = '';
-  for (let index = 0; index < lines.length - 1; index++) {
-    const line = lines[index];
-    const marker = /^\s{0,3}(\x60{3,}|~{3,})/.exec(line)?.[1];
-    if (marker && !fence) {
-      fence = marker;
-      continue;
-    }
-    if (fence) {
-      if (marker && marker[0] === fence[0] && marker.length >= fence.length && line.trim() === marker) fence = '';
-      continue;
-    }
-    if (!line.includes('|') || /^\s{4}|^\t|^\s*[-+*>]\s/.test(line)) continue;
-    const headers = splitTableRow(line);
-    const separator = splitTableRow(lines[index + 1]);
-    if (headers.length !== separator.length || separator.some((cell) => !/^:?-{3,}:?$/.test(cell))) continue;
-    output.push(renderMarkdown(lines.slice(sectionStart, index).join('\n')));
-    const cellHtml = (cell: string) => renderMarkdown(cell).replace(/^<p>|<\/p>$/g, '');
-    output.push('<table><thead><tr>' + headers.map((cell) => '<th>' + cellHtml(cell) + '</th>').join('') + '</tr></thead><tbody>');
-    index += 2;
-    while (index < lines.length && lines[index].includes('|')) {
-      const row = splitTableRow(lines[index]);
-      output.push('<tr>' + headers.map((_, i) => '<td>' + cellHtml(row[i] ?? '') + '</td>').join('') + '</tr>');
-      index++;
-    }
-    output.push('</tbody></table>');
-    sectionStart = index;
-    index--;
-  }
-  output.push(renderMarkdown(lines.slice(sectionStart).join('\n')));
-  return output.join('\n');
 }
 
 function parseMarkdown(bytes: Uint8Array, sourceKey: string, resolveAsset?: AssetResolver): ParsedTransferArticle {

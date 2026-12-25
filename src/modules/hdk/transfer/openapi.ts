@@ -20,8 +20,8 @@ const EXAMPLE_MAX = 4000;
 const SAMPLE_DEPTH = 4;
 const TITLE_MAX = 200;
 const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'] as const;
-const PARAMETER_PLACES = ['path', 'query', 'header', 'cookie'] as const;
-const SECRET_KEY = /(?:token|password|passwd|secret|api[_-]?key|authorization|access[_-]?key|private[_-]?key|client[_-]?secret)/i;
+export const PARAMETER_PLACES = ['path', 'query', 'header', 'cookie'] as const;
+export const SECRET_KEY = /(?:token|password|passwd|secret|api[_-]?key|authorization|access[_-]?key|private[_-]?key|client[_-]?secret)/i;
 
 /** Подписи статьи на языке импорта (messages, пространство agent.kb.imports.openapi). */
 export type OpenApiLabels = {
@@ -45,15 +45,15 @@ export type OpenApiLabels = {
   places: Record<(typeof PARAMETER_PLACES)[number], string>;
 };
 
-type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
-type JsonObject = { [key: string]: Json };
-type Operation = { method: (typeof METHODS)[number]; path: string; op: JsonObject; shared: Json[] };
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export type JsonObject = { [key: string]: Json };
+export type Operation = { method: (typeof METHODS)[number]; path: string; op: JsonObject; shared: Json[] };
 
-const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value);
-const str = (value: unknown): string => (typeof value === 'string' ? value : '');
+export const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value);
+export const str = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 /** Текст без запрещённых и невидимых знаков, обрезанный до предела. */
-function clean(value: string, max: number): string {
+export function clean(value: string, max: number): string {
   return stripInvisible(value).replace(new RegExp(FORBIDDEN_TEXT_CHARS.source, 'g'), '').replace(/[\u0001-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, max);
 }
 
@@ -110,7 +110,7 @@ function makeResolver(spec: JsonObject, warn: (code: string) => void) {
 }
 
 /** Пример по схеме: example, enum, затем образец по типу; глубина до SAMPLE_DEPTH, цикл ссылок обрывается. */
-function sampleOf(schemaNode: Json | undefined, resolve: ReturnType<typeof makeResolver>, depth = 0, seen: ReadonlySet<string> = new Set()): Json {
+export function sampleOf(schemaNode: Json | undefined, resolve: ReturnType<typeof makeResolver>, depth = 0, seen: ReadonlySet<string> = new Set()): Json {
   const { node: schema, seen: chain } = resolve(schemaNode, seen);
   if (!schema || depth > SAMPLE_DEPTH) return null;
   if (schema.example !== undefined) return schema.example;
@@ -151,7 +151,7 @@ function sampleOf(schemaNode: Json | undefined, resolve: ReturnType<typeof makeR
 }
 
 /** Значения под ключами секретов заменяются на "***" (по всему примеру). */
-function maskSecrets(value: Json, onMasked: () => void): Json {
+export function maskSecrets(value: Json, onMasked: () => void): Json {
   if (Array.isArray(value)) return value.map((item) => maskSecrets(item, onMasked));
   if (!isObject(value)) return value;
   const out: JsonObject = {};
@@ -165,7 +165,7 @@ function maskSecrets(value: Json, onMasked: () => void): Json {
 }
 
 /** Тип параметра для таблицы: string, integer, array<string>, Order (по имени ссылки). */
-function typeLabel(schemaNode: Json | undefined, resolve: ReturnType<typeof makeResolver>): string {
+export function typeLabel(schemaNode: Json | undefined, resolve: ReturnType<typeof makeResolver>): string {
   if (isObject(schemaNode) && typeof schemaNode.$ref === 'string') return schemaNode.$ref.split('/').pop() ?? '';
   const { node } = resolve(schemaNode);
   if (!node) return '';
@@ -184,7 +184,7 @@ function languageOf(mediaType: string): CodeLanguage {
 }
 
 /** Пример тела для типа содержимого: example, первый из examples, иначе образец по схеме. */
-function bodyExample(media: JsonObject, resolve: ReturnType<typeof makeResolver>): Json | undefined {
+export function bodyExample(media: JsonObject, resolve: ReturnType<typeof makeResolver>): Json | undefined {
   if (media.example !== undefined) return media.example;
   if (isObject(media.examples)) {
     for (const entry of Object.values(media.examples)) {
@@ -196,12 +196,15 @@ function bodyExample(media: JsonObject, resolve: ReturnType<typeof makeResolver>
   return undefined;
 }
 
-/** Статьи API-справочника из спецификации. sourceKey статьи: имя файла и группа, по нему повтор импорта находит статью. */
-export function openApiArticles(spec: JsonObject, sourceKey: string, labels: OpenApiLabels): ParsedTransferArticle[] {
+/**
+ * Блоки и порядок методов спецификации. Общее для импорта в статьи (openApiArticles) и базы вида "Документация API"
+ * (api-pages.ts): nextId задаёт идентификаторы блоков, у базы они постоянные.
+ */
+export function openApiReader(spec: JsonObject, labels: OpenApiLabels, nextId: () => string = randomUUID) {
   const warnings = new Set<string>();
   const warn = (code: string) => warnings.add(code);
   const resolve = makeResolver(spec, warn);
-  const id = () => ({ id: randomUUID() });
+  const id = () => ({ id: nextId() });
   const text = (value: string, max = TEXT_NODE_MAX) => {
     const cleaned = clean(value, max);
     return cleaned ? [{ type: 'text' as const, text: cleaned }] : undefined;
@@ -251,24 +254,53 @@ export function openApiArticles(spec: JsonObject, sourceKey: string, labels: Ope
     groups.get(tag)!.push(operation);
   }
 
-  const operationBlocks = ({ method, path, op, shared }: Operation): Block[] => {
-    const blocks: Block[] = [heading(`${method.toUpperCase()} ${path}${op.deprecated === true ? ` (${labels.deprecated})` : ''}`, 2)];
-    const summary = clean(str(op.summary), TEXT_NODE_MAX);
-    if (summary) blocks.push(paragraph(summary));
-    blocks.push(...paragraphs(str(op.description)));
-    // Параметры метода перекрывают общие параметры пути с тем же именем и местом.
+  /** Параметры метода: общие параметры пути, их перекрывают свои с тем же именем и местом. */
+  const parametersOf = ({ op, shared }: Operation): JsonObject[] => {
     const params = new Map<string, JsonObject>();
     for (const raw of [...shared, ...(Array.isArray(op.parameters) ? op.parameters : [])]) {
       const { node } = resolve(raw);
       if (node && str(node.name)) params.set(`${str(node.in)}:${str(node.name)}`, node);
     }
-    if (params.size > 0) {
-      blocks.push(heading(labels.parameters, 3));
-      blocks.push(table([labels.name, labels.place, labels.type, labels.required, labels.description], [...params.values()].map((param) => {
-        const place = str(param.in) as (typeof PARAMETER_PLACES)[number];
-        return [str(param.name), labels.places[place] ?? place, typeLabel(param.schema, resolve), param.required === true || place === 'path' ? labels.yes : labels.no, str(param.description).replace(/\s+/g, ' ')];
+    return [...params.values()];
+  };
+  const parameterTable = (params: readonly JsonObject[]): Block =>
+    table([labels.name, labels.place, labels.type, labels.required, labels.description], params.map((param) => {
+      const place = str(param.in) as (typeof PARAMETER_PLACES)[number];
+      return [str(param.name), labels.places[place] ?? place, typeLabel(param.schema, resolve), param.required === true || place === 'path' ? labels.yes : labels.no, str(param.description).replace(/\s+/g, ' ')];
+    }));
+
+  /** Обзор: описание, версия, адреса серверов и способы входа (только названия и виды, без значений). */
+  const overviewBlocks = (): Block[] => {
+    const info = isObject(spec.info) ? spec.info : {};
+    const overview: Block[] = [...paragraphs(str(info.description))];
+    if (str(info.version)) overview.push(paragraph(`${labels.version}: ${str(info.version)}`));
+    const servers = Array.isArray(spec.servers) ? spec.servers.filter(isObject).map((server) => str(server.url)).filter(Boolean) : [];
+    if (servers.length > 0) overview.push(heading(labels.servers, 2), ...servers.slice(0, 20).map((url) => paragraph(url, true)));
+    const schemes = isObject(spec.components) && isObject(spec.components.securitySchemes) ? Object.entries(spec.components.securitySchemes) : [];
+    if (schemes.length > 0) {
+      overview.push(heading(labels.auth, 2));
+      overview.push(table([labels.name, labels.type, labels.description], schemes.slice(0, 50).map(([name, raw]) => {
+        const { node } = resolve(raw);
+        return [name, [str(node?.type), str(node?.scheme), str(node?.in)].filter(Boolean).join(', '), str(node?.description).replace(/\s+/g, ' ')];
       })));
     }
+    return overview;
+  };
+
+  return { groups, tagInfo, warnings, resolve, id, paragraph, paragraphs, heading, table, code, parametersOf, parameterTable, overviewBlocks };
+}
+
+/** Статьи API-справочника из спецификации. sourceKey статьи: имя файла и группа, по нему повтор импорта находит статью. */
+export function openApiArticles(spec: JsonObject, sourceKey: string, labels: OpenApiLabels): ParsedTransferArticle[] {
+  const { groups, tagInfo, warnings, resolve, paragraph, paragraphs, heading, table, code, parametersOf, parameterTable, overviewBlocks } = openApiReader(spec, labels);
+  const operationBlocks = (operation: Operation): Block[] => {
+    const { method, path, op } = operation;
+    const blocks: Block[] = [heading(`${method.toUpperCase()} ${path}${op.deprecated === true ? ` (${labels.deprecated})` : ''}`, 2)];
+    const summary = clean(str(op.summary), TEXT_NODE_MAX);
+    if (summary) blocks.push(paragraph(summary));
+    blocks.push(...paragraphs(str(op.description)));
+    const params = parametersOf(operation);
+    if (params.length > 0) blocks.push(heading(labels.parameters, 3), parameterTable(params));
     const { node: body } = resolve(op.requestBody);
     if (body && isObject(body.content)) {
       const [mediaType, media] = Object.entries(body.content)[0] ?? [];
@@ -299,19 +331,7 @@ export function openApiArticles(spec: JsonObject, sourceKey: string, labels: Ope
   const info = isObject(spec.info) ? spec.info : {};
   const apiTitle = clean(str(info.title), TITLE_MAX) || sourceKey;
   const articles: ParsedTransferArticle[] = [];
-  // Обзор: описание, версия, адреса серверов и способы входа (только названия и виды, без значений).
-  const overview: Block[] = [...paragraphs(str(info.description))];
-  if (str(info.version)) overview.push(paragraph(`${labels.version}: ${str(info.version)}`));
-  const servers = Array.isArray(spec.servers) ? spec.servers.filter(isObject).map((server) => str(server.url)).filter(Boolean) : [];
-  if (servers.length > 0) overview.push(heading(labels.servers, 2), ...servers.slice(0, 20).map((url) => paragraph(url, true)));
-  const schemes = isObject(spec.components) && isObject(spec.components.securitySchemes) ? Object.entries(spec.components.securitySchemes) : [];
-  if (schemes.length > 0) {
-    overview.push(heading(labels.auth, 2));
-    overview.push(table([labels.name, labels.type, labels.description], schemes.slice(0, 50).map(([name, raw]) => {
-      const { node } = resolve(raw);
-      return [name, [str(node?.type), str(node?.scheme), str(node?.in)].filter(Boolean).join(', '), str(node?.description).replace(/\s+/g, ' ')];
-    })));
-  }
+  const overview = overviewBlocks();
   if (overview.length > 0) articles.push({ title: clean(`${apiTitle}: ${labels.overview}`, TITLE_MAX), sourceKey: `${sourceKey}#overview`, document: { version: 1, blocks: overview }, images: {}, warnings: [] });
 
   let index = 0;

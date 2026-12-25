@@ -1,4 +1,4 @@
-import { discoveryResponse, publicLlmsFull } from '@/modules/hdk/api/public';
+import { discoveryResponse, publicHost, publicLlmsFull } from '@/modules/hdk/api/public';
 
 export const dynamic = 'force-dynamic';
 
@@ -6,5 +6,8 @@ export const dynamic = 'force-dynamic';
 // отдаёт маршрут .md статьи. Только копии, видимые посетителю, без машинного перевода. Срок в кеше Cloudflare как у
 // llms.txt; на стенде ответ закрыт от индексации заголовком.
 export async function GET() {
+  // Полный текст только у общей справки портала (план HDK3, Д5).
+  const host = await publicHost();
+  if (host.unknown || host.site) return new Response(null, { status: 404 });
   return discoveryResponse(await publicLlmsFull(), 'text/plain', { edgeCache: true });
 }

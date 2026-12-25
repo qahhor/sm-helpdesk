@@ -11,7 +11,7 @@ import { invisibleArticleLinksTx } from '../core/article-links';
 import { createDraftTx } from '../core/articles';
 import { requireLevel } from '../core/levels';
 import { createMediaTx, duplicateMediaTx, mediaByIdTx } from '../core/media';
-import { levelsTx, spaceByCodeTx, spaceByIdTx, spacesTx, spaceTextsTx } from '../core/spaces';
+import { levelsTx, sectionsTx, spaceByCodeTx, spaceByIdTx, spacesTx, spaceTextsTx } from '../core/spaces';
 import { docMeasures, DOC_IMAGES_MAX, DOC_TEXT_MAX_BYTES, stripInvisible } from '../doc-rules';
 import { errorCodeOf, HdkError, pgCodeOf } from '../error';
 import { FILE_MIMES, type FileMime, KB_LEVELS, MEDIA_MAX_BYTES, mediaQuarantineKey, mediaStorageKey, SPACE_CODE_PATTERN, TITLE_MAX } from '../pref';
@@ -27,7 +27,7 @@ export const IMPORT_URL_LIMIT = 20;
 const IMPORT_PAGE_LIMIT = 2 * 1024 * 1024;
 const SOURCE_REF_LIMIT = 2048;
 const fileSources = ['notion', 'markdown', 'docx', 'openapi'] as const;
-const common = { spaceCode: z.string().regex(SPACE_CODE_PATTERN), locale: z.enum(LOCALES) };
+const common = { spaceCode: z.string().regex(SPACE_CODE_PATTERN), sectionId: z.uuid().optional(), locale: z.enum(LOCALES) };
 const inputSchema = z.union([
   z.strictObject({
     ...common,
@@ -43,12 +43,15 @@ const inputSchema = z.union([
 ]);
 const extensions = { notion: /\.zip$/i, markdown: /\.(?:md|markdown)$/i, docx: /\.docx$/i, openapi: /\.(?:json|ya?ml)$/i };
 
+/** Вид материала по имени файла (план HDK3, А7); незнакомое расширение: null. */
+export const importSourceOf = (filename: string): (typeof fileSources)[number] | null => fileSources.find((source) => extensions[source].test(filename.trim())) ?? null;
+
 type ImportSource = (typeof fileSources)[number] | 'site';
 type RunStatus = 'queued' | 'running' | 'completed' | 'partial' | 'failed';
 type ItemStatus = 'created' | 'skipped' | 'failed';
 type Counts = Record<ItemStatus, number>;
 type RunInfo = { run_id: string; source: ImportSource; status: RunStatus; locale: Locale; counts: Counts; created_on: Date; space_code: string; retryable: boolean };
-type RunWork = { source: ImportSource; space_id: string; locale: Locale; filename: string | null; upload: Buffer | null; urls: string[] | null };
+type RunWork = { source: ImportSource; space_id: string; section_id: string | null; locale: Locale; filename: string | null; upload: Buffer | null; urls: string[] | null };
 type Item = { source_ref: string; title: string; status: ItemStatus; warnings: string[]; article_number: string | null };
 type ImportLease = { runId: string; leaseId: string; spaceId: string };
 
@@ -147,14 +150,16 @@ export async function startKbImport(ctx: StaffContext, input: unknown): Promise<
     const space = await spaceByCodeTx(tx, data.spaceCode);
     if (!space) throw new HdkError('not_found');
     await requireLevel(tx, space.spaceId, KB_LEVELS.manager);
+    // Раздел другой базы или неизвестный: неверный ввод; тот же отказ даёт ключ hdk_import_runs_f2.
+    if (data.sectionId && !(await sectionsTx(tx, space.spaceId)).some((section) => section.sectionId === data.sectionId)) throw new HdkError('invalid_input');
     const result = await tx.execute<{ run_id: string }>(sql`
-      insert into hdk_import_runs (space_id, source, locale, filename, upload, urls)
-      values (${space.spaceId}::uuid, ${data.source}, ${data.locale}, ${payload?.filename ?? null},
+      insert into hdk_import_runs (space_id, section_id, source, locale, filename, upload, urls)
+      values (${space.spaceId}::uuid, ${data.sectionId ?? null}::uuid, ${data.source}, ${data.locale}, ${payload?.filename ?? null},
         ${payload ? Buffer.from(payload.bytes) : null}::bytea, ${urls ? JSON.stringify(urls) : null}::jsonb)
       returning run_id
     `);
     const runId = result.rows[0]!.run_id;
-    await writeAudit(tx, { action: 'kb.import_requested', objectType: 'kb_import', objectId: runId, diff: { source: data.source, spaceCode: data.spaceCode, locale: data.locale } });
+    await writeAudit(tx, { action: 'kb.import_requested', objectType: 'kb_import', objectId: runId, diff: { source: data.source, spaceCode: data.spaceCode, locale: data.locale, ...(data.sectionId ? { sectionId: data.sectionId } : {}) } });
     return runId;
   });
 }
@@ -164,7 +169,7 @@ async function claimImport(ctx: StaffContext, runId: string, leaseId: string): P
     const { rows: [run] } = await tx.execute<RunWork>(sql`
       update hdk_import_runs set status = 'running', lease_id = ${leaseId}::uuid, lease_until = now() + interval '3 minutes'
       where run_id = ${runId}::uuid and (status in ('queued', 'failed', 'partial') or (status = 'running' and lease_until <= now()))
-      returning source, space_id, locale, filename, upload, urls
+      returning source, space_id, section_id, locale, filename, upload, urls
     `);
     if (!run) {
       const result = await tx.execute(sql`select 1 from hdk_import_runs where run_id = ${runId}::uuid`);
@@ -360,6 +365,7 @@ async function applyMaterials(tx: Tx, ctx: StaffContext, run: RunWork, runId: st
         title: material.title!,
         audience: space.maxAudience === 'internal' ? 'internal' : 'clients',
         spaceId: space.spaceId,
+        sectionId: run.section_id,
         doc,
         moduleId: null,
         ownerId: ctx.actor.userId,

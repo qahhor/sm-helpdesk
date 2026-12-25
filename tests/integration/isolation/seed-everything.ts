@@ -566,6 +566,9 @@ export async function seedEverything() {
       select release_id,revision,true,'[]',$1 from hdk_releases where version='1.1' returning release_id,revision)
     insert into hdk_release_checks(release_id,revision,article_id,locale,due_on,verdict)
     select release_id,revision,article_id,locale,now(),'pending' from rel cross join pub`, [f.adminStaff.userId]);
+  await pools.root.query(`with pub as (select space_id, article_id from hdk_published limit 1),
+    spec as (insert into hdk_api_specs(space_id,locale,title,version,file_name,fingerprint,source,operation_count) select space_id,'ru','API','1.0','api.json','f','{}',1 from pub)
+    insert into hdk_api_methods(space_id,article_id,operation_key,operation) select space_id,article_id,'GET /a','GET /a' from pub`);
   for (const user of [f.aUser, f.aAdmin, f.bUser]) {
     await pools.root.query("insert into hdk_release_reads (release_id,user_id) select release_id,$1 from hdk_releases where version='1.1'", [user.userId]);
     await pools.root.query('insert into hdk_release_subscriptions (user_id) values ($1)', [user.userId]);

@@ -48,6 +48,7 @@ test('author inserts tabs and columns, the reader switches tabs by keyboard, col
   await toolbar.getByRole('button', { name: 'Убрать вкладку' }).click();
   await expect(tabs).toHaveCount(2);
   // Вкладок внутри вкладки нет: кнопка недоступна.
+  await toolbar.getByRole('button', { name: 'Ещё', exact: true }).click();
   await expect(toolbar.getByRole('button', { name: 'Вкладки' })).toBeDisabled();
 
   // Колонки во втором абзаце.

@@ -4,7 +4,8 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import type { ReleaseSummary, ReleaseView } from '@/modules/hdk/api/release-reader';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
-import { ReleaseContent } from '@/ui/reader/ReleaseContent';
+import { isLocale } from '@/i18n/locales';
+import { releaseDate, ReleaseContent } from '@/ui/reader/ReleaseContent';
 import { useWidget } from './session';
 import { ReleaseCountContext } from './WidgetFrame';
 import { PageTitle } from '@/ui/components/typography';
@@ -12,7 +13,8 @@ import { PageTitle } from '@/ui/components/typography';
 type Releases = { items: ReleaseSummary[]; unread: number; subscribed: boolean };
 
 export function WhatsNewView() {
-  const { request, locale, labels, hints, renewing } = useWidget();
+  const { request, locale: pageLocale, labels, hints, renewing } = useWidget();
+  const locale = isLocale(pageLocale) ? pageLocale : 'ru';
   const count = useContext(ReleaseCountContext);
   const [list, setList] = useState<Releases>();
   const [detail, setDetail] = useState<ReleaseView>();
@@ -49,7 +51,7 @@ export function WhatsNewView() {
   }
   if (detail) return <>
     <Button ref={focus} variant="secondary" onClick={() => setDetail(undefined)}>{words.back}</Button>
-    <ReleaseContent release={detail} labels={words} external />
+    <ReleaseContent release={detail} labels={words} locale={locale} external />
   </>;
   return <>
     <PageTitle>{words.title}</PageTitle>
@@ -60,7 +62,7 @@ export function WhatsNewView() {
       <ul className="flex flex-col gap-2">{list.items.map((r) => <li key={r.version}>
         <Card asChild className="min-h-control w-full p-3 text-start"><button type="button" disabled={busy}
           onClick={() => void apply({ action: 'open', version: r.version })}>
-          <span className="block text-sm text-secondary-foreground">{r.version} · {r.releasedAt}{!r.read && <> · {words.unread}</>}</span>
+          <span className="block text-sm text-secondary-foreground">{r.version} · {releaseDate(r.releasedAt, locale)}{!r.read && <> · {words.unread}</>}</span>
           <span lang={r.locale} className="font-semibold">{r.title}</span>
         </button></Card>
       </li>)}</ul>

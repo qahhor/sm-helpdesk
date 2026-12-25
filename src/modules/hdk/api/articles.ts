@@ -4,7 +4,7 @@ import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import type { StaffContext } from '@/modules/hdc/api';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
-import { createDraftTx, publishedByNumberTx } from '../core/articles';
+import { createDraftTx, publishedByNumberTx, untouchedDraftTx } from '../core/articles';
 import { defaultSpaceFor, requireLevel, requireLevelInDefault } from '../core/levels';
 import { spaceByCodeTx } from '../core/spaces';
 import { safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
@@ -52,7 +52,7 @@ const draftInput = z
 const publishedInput = z.strictObject({ number: z.int().positive().max(ARTICLE_NUMBER_MAX), locale });
 
 /** Новое решение: статья и черновик на языке оригинала. Создаёт автор (уровень 2) в пространстве, куда ляжет статья. */
-export async function createDraftArticle(ctx: StaffContext, input: unknown): Promise<{ articleId: string; number: number; versionId: string }> {
+export async function createDraftArticle(ctx: StaffContext, input: unknown, { reuseUntouched = false } = {}): Promise<{ articleId: string; number: number; versionId: string }> {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
   const { spaceCode, ...data } = parseOrThrow(draftInput, input);
   try {
@@ -64,6 +64,10 @@ export async function createDraftArticle(ctx: StaffContext, input: unknown): Pro
       if (space) await requireLevel(tx, space.spaceId, KB_LEVELS.author);
       else await requireLevelInDefault(tx, defaultSpaceFor(data.audience), KB_LEVELS.author);
       const { doc, templateId, ...rest } = data;
+      const untouched = reuseUntouched && space
+        ? await untouchedDraftTx(tx, { ownerId: ctx.actor.userId, spaceId: space.spaceId, sectionId: data.sectionId ?? null, type: data.type ?? 'solution', locale: data.locale })
+        : null;
+      if (untouched) return untouched;
       const source: { doc: SolutionDoc; templateId?: 'default' } | { templateId: string } =
         doc && (!templateId || templateId === 'default') ? { doc, ...(templateId === 'default' ? { templateId } : {}) } : { templateId: templateId! };
       return createDraftTx(tx, { ...rest, ...source, moduleId: data.moduleId ?? null, ownerId: ctx.actor.userId, ...(space ? { spaceId: space.spaceId } : {}) });

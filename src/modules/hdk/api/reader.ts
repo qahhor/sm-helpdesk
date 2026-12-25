@@ -3,7 +3,7 @@ import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
-import { homeTx, latestClientArticlesTx, type ReaderArticle, type ReaderHome, readerLinkTargetsTx, type ReaderPopularCard, type ReaderSection } from '../core/reader';
+import { homeTx, latestClientArticlesTx, type ReaderArticle, type ReaderHome, type ReaderNav, readerNavTx, readerLinkTargetsTx, type ReaderPopularCard, type ReaderSection } from '../core/reader';
 import { type ReaderZone, resolveArticle, resolveSection } from './reader-pages';
 import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError } from '../error';
@@ -45,6 +45,15 @@ export async function clientHelpLatest(ctx: Pick<ClientContext, 'actor'>, input:
 }
 
 /** Раздел по адресу /help/s/{ref}. Не адрес раздела и раздел, не видимый клиенту: null; другой slug: moved. */
+const navInput = z.strictObject({ space: z.string().max(40), section: z.number().int().positive().nullable(), locale: z.enum(LOCALES) });
+
+/** Дерево справки в кабинете (план HDK3, Е1): разделы и статьи, видимые клиенту. */
+export async function clientHelpNav(ctx: Pick<ClientContext, 'actor'>, input: z.input<typeof navInput>): Promise<ReaderNav | null> {
+  const zone = helpZone(ctx);
+  const parsed = navInput.safeParse(input);
+  return parsed.success ? withActor(zone.reader, (tx) => readerNavTx(tx, parsed.data)) : null;
+}
+
 export async function clientHelpSection(ctx: Pick<ClientContext, 'actor'>, input: { ref: string; locale: Locale }): Promise<ReaderSection | ReaderMoved | null> {
   const zone = helpZone(ctx);
   const parsed = refInput.safeParse(input);

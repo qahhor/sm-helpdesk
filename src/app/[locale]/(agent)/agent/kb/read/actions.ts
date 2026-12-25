@@ -40,7 +40,7 @@ export async function quickArticleAction(form: FormData): Promise<void> {
         ...(UUID.test(sectionId) ? { sectionId } : {}),
         templateId: 'default',
         doc: articleTemplate(QUICK_ARTICLE_TYPE, { what: labels('what'), why: labels('why'), do: labels('do') }, () => randomBytes(12).toString('base64url')),
-      });
+      }, { reuseUntouched: true });
       target = `/${locale}/agent/solutions/${number}`;
     } catch (error) {
       if (!isHdkError(error)) throw error;

@@ -1,5 +1,6 @@
 'use server';
 
+import type { Refusal } from '@/app/[locale]/(agent)/agent/kb/_flow/KeptForm';
 import { resultRedirect } from '@/app/[locale]/(agent)/agent/kb/_flow/result-redirect';
 import { getLocale } from 'next-intl/server';
 import { LOCALES } from '@/i18n/locales';
@@ -15,8 +16,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const field = (form: FormData, name: string) => String(form.get(name) ?? '');
 const lines = (form: FormData, name: string) => field(form, name).split(/\r?\n/u);
 
-/** Новый термин или правка термина: список глоссария с итогом; при отказе форма открыта снова с причиной. */
-export async function saveGlossaryAction(form: FormData): Promise<void> {
+/** Новый термин или правка термина: список глоссария с итогом. Неверный ввод и повтор термина форма показывает у себя, ввод цел. */
+export async function saveGlossaryAction(_last: Refusal, form: FormData): Promise<Refusal> {
   const staff = await requireStaffActor();
   const page = await getLocale();
   const termId = field(form, 'termId');
@@ -32,6 +33,7 @@ export async function saveGlossaryAction(form: FormData): Promise<void> {
     await saveGlossaryTerm(staff, input);
   } catch (error) {
     if (!isHdkError(error)) throw error;
+    if (error.code === 'invalid_input' || error.code === 'conflict') return { error: error.code };
     target = `/${page}/agent/kb/glossary?error=${error.code}${UUID.test(termId) ? `&edit=${termId}` : ''}#glossary-form`;
   }
   resultRedirect(target);

@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { solutionSlug } from '../slug';
-import { type KbSpaceRole, READER_TYPES, type SpaceAudience } from '../pref';
+import { type KbSpaceRole, READER_TYPES, type SpaceAudience, type SpaceKind } from '../pref';
 import { type ApprovalPolicy, kbArticles, kbSections, kbSectionTranslations, kbSpaceDistributions, kbSpaceMembers, kbSpaces, kbSpaceTranslations } from '../schema';
 import { readerLocales } from './reader';
 
@@ -23,6 +23,8 @@ export type SpaceRow = {
   /** Веха K2, задача 3 (миграция 0162): открыто AI-сотруднику; срок актуальности в сутках, пусто: без напоминания. */
   aiVisible: boolean;
   reviewPeriodDays: number | null;
+  /** План HDK3, часть В (миграция 0616). */
+  kind: SpaceKind;
 };
 
 const spaceColumns = {
@@ -34,6 +36,7 @@ const spaceColumns = {
   isDefault: kbSpaces.isDefault,
   aiVisible: kbSpaces.aiVisible,
   reviewPeriodDays: kbSpaces.reviewPeriodDays,
+  kind: kbSpaces.kind,
 };
 
 /** Пространство по коду, если оно видно актору. lock: строка блокируется до конца транзакции (прежнее значение для журнала). */
@@ -96,7 +99,7 @@ export async function saveSpaceTextsTx(tx: Tx, spaceId: string, names: Names, de
   }
 }
 
-export async function insertSpaceTx(tx: Tx, input: { code: string; maxAudience: SpaceAudience; approvalPolicy: ApprovalPolicy; position: number }): Promise<string> {
+export async function insertSpaceTx(tx: Tx, input: { code: string; maxAudience: SpaceAudience; approvalPolicy: ApprovalPolicy; position: number; kind?: SpaceKind }): Promise<string> {
   const [row] = await tx.insert(kbSpaces).values(input).returning({ spaceId: kbSpaces.spaceId });
   return row!.spaceId;
 }

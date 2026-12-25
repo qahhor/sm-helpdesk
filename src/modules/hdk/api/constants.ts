@@ -29,10 +29,12 @@ export { KB_LIST_QUERY_MAX, KB_LIST_LIMIT, TRANSLATION_LIST_KINDS, type Translat
 export const CONTEXT_LINKS_MAX = 100;
 export const CONTEXT_POSITION_MAX = 2_147_483_647;
 // EXT1-4d: отдельные справки (решение 0347): пространства по умолчанию, адрес и цвета справки.
-export { HELP_SITE_ACCENTS, HELP_SITE_CODE_PATTERN, type HelpSiteAccent, SPACE_CODES } from '../pref';
+export { HELP_SITE_ACCENTS, HELP_SITE_CODE_PATTERN, type HelpSiteAccent, SITE_FOOTER_LINKS_MAX, SITE_HOME_BLOCKS, SPACE_CODES } from '../pref';
 // План HDK2, К22: задержка и предел длины подсказки, общие для экрана обращения и сервера подсказки.
 export { SUGGEST_DEBOUNCE_MS, SUGGEST_QUERY_MAX } from '../pref';
 
 export { KB_DAY_TIME_ZONE, FOLLOW_UP_WORKING_DAYS } from '../pref';
 export { followUpDueDate, localDate, type WorkDays } from '../freshness';
 export { applyPolicyPreset, POLICY_PRESETS, policyPresetOf } from '../policy-preset';
+// План HDK3, Г1: отбор и группы релизов читателя.
+export { filterReleases, groupReleaseItems, RELEASE_KINDS, type ReleaseFilter, releaseFilterOf } from '../release-filter';

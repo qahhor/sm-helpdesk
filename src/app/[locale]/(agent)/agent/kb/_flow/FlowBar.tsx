@@ -7,7 +7,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { publishApprovedAction, submitForReviewAction, withdrawApprovalAction } from '../review/actions';
+import { cancelScheduleAction, publishApprovedAction, submitForReviewAction, withdrawApprovalAction } from '../review/actions';
 import { LiveSubmit } from './LiveRevision';
 import { RejectForm } from './RejectForm';
 import { ScheduleFields } from './ScheduleFields';
@@ -24,7 +24,7 @@ import { Checkbox } from '@/ui/components/checkbox';
 
 export type FlowBarData = Pick<
   ReviewPageData,
-  'number' | 'locale' | 'version' | 'review' | 'canSubmit' | 'canWithdraw' | 'canPublish' | 'canReject' | 'isAuthor' | 'spaceMaxAudience' | 'audience' | 'originalLocale'
+  'number' | 'locale' | 'version' | 'review' | 'canSubmit' | 'canWithdraw' | 'canPublish' | 'canReject' | 'canUnschedule' | 'isAuthor' | 'spaceMaxAudience' | 'audience' | 'originalLocale'
 >;
 
 export async function FlowBar({ data, reviewers, back, canPublishNow = false }: { data: FlowBarData; reviewers: StaffMember[]; back?: 'editor'; /** Сотрудник может опубликовать без проверки: "На проверку" не главная кнопка. */ canPublishNow?: boolean }) {
@@ -101,6 +101,14 @@ export async function FlowBar({ data, reviewers, back, canPublishNow = false }: 
                 : undefined}
             />
             <SubmitButton className="self-start">{f('publish.submit')}</SubmitButton>
+          </form>
+        )}
+
+        {data.canUnschedule && (
+          <form action={cancelScheduleAction} className="flex flex-col gap-1">
+            {ref}
+            <SubmitButton variant="secondary" className="self-start">{f('unschedule.submit')}</SubmitButton>
+            <p className="max-w-prose text-sm text-secondary-foreground">{f('unschedule.hint')}</p>
           </form>
         )}
 

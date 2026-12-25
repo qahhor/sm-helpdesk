@@ -10,12 +10,13 @@ import { moduleIdsByCodesTx } from '@/modules/hdr/api';
 import { readerModuleIdsTx } from '@/modules/hdt/api/reader-modules';
 import { PRODUCT_VERSION_PATTERN, READER_TYPES, STAFF_READER_TYPES } from '../pref';
 import { helpArticlePath, publicArticlePath, staffKbArticlePath } from '../urls';
+import type { ReleaseKind } from '../release-filter';
 import { readerLocales } from './reader';
 
 export const listReleaseInput = z.strictObject({ locale: z.enum(LOCALES) });
 export const releaseInput = listReleaseInput.extend({ version: z.string().regex(PRODUCT_VERSION_PATTERN) });
 export const clientReleaseInput = releaseInput.extend({ module: z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/).optional() });
-export type ReleaseSummary = { version: string; releasedAt: string; title: string; intro: string; locale: Locale; read: boolean };
+export type ReleaseSummary = { version: string; releasedAt: string; title: string; intro: string; locale: Locale; read: boolean; /** Виды пунктов и модули выпуска и его пунктов: отбор читателя (план HDK3, Г1). */ kinds: ReleaseKind[]; moduleIds: string[] };
 export type ReleaseItem = { kind: 'new' | 'improved' | 'fixed'; text: string; locale: Locale; links: { href: string; kind: 'article' | 'idea' | 'problem'; label: string }[] };
 export type ReleaseView = ReleaseSummary & { items: ReleaseItem[] };
 // Сотрудник (план HDK3, Б3) читает опубликованные релизы любой аудитории, внутренние тоже: их отдаёт политика выборки
@@ -28,7 +29,9 @@ export async function releaseListTx(tx: Tx, actor: Reader, locale: Locale, versi
     ? sql`exists (select 1 from hdk_release_reads rd where rd.release_id = r.release_id and rd.user_id = ${actor.userId}::uuid)`
     : sql`false`;
   return (await tx.execute<ReleaseSummary>(sql`
-    select r.version, r.released_at::text as "releasedAt", t.title, t.intro, t.locale, ${seen} as read
+    select r.version, r.released_at::text as "releasedAt", t.title, t.intro, t.locale, ${seen} as read,
+           array(select distinct i.kind from hdk_release_items i where i.release_id = r.release_id) as kinds,
+           array(select m from unnest(r.module_ids) as m union select i.module_id from hdk_release_items i where i.release_id = r.release_id and i.module_id is not null)::text[] as "moduleIds"
       from hdk_releases r join lateral (
         select locale, title, intro from hdk_release_translations t where t.release_id = r.release_id and btrim(t.title) <> ''
          order by array_position(${sql.param(readerLocales(locale))}::text[], t.locale) limit 1

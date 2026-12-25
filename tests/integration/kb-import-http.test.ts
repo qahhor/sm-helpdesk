@@ -62,6 +62,9 @@ test('управляющий загружает файл: переход на с
   expect((await handleKbImportRequest(upload(FIELDS, LESSON))).status).toBe(403);
   // Файл не того вида: переход с пометкой ошибки, без запуска.
   session.current = staffCtx(await member('agent_l2', 5, ['help']));
+  // Форма называет только "файл", вид узнаёт сервер по имени (план HDK3, А7).
+  const byName = await handleKbImportRequest(upload({ ...FIELDS, source: 'file' }, { name: 'second.MD', text: '# Второй\n\nТекст.\n' }));
+  expect((await pools.root.query(`select source from hdk_import_runs where run_id = $1`, [new URL(byName.headers.get('location')!).searchParams.get('run')])).rows).toEqual([{ source: 'markdown' }]);
   const wrong = await handleKbImportRequest(upload(FIELDS, { name: 'lesson.exe', text: 'x' }));
   expect(new URL(wrong.headers.get('location')!).searchParams.get('error')).toBe('invalid');
 });

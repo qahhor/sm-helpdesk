@@ -144,6 +144,9 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/solutions/new`, path: '/ru/agent/solutions/new', who: 'admin', status: 307 },
   // Пространства базы знаний (веха K0, задача 5): администратор управляет всеми тремя пространствами.
   { route: `${A}/kb/spaces`, path: '/ru/agent/kb/spaces', who: 'admin' },
+  // План HDK3: мастер новой базы и документация API (у базы другого вида "не найдено").
+  { route: `${A}/kb/spaces/new`, path: '/ru/agent/kb/spaces/new', who: 'admin' },
+  { route: `${A}/kb/spaces/[code]/api`, path: '/ru/agent/kb/spaces/internal/api', who: 'admin', status: 404 },
   { route: `${A}/kb/spaces/[code]`, path: '/ru/agent/kb/spaces/internal', who: 'admin', walk: true },
   // Порядок статей раздела (KB-33, решение 0315): последний раздел "Внутреннего", если его нет, "не найдено".
   { route: `${A}/kb/spaces/[code]/sections/[number]`, path: '/ru/agent/kb/spaces/internal/sections/{internalSection}', who: 'admin' },
@@ -177,6 +180,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   // Глоссарий статей (веха K5, поток Б, задача 5): список, поиск и форма термина управляющего.
   { route: `${A}/kb/glossary`, path: '/ru/agent/kb/glossary', who: 'admin' },
   // Нерабочие ссылки опубликованных статей (веха K5, задача 12).
+  { route: `${A}/kb/tags`, path: '/ru/agent/kb/tags', who: 'admin' },
   { route: `${A}/kb/links`, path: '/ru/agent/kb/links', who: 'admin' },
   // Статьи, требующие внимания (веха K8, KB-53).
   { route: `${A}/kb/attention`, path: '/ru/agent/kb/attention', who: 'admin' },
@@ -344,6 +348,8 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/kb/exports/[id]', path: '/api/kb/exports/00000000-0000-4000-8000-000000000001', who: 'client' },
   { route: 'api/kb/exports/[id]/download', path: '/api/kb/exports/00000000-0000-4000-8000-000000000001/download', who: 'client' },
   { route: 'api/kb/imports', path: '/api/kb/imports', who: 'admin' },
+  { route: 'api/kb/api-docs', path: '/api/kb/api-docs', who: 'admin' },
+  { route: 'api/kb/site', path: '/api/kb/site', who: 'guest' },
   // Ответ AI по справке (веха K4, задача 7): GET без токена опроса отвечает 400, POST ставит вопрос.
   { route: 'api/kb/answer', path: '/api/kb/answer?zone=site', who: 'guest' },
   // Оценка статьи посетителем (веха K3, задача В1): только POST, GET отвечает 405.

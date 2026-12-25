@@ -4,7 +4,7 @@ import { type ReactNode, Suspense } from 'react';
 import type { Locale } from '@/i18n/locales';
 import { localeNames } from '@/i18n/messages';
 import { getPolicyVersion } from '@/modules/hdc/api/public';
-import { publicHomePath, publicReleasesPath } from '@/modules/hdk/api/public';
+import { publicHomePath, publicHost, publicReleasesPath } from '@/modules/hdk/api/public';
 import { Logo } from '@/ui/brand/Logo';
 import { READER_TAB } from '@/ui/header-triggers';
 import { ThemeSwitch } from '@/ui/theme/ThemeSwitch';
@@ -14,6 +14,7 @@ import { LanguageLinks } from './LanguageLinks';
 import { ReaderFooter } from './ReaderFooter';
 import { ReaderLink } from './ReaderLink';
 import { SearchSlot } from './SearchSlot';
+import { SiteAddressProvider } from './SiteAddress';
 
 /**
  * Оболочка открытой справки /{язык}/kb (веха K3, задача Б1; ТЗ 18.9, главная и статья; решения 12 и 14 плана K3).
@@ -37,7 +38,10 @@ export async function ReaderShell({ children, search }: { children: ReactNode; s
   const locale = (await getLocale()) as Locale;
   const names = await localeNames();
   const languageLabel = t('kbReader.language.label');
+  // Домен базы (план HDK3, Д4): ссылки короче, вход на портале, в подвале ссылки базы.
+  const host = await publicHost();
   return (
+    <SiteAddressProvider site={host.address}>
     <div data-zone="client" data-reader="public" className="group/reader flex min-h-dvh flex-col bg-background text-base text-foreground">
       <a href="#main" className="sr-only z-skip-link rounded-control bg-card px-4 py-3 font-semibold text-link focus:not-sr-only focus:fixed focus:start-2 focus:top-2">
         {t('common.skipToContent')}
@@ -98,7 +102,9 @@ export async function ReaderShell({ children, search }: { children: ReactNode; s
           privacy: t('common.legal.privacy'),
           releases: t('releaseReader.title'),
         }}
+        {...(host.site ? { links: host.site.footerLinks } : {})}
       />
     </div>
+    </SiteAddressProvider>
   );
 }

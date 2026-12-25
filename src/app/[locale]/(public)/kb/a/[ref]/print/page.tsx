@@ -2,10 +2,9 @@ import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { cache } from 'react';
-import { getEnv } from '@/env';
 import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
-import { absoluteUrl, publicArticleLinks, publicArticlePage, publicArticlePath } from '@/modules/hdk/api/public';
+import { absoluteUrl, publicArticleLinks, publicArticlePage, publicArticlePath, publicHost } from '@/modules/hdk/api/public';
 import { Alert } from '@/ui/components/alert';
 import { DocView } from '@/ui/doc/DocView';
 import { PrintArticle } from '@/ui/doc/PrintArticle';
@@ -21,10 +20,11 @@ export async function generateMetadata({ params }: PageProps<'/[locale]/kb/a/[re
   const locale = (await getLocale()) as Locale;
   const found = await load((await params).ref, locale);
   if (found?.kind !== 'article') return {};
+  const host = await publicHost();
   const t = await getTranslations('kbReader');
   return {
     title: t('print.title', { title: found.title }),
-    alternates: { canonical: absoluteUrl(getEnv().HUB_URL, publicArticlePath(found.locale, found.number, found.slug)) },
+    alternates: { canonical: absoluteUrl(host.base, host.path(publicArticlePath(found.locale, found.number, found.slug))) },
     robots: { index: false, follow: false },
   };
 }
@@ -38,8 +38,9 @@ export default async function KbPrintPage({ params }: PageProps<'/[locale]/kb/a/
   const t = await getTranslations('kbReader');
   const numbers = [...new Set(article.doc.blocks.flatMap((block) => (block.type === 'articleLink' ? [block.attrs.articleNumber] : [])))];
   const links = numbers.length > 0 ? await publicArticleLinks({ numbers, locale }) : new Map<number, { title: string; href: string }>();
-  const path = publicArticlePath(locale, article.number, article.slug);
-  const original = `${t('article.original', { language: t(`languages.${article.originalLocale}`) })} (${absoluteUrl(getEnv().HUB_URL, publicArticlePath(article.originalLocale, article.number, ''))})`;
+  const host = await publicHost();
+  const path = host.path(publicArticlePath(locale, article.number, article.slug));
+  const original = `${t('article.original', { language: t(`languages.${article.originalLocale}`) })} (${absoluteUrl(host.base, host.path(publicArticlePath(article.originalLocale, article.number, '')))})`;
   return (
     <PrintArticle
       title={article.title}
@@ -67,7 +68,7 @@ export default async function KbPrintPage({ params }: PageProps<'/[locale]/kb/a/
           )}
         </>
       }
-      address={absoluteUrl(getEnv().HUB_URL, publicArticlePath(article.locale, article.number, article.slug))}
+      address={absoluteUrl(host.base, host.path(publicArticlePath(article.locale, article.number, article.slug)))}
       addressLabel={t('print.address')}
       printLabel={t('print.button')}
     >

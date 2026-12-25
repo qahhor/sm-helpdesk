@@ -24,6 +24,7 @@ import type { ReusableBlockNode } from '@/modules/hdk/reusable-node';
 import { cn } from '@/ui/cn';
 import { CodeCopy } from './CodeCopy';
 import { DocTabs } from './DocTabs';
+import type { CodeToken, TokenKind } from './highlight';
 import { HeadingLink } from './HeadingLink';
 import { PAGE_IDS, visibleBlocks } from './outline';
 import { VideoPlayer } from './VideoPlayer';
@@ -69,7 +70,22 @@ export type DocViewLabels = {
 };
 
 /** Подписи блока кода (DOC1-1): из messages, пространство docCode. */
-export type DocCodeLabels = { copy: string; copied: string; languages: Record<CodeLanguage, string> };
+export type DocCodeLabels = {
+  copy: string;
+  copied: string;
+  languages: Record<CodeLanguage, string>;
+  /** Подсветка (план HDK3, А5): передаёт страница сервера, в клиентские компоненты разбор не попадает. */
+  highlight?: (code: string, language: CodeLanguage) => CodeToken[];
+};
+
+const SCROLL_FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
+const TOKEN: Record<TokenKind, string> = {
+  comment: 'text-muted-foreground',
+  string: 'text-label-green-fg',
+  number: 'text-label-orange-fg',
+  keyword: 'text-label-purple-fg',
+  name: 'text-label-blue-fg',
+};
 
 /** Видимая читателю статья по номеру из ссылки; не видна: null. */
 export type DocArticleLinks = (articleNumber: number) => { title: string; href: string } | null;
@@ -237,7 +253,8 @@ function Callout({ node, ctx }: { node: CalloutNode; ctx: Ctx }) {
 
 function Table({ node, ctx }: { node: TableNode; ctx: Ctx }) {
   return (
-    <div className="overflow-x-auto">
+    // Широкую таблицу и длинный код прокручивают и с клавиатуры (WCAG 2.1.1): область получает фокус.
+    <div tabIndex={0} className={cn('overflow-x-auto', SCROLL_FOCUS)}>
       <table data-block={node.attrs.id} className="w-full border-collapse text-sm">
         <tbody>
           {node.content.map((row, r) => (
@@ -272,7 +289,7 @@ function CodeBlock({ node, ctx }: { node: CodeBlockNode; ctx: Ctx }) {
   // Без подписей кнопки (печать, ответ AI, предпросмотр без них) код рисуется как до DOC1.
   if (!labels) {
     return (
-      <pre data-block={node.attrs.id} data-language={language} className="overflow-x-auto rounded-control border border-border bg-card-soft p-3 text-sm">
+      <pre data-block={node.attrs.id} data-language={language} tabIndex={0} className={cn('overflow-x-auto rounded-control border border-border bg-card-soft p-3 text-sm', SCROLL_FOCUS)}>
         <code>{text}</code>
       </pre>
     );
@@ -286,8 +303,8 @@ function CodeBlock({ node, ctx }: { node: CodeBlockNode; ctx: Ctx }) {
         <span className="ms-auto" />
         <CodeCopy text={text} label={labels.copy} copied={labels.copied} />
       </div>
-      <pre className="overflow-x-auto p-3 text-sm">
-        <code>{text}</code>
+      <pre tabIndex={0} className={cn('overflow-x-auto p-3 text-sm', SCROLL_FOCUS)}>
+        <code>{language && labels.highlight ? labels.highlight(text, language).map((token, index) => (token.kind ? <span key={index} data-token={token.kind} className={TOKEN[token.kind]}>{token.text}</span> : token.text)) : text}</code>
       </pre>
     </div>
   );

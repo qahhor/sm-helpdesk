@@ -173,6 +173,11 @@ test('every read function of the public and help api has a row in the registry',
   NOT_A_READ_PATH.add('publicPopularQueries');
   // Отдельные справки (EXT1-4d): построители адресов; publicSiteCodes отдаёт только адреса справок, текста статей нет.
   for (const pure of ['publicSitePath', 'publicSiteLlmsPath', 'publicSiteSitemapPath', 'publicSiteCodes']) NOT_A_READ_PATH.add(pure);
+  // Домен базы (план HDK3, Д4): siteBaseUrl строит адрес; publicHost и publicSiteByHost отдают код, название, цвет и ссылки
+  // подвала базы, открытой посетителю, статей не читают. Закрытая база по домену не находится: hdk3-site-domain.test.ts.
+  for (const site of ['siteBaseUrl', 'publicHost', 'publicSiteByHost']) NOT_A_READ_PATH.add(site);
+  // Отбор релизов и список справок (план HDK3, Г1, Е3): чистые функции, названия модулей и открытых посетителю справок.
+  for (const name of ['filterReleases', 'releaseFilterOf', 'publicReleaseModules', 'publicSites']) NOT_A_READ_PATH.add(name);
   // Будет ли ответ AI посетителю (решение 0470): отдаёт только да или нет по настройке kb.answer_enabled, статей не читает.
   NOT_A_READ_PATH.add('publicAnswerAvailable');
   // Страница поиска (решение 0470): publicSearchPage только читает заголовки запроса Next и вызывает publicSearchForPage,
@@ -240,6 +245,8 @@ test('every reader-facing export of an hdk api module that reads the published c
     'searchIdeaDocuments',
     // Импорт статей: только сотрудник (currentStaff), клиенту и посетителю отказ до чтения.
     'handleKbImportRequest',
+    // Загрузка спецификации API: только сотрудник (currentStaff), отдаёт перенаправление с кодом итога.
+    'handleApiSpecUpload',
   ]);
   // Общие шаги и маршруты, которые проверяет строка реестра под другим именем: имя строки указано рядом.
   const COVERED_BY: Record<string, string> = {

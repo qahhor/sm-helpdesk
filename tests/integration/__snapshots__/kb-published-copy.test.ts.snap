@@ -5,6 +5,7 @@ exports[`copy built by buildCopyTx equals the copy before the refactor 1`] = `
   "archived": [],
   "original": [
     {
+      "api_operation": null,
       "article_id": "article",
       "article_number": "number",
       "audience": "clients",
@@ -110,6 +111,7 @@ exports[`copy built by buildCopyTx equals the copy before the refactor 1`] = `
   ],
   "republished": [
     {
+      "api_operation": null,
       "article_id": "article",
       "article_number": "number",
       "audience": "clients",
@@ -213,6 +215,7 @@ Click Post",
       "version_id": "id1",
     },
     {
+      "api_operation": null,
       "article_id": "article",
       "article_number": "number",
       "audience": "clients",
@@ -318,6 +321,7 @@ Click Post",
   ],
   "restored": [
     {
+      "api_operation": null,
       "article_id": "article",
       "article_number": "number",
       "audience": "clients",
@@ -421,6 +425,7 @@ Click Post",
       "version_id": "id1",
     },
     {
+      "api_operation": null,
       "article_id": "article",
       "article_number": "number",
       "audience": "clients",
@@ -526,6 +531,7 @@ Click Post",
   ],
   "translation": [
     {
+      "api_operation": null,
       "article_id": "article",
       "article_number": "number",
       "audience": "clients",
@@ -629,6 +635,7 @@ Click Post",
       "version_id": "id1",
     },
     {
+      "api_operation": null,
       "article_id": "article",
       "article_number": "number",
       "audience": "clients",

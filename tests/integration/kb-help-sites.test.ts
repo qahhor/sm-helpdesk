@@ -202,7 +202,7 @@ test('saveHelpSite: только управляющий открытого пр�
   await expect(saveHelpSite(author, { code: 'partners', site: { code: 'partners', accent: 'brand' } })).rejects.toMatchObject({ code: expect.stringMatching(/forbidden|not_found/) });
 
   await saveHelpSite(admin, { code: 'partners', site: { code: 'partners', accent: 'green' } });
-  expect(await helpSiteOfSpace(admin, { code: 'partners' })).toEqual({ code: 'partners', accent: 'green' });
+  expect(await helpSiteOfSpace(admin, { code: 'partners' })).toMatchObject({ code: 'partners', accent: 'green' });
   expect((await helpSiteChoices()).map((c) => c.code)).toEqual(['partners']);
   // Второе пространство с тем же адресом: конфликт.
   await saveSpace(admin, { code: 'dealers', names: { ru: 'Дилеры' }, maxAudience: 'public' });

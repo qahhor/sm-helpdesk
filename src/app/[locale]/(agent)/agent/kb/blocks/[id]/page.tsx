@@ -9,6 +9,7 @@ import { blockDetail } from '@/modules/hdk/api/reusable';
 import { blockReviewersFor, blockReviewOf } from '@/modules/hdk/api/reusable-reviews';
 import { listStaffDirectory } from '@/modules/hdu/api/staff-lookup';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
 import { Alert } from '@/ui/components/alert';
 
 import { Card, CardContent } from '@/ui/components/card';
@@ -26,7 +27,6 @@ import { archiveBlockAction, publishBlockAction, saveBlockMetaAction } from '../
 import { BlockDraftForm } from './BlockDraftForm';
 import { BlockReviewPanel } from './BlockReviewPanel';
 import { SectionTitle } from '@/ui/components/typography';
-import { Checkbox } from '@/ui/components/checkbox';
 
 export const generateMetadata = localizedTitle('agent.kb.reusable.title');
 
@@ -61,6 +61,7 @@ const TOOLBAR_KEYS = [
   'moveDown',
   'undo',
   'redo',
+  'more',
 ] as const satisfies readonly (keyof SolutionEditorLabels)[];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'conflict']);
@@ -243,13 +244,7 @@ export default async function KbBlockPage({ params, searchParams }: { params: Pr
         {block.canPublish && block.status === 'active' && block.usages === 0 && (
           <form action={archiveBlockAction} className="flex flex-wrap items-center gap-3" data-testid="block-archive">
             <input type="hidden" name="blockId" value={block.blockId} />
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox name="confirm" required />
-              {r('archive.confirm')}
-            </label>
-            <SubmitButton variant="danger" size="small">
-              {r('archive.submit')}
-            </SubmitButton>
+            <ConfirmSubmit variant="danger" size="small" label={r('archive.submit')} question={r('archive.question')} confirm={r('archive.confirm')} cancel={r('archive.cancel')} />
           </form>
         )}
       </div>

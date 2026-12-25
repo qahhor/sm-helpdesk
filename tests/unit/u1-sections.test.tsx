@@ -50,7 +50,7 @@ test("меню базы знаний: не больше пяти пунктов,
     "tasks: tasks attention gaps translations comments",
     "materials: templates blocks media glossary",
     "reports: report",
-    "settings: spaces imports links",
+    "settings: spaces imports tags links",
   ]);
   // Пункт ведёт на первую открытую вкладку, страница знает свой пункт.
   expect(kbNavFor(5).map((group) => group.href)).toEqual(["/agent/kb/read", "/agent/kb/tasks", "/agent/kb/templates", "/agent/kb/report", "/agent/kb/spaces"]);

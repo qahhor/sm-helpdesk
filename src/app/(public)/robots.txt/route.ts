@@ -1,6 +1,6 @@
 import { getEnv } from '@/env';
 import { LOCALES } from '@/i18n/locales';
-import { absoluteUrl, discoveryResponse, publicSiteCodes, publicSiteSitemapPath } from '@/modules/hdk/api/public';
+import { absoluteUrl, discoveryResponse, publicHost, publicSiteCodes, publicSiteSitemapPath } from '@/modules/hdk/api/public';
 import { CLOSED_ROBOTS_TXT, NOINDEX_HEADER } from '@/security/indexing';
 
 export const dynamic = 'force-dynamic';
@@ -14,6 +14,10 @@ export async function GET() {
     closed.headers.set(NOINDEX_HEADER.key, NOINDEX_HEADER.value);
     return closed;
   }
+  // Домен базы (план HDK3, Д5): на нём только её страницы, карта своя.
+  const host = await publicHost();
+  if (host.unknown) return new Response(null, { status: 404 });
+  if (host.site) return discoveryResponse(['User-agent: *', 'Disallow: /api/', 'Allow: /', `Sitemap: ${absoluteUrl(host.base, '/sitemap.xml')}`, ''].join('\n'), 'text/plain');
   const privateRoots = ['agent', 'help', 'staff', 'login', 'tickets', 'org', 'settings', 'notifications', 'announcements', 'ideas', 'problems', 'embed', 'dev', 'invite'];
   const rules = ['User-agent: *', 'Disallow: /api/', ...privateRoots.map(root => 'Disallow: /' + root)];
   for (const locale of LOCALES) {

@@ -44,6 +44,7 @@ import {
   publicReleases,
   publicRedirect,
   publicHelpSite,
+  publicNav,
   publicSearchForPage,
   publicSearchKb,
   publicSimilarKb,
@@ -52,7 +53,7 @@ import {
   publicSiteSitemap,
   publicSuggestTitles,
 } from '@/modules/hdk/api/public';
-import { clientHelpArticle, clientHelpArticleLinks, clientHelpHome, clientHelpLatest, clientHelpSection } from '@/modules/hdk/api/reader';
+import { clientHelpArticle, clientHelpArticleLinks, clientHelpHome, clientHelpLatest, clientHelpNav, clientHelpSection } from '@/modules/hdk/api/reader';
 import { exportPrintHtml } from '@/modules/hdk/api/export-print-view';
 import { exportSource, readExportImage } from '@/modules/hdk/api/export-source';
 import { prepareTransferFile } from '@/modules/hdk/transfer/export-file';
@@ -285,6 +286,7 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   { name: 'publicPopular', zone: 'public', fetch: (_actor, locale) => answer(() => publicPopular({ locale })) },
   { name: 'publicSection', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSection({ ref: sectionRefOf(probe), locale })) },
   { name: 'publicSection по номеру', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSection({ ref: String(probe.sectionNumber ?? ''), locale })) },
+  { name: 'publicNav', zone: 'public', fetch: (_actor, locale, probe) => answer(async () => Promise.all(['help', 'clients', 'internal'].map((space) => publicNav({ space, section: probe.sectionNumber, locale })))) },
   { name: 'publicArticlePage', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicArticlePage({ ref: articleRefOf(probe), locale })) },
   { name: 'publicArticlePage по номеру', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicArticlePage({ ref: String(probe.articleNumber), locale })) },
   { name: 'publicPublishedArticle', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicPublishedArticle({ number: probe.articleNumber, locale })) },
@@ -296,6 +298,7 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   { name: 'clientHelpHome', zone: 'help', fetch: (actor, locale) => answer(() => clientHelpHome(help(actor), { locale })) },
   { name: 'clientHelpLatest', zone: 'help', fetch: (actor, locale) => answer(() => clientHelpLatest(help(actor), { locale })) },
   { name: 'clientHelpSection', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpSection(help(actor), { ref: sectionRefOf(probe), locale })) },
+  { name: 'clientHelpNav', zone: 'help', fetch: (actor, locale, probe) => answer(async () => Promise.all(['help', 'clients', 'internal'].map((space) => clientHelpNav(help(actor), { space, section: probe.sectionNumber, locale })))) },
   { name: 'clientHelpArticle', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpArticle(help(actor), { ref: articleRefOf(probe), locale })) },
   { name: 'clientHelpArticle по номеру', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpArticle(help(actor), { ref: String(probe.articleNumber), locale })) },
   // Веха K3, поток Б (решение 0231): ссылки-блоки страницы кабинета, только виды для чтения.

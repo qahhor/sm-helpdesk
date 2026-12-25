@@ -489,6 +489,12 @@ export const AUDIT_ACTIONS = [
   'kb.export_status',
   'kb.release_published',
   'kb.release_draft_saved',
+  // База вида "Документация API" (план HDK3, часть В).
+  'kb.api_spec_uploaded',
+  'kb.api_spec_published',
+  // Свой домен сайта базы (план HDK3, Д3).
+  'kb.site_domain_changed',
+  'kb.site_domain_checked',
   // Выгрузка журнала аудита администратором (аудит удобства 06.12.2026, А6; решение 0290).
   'audit.exported',
 ] as const;

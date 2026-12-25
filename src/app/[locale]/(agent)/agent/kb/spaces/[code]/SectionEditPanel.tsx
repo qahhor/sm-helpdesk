@@ -7,6 +7,7 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { KeptForm } from '../../_flow/KeptForm';
 import { moveSectionAction, saveSectionAction } from '../actions';
 import type { Names } from '../names';
 import { parentsFor, type TreeItem } from './section-tree';
@@ -20,6 +21,8 @@ const LANGS = ['ru', 'uz', 'en'] as const;
 
 export type TreeOption = TreeItem & { path: string };
 export type SectionTreeLabels = {
+  /** Отказы формы названия по кодам. */
+  errors: Record<string, string>;
   root: string;
   rename: string;
   move: string;
@@ -67,7 +70,7 @@ export function SectionEditPanel({
       <summary className="cursor-pointer text-sm text-link">{summary}</summary>
       {open && (
         <div className="mt-2 flex flex-col gap-3">
-          <form action={saveSectionAction} className="flex flex-wrap items-end gap-2">
+          <KeptForm action={saveSectionAction} errors={labels.errors} className="flex flex-wrap items-end gap-2">
             {hidden}
             <input type="hidden" name="parentId" value={parentId ?? ''} />
             {LANGS.map((lang) => (
@@ -105,7 +108,7 @@ export function SectionEditPanel({
             <SubmitButton variant="secondary" size="small">
               {labels.rename}
             </SubmitButton>
-          </form>
+          </KeptForm>
           <form action={moveSectionAction} className="flex flex-wrap items-end gap-2">
             {hidden}
             <div className="flex min-w-0 flex-col gap-1">

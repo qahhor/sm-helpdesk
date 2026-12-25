@@ -2,16 +2,16 @@ import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { cache } from 'react';
-import { getEnv } from '@/env';
 import { sharePreview } from '@/ui/share/open-graph';
 import { sectionMetaDescription } from '@/ui/share/search-description';
 import type { Locale } from '@/i18n/locales';
-import { absoluteUrl, publicArticlePath, publicHomePath, publicSection, publicSectionPath, publicSitePath } from '@/modules/hdk/api/public';
+import { absoluteUrl, publicArticlePath, publicHomePath, publicHost, publicNav, publicSection, publicSectionPath, publicSitePath } from '@/modules/hdk/api/public';
 import { searchBoxLabels } from '@/ui/kb/labels';
 import { SearchBox } from '@/ui/kb/SearchBox';
 import { SiteBand } from '@/ui/reader/SiteBand';
 import { ArticleCard, SectionHead } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
+import { ReaderNavLayout, ReaderNavList } from '@/ui/reader/ReaderNav';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
 import { languageLinks, publicLocations } from '@/modules/hdk/api/public';
 import { breadcrumbGraph, sectionGraph, StructuredData } from '@/ui/reader/StructuredData';
@@ -32,11 +32,11 @@ export async function generateMetadata({ params }: PageProps<'/[locale]/kb/s/[re
   const found = await load((await params).ref, locale);
   if (found?.kind !== 'section') return {};
   const t = await getTranslations('kbReader');
-  const base = getEnv().HUB_URL;
-  const copies = await locations(found.number);
+  const { base, path } = await publicHost();
+  const copies = (await locations(found.number)).map((copy) => ({ ...copy, path: path(copy.path) }));
   const exact = copies.find(copy => copy.locale === locale);
   // Описание для выдачи поисковиков (приёмка KA: Lighthouse SEO, meta-description).
-  const canonical = absoluteUrl(base, exact?.path ?? publicSectionPath(found.titleLocale, found.number, found.slug));
+  const canonical = absoluteUrl(base, exact?.path ?? path(publicSectionPath(found.titleLocale, found.number, found.slug)));
   // Описание раздела вместо шаблона, если оно есть (план IMP2, решение 10); у узбекской страницы с вариантом старой
   // записью латиницы (IMP2-в, решение 0328). Превью в мессенджерах берёт текст без варианта: его видит человек.
   const visible = found.description ?? t('meta.sectionDescription', { name: found.name });
@@ -54,18 +54,20 @@ export default async function KbSectionPage({ params }: PageProps<'/[locale]/kb/
   if (found.kind === 'moved') permanentRedirect(found.to);
   const t = await getTranslations('kbReader');
   const empty = sectionIsEmpty(found);
-  const base = getEnv().HUB_URL;
-  const url = absoluteUrl(base, publicSectionPath(locale, found.number, found.slug));
+  const { base, path } = await publicHost();
+  const url = absoluteUrl(base, path(publicSectionPath(locale, found.number, found.slug)));
   const indexable = (await locations(found.number)).some(copy => copy.locale === locale);
+  const tree = await publicNav({ space: found.space.code, section: found.number, locale });
   // Раздел отдельной справки (EXT1-4d, решение 0347): полоса справки с поиском в ней, крошки начинаются с её главной.
   const home = found.site ? { name: found.site.name, path: publicSitePath(locale, found.site.code) } : { name: t('breadcrumbs.home'), path: publicHomePath(locale) };
   return (
     <>
       {found.site && <SiteBand name={found.site.name} href={home.path} accent={found.site.accent} search={<SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} site={found.site.code} />} />}
       {indexable && <StructuredData nodes={[sectionGraph({ name: found.name, url, locale: found.titleLocale, description: found.description }), breadcrumbGraph([
-        { name: home.name, url: absoluteUrl(base, home.path) },
-        ...found.crumbs.map(c => ({ name: c.name, url: absoluteUrl(base, publicSectionPath(locale, c.number, c.slug)) })), { name: found.name, url },
+        { name: home.name, url: absoluteUrl(base, path(home.path)) },
+        ...found.crumbs.map(c => ({ name: c.name, url: absoluteUrl(base, path(publicSectionPath(locale, c.number, c.slug))) })), { name: found.name, url },
       ])]} />}
+      <ReaderNavLayout label={t('tree')} nav={tree && <ReaderNavList tree={tree} locale={locale} hrefs={{ section: (number, slug) => publicSectionPath(locale, number, slug), article: (number, slug) => publicArticlePath(locale, number, slug) }} />}>
       <Breadcrumbs
         label={t('breadcrumbs.label')}
         items={[
@@ -101,6 +103,7 @@ export default async function KbSectionPage({ params }: PageProps<'/[locale]/kb/
           }))}
         />
       )}
+      </ReaderNavLayout>
     </>
   );
 }

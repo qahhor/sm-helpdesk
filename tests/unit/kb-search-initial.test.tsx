@@ -21,12 +21,13 @@ const card: KbCard = { number: 12, slug: 'zakrytie-smeny', title: 'Закрыт�
 test('server-drawn results: the first HTML has the articles; answers off means the "no answer" line, not the waiting card', () => {
   const off = renderToString(<SearchResults zone="site" locale="ru" labels={labels} initial={{ q: 'закрыть смену', results: { articles: [card], logId: null, answer: false } }} />);
   expect(off).toContain('data-state="done"');
-  expect(off).toContain('Закрытие смены');
+  // Слова запроса выделены элементом mark (план HDK3, Е2), текст прежний.
+  expect(off.replace(/<\/?mark[^>]*>/g, '')).toContain('Закрытие смены');
   expect(off).toContain('data-testid="kb-answer-none"');
   expect(off).not.toContain('Ищем статьи.');
   const on = renderToString(<SearchResults zone="site" locale="ru" labels={labels} initial={{ q: 'закрыть смену', results: { articles: [card], logId: null, answer: true } }} />);
   expect(on).toContain('data-slot-state="waiting"');
-  expect(on).toContain('Закрытие смены');
+  expect(on.replace(/<\/?mark[^>]*>/g, '')).toContain('Закрытие смены');
 });
 
 test('a different query in the address than the server one: the page searches itself, as before', () => {

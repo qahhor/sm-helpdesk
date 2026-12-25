@@ -37,6 +37,7 @@ const TOOLBAR_KEYS = [
   'moveDown',
   'undo',
   'redo',
+  'more',
 ] as const satisfies readonly (keyof SolutionEditorLabels)[];
 const SCREENSHOT_KEYS = [
   'title',

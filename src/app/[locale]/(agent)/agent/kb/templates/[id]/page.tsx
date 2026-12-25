@@ -5,6 +5,7 @@ import { KB_LEVEL_MAX, TEMPLATE_NAME_MAX, TEMPLATE_POSITION_MAX } from '@/module
 import { myLevels } from '@/modules/hdk/api/spaces';
 import { templateDetail } from '@/modules/hdk/api/templates';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
 import { Alert } from '@/ui/components/alert';
 
 import { Card } from '@/ui/components/card';
@@ -16,8 +17,6 @@ import { editorBlockLabels } from '@/ui/doc/editor/block-labels';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { deleteTemplateAction } from '../actions';
 import { TemplateForm } from './TemplateForm';
-import { SubmitButton } from '@/ui/components/SubmitButton';
-import { Checkbox } from '@/ui/components/checkbox';
 
 export const generateMetadata = localizedTitle('agent.kb.templates.title');
 
@@ -49,6 +48,7 @@ const TOOLBAR_KEYS = [
   'moveDown',
   'undo',
   'redo',
+  'more',
 ] as const satisfies readonly (keyof SolutionEditorLabels)[];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'conflict']);
@@ -125,13 +125,7 @@ export default async function KbTemplatePage({ params, searchParams }: { params:
           ) : (
             <form action={deleteTemplateAction} className="flex flex-wrap items-center gap-3" data-testid="template-delete">
               <input type="hidden" name="templateId" value={template.templateId} />
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox name="confirm" required />
-                {m('edit.deleteConfirm')}
-              </label>
-              <SubmitButton variant="danger" size="small">
-                {m('edit.delete')}
-              </SubmitButton>
+              <ConfirmSubmit variant="danger" size="small" label={m('edit.delete')} question={m('edit.deleteQuestion')} confirm={m('edit.deleteConfirm')} cancel={m('edit.deleteCancel')} />
             </form>
           ))}
       </div>

@@ -168,6 +168,11 @@ const STEP_TIMEOUT = 20_000;
 
 /** Задание пароля по ссылке приглашения и подключение второго фактора. Возвращает ключ для приложения с кодами. */
 export async function acceptAndEnroll(page: Page, input: { token: string; email: string; password: string }): Promise<string> {
+  // Все приглашения набора принимаются с одного адреса: подготовка на 6 воркерах заводит 30 сотрудников и выбирает
+  // предел ссылок с адреса (30 за 10 минут), следующий тест получал отказ и оставался на странице ссылки (полные
+  // прогоны 25 и 26.12.2026). Счётчик снимается перед отправкой, как у входа в signInStaff. Сам предел проверяют
+  // тесты с базой (brute-force.test.ts).
+  await dbRows(`delete from hdc_rate_limits where code like 'token-redeem:ip:%'`);
   await page.goto(`/ru/staff/setup?token=${input.token}`);
   await page.getByLabel('Пароль', { exact: true }).fill(input.password);
   await page.getByLabel('Пароль ещё раз').fill(input.password);

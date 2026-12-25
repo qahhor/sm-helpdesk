@@ -56,7 +56,9 @@ test('Д3: пункты выпуска и "Назад / Далее" справк
 
 test('Д3: в экранах модуля знаний нет карточек рамкой border-border', () => {
   expect(KB_SCREENS.length).toBeGreaterThan(50);
-  const found = KB_SCREENS.flatMap((path) => findUiRuleViolations(path, read(path)).filter((v) => v.rule === 'card-idiom').map((v) => `${path}:${v.line}`));
+  // Карточки, собранные классами с тенью, держит список исключений pnpm check (решение 0674).
+  const framed = (path: string, line: number) => /(?<![\w-])border-border(?![\w-])/.test(read(path).split('\n')[line - 1]!);
+  const found = KB_SCREENS.flatMap((path) => findUiRuleViolations(path, read(path)).filter((v) => v.rule === 'card-idiom' && framed(path, v.line)).map((v) => `${path}:${v.line}`));
   expect(found).toEqual([]);
   for (const file of ['src/ui/widget/HelpView.tsx', 'src/ui/widget/TicketView.tsx', 'src/app/[locale]/(agent)/agent/kb/spaces/[code]/SectionsTree.tsx'])
     expect(read(file), file).toContain('<Card');

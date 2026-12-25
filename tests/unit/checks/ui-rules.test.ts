@@ -184,7 +184,7 @@ test('text-lg вне заголовков h1-h3, заголовки через S
     '<header className="text-lg">x</header>',
     '<h4 className="text-lg">x</h4>',
     '<SectionTitle id="space-levels">x</SectionTitle>',
-    '<h2 className="text-section-title font-semibold">x</h2>',
+    '<h2 className="text-section-title">x</h2>',
   ].join('\n');
   expect(findUiRuleViolations('src/app/x/page.tsx', text)).toEqual([]);
   expect(findUiRuleViolations('src/ui/components/Form.tsx', '<h2 className="text-lg">x</h2>')).toEqual([]);
@@ -223,8 +223,7 @@ test('карточка рамкой в экранах модуля знаний 
     expect(findUiRuleViolations(path, KB_CARD).map((v) => v.rule), path).toContain('card-idiom');
 });
 
-test('вне модуля знаний, у полей, полос и всплывающих панелей правило карточки молчит', () => {
-  expect(findUiRuleViolations('src/ui/ticket/x.tsx', KB_CARD).map((v) => v.rule)).not.toContain('card-idiom');
+test('у полей, полос и всплывающих панелей правило карточки молчит', () => {
   for (const text of [
     '<Card asChild><li className="flex gap-2 p-3">',
     '<div className="rounded-control border border-border bg-popover p-1">',
@@ -299,4 +298,53 @@ test('кольцо фокуса в общих компонентах тольк�
     expect(findUiRuleViolations(file, text).map((v) => v.rule), text).not.toContain('focus-pair');
   // В экранах пара остаётся до прохода экрана: правило сдерживает общие компоненты.
   expect(findUiRuleViolations('src/app/[locale]/(portal)/x.tsx', '<a className="focus-visible:ring-2 focus-visible:ring-ring" />').map((v) => v.rule)).not.toContain('focus-pair');
+});
+
+// Подзаголовки и карточки одного вида (решение 0674).
+const rules = (path: string, text: string) => findUiRuleViolations(path, text).map((v) => v.rule);
+const SCREEN = 'src/app/[locale]/(portal)/x/page.tsx';
+
+test('подзаголовок экрана только через SectionTitle: жирный h2-h4 с классами вручную ловится, в том числе на нескольких строках', () => {
+  for (const text of [
+    '<h2 className="text-sm font-semibold">Состав</h2>',
+    '<h3 className="font-medium text-muted-foreground">{t("x")}</h3>',
+    "<h4 className={cn('font-bold', open && 'mt-2')}>x</h4>",
+    '<h2\n  id="a"\n  onClick={() => go()}\n  className="flex gap-2 font-semibold"\n>\n  x\n</h2>',
+  ])
+    expect(rules(SCREEN, text), text).toEqual(['raw-heading']);
+  expect(findUiRuleViolations(SCREEN, '<p>a</p>\n<h2\n  className="font-semibold"\n>x</h2>')).toEqual([{ line: 2, rule: 'raw-heading' }]);
+});
+
+test('подзаголовок: скрытый, без начертания, готовый компонент и общие компоненты проходят', () => {
+  for (const text of [
+    '<h2 className="sr-only font-semibold">Список</h2>',
+    '<h2 className="text-sm">x</h2>',
+    '<h2>x</h2><p className="font-semibold">y</p>',
+    '<SectionTitle size="sub" className="flex items-center gap-2 font-semibold">x</SectionTitle>',
+    '<CardTitle className="font-semibold">x</CardTitle>',
+  ])
+    expect(rules(SCREEN, text), text).toEqual([]);
+  expect(rules('src/ui/components/x.tsx', '<h2 className="font-semibold">x</h2>')).toEqual([]);
+  // Размер text-lg ловит прежнее правило: одно место, одно нарушение.
+  expect(rules(SCREEN, '<h2 className="text-lg font-semibold">x</h2>')).toEqual(['heading-size']);
+});
+
+test('карточка на любом экране только через Card: контур тенью и рамкой', () => {
+  for (const text of ['<li className="rounded-card bg-card p-4 shadow-hairline">', '<section className="rounded-card border border-border bg-card p-4">'])
+    for (const path of [SCREEN, 'src/ui/ticket/x.tsx', 'src/ui/reader/x.tsx']) expect(rules(path, text), path + text).toEqual(['card-idiom']);
+});
+
+test('карточка: плашка, плавающее окно, пузырь чата, наведение и общие компоненты проходят', () => {
+  for (const text of [
+    '<Card asChild><li className="flex gap-2 p-3">',
+    '<div className="rounded-card bg-card-soft p-3 shadow-hairline">',
+    '<div className="rounded-card bg-selected p-3 shadow-hairline">',
+    '<div className="rounded-card bg-card p-3 shadow-card">',
+    '<div className="rounded-card border border-border bg-card p-3 shadow-card">',
+    '<div className="rounded-card rounded-ss-none bg-card p-3 shadow-hairline">',
+    '<div className="rounded-card rounded-es-bubble-tail border border-border bg-card p-3">',
+    '<a className="rounded-card p-3 shadow-hairline hover:bg-card">',
+  ])
+    expect(rules('src/ui/ticket/x.tsx', text), text).toEqual([]);
+  expect(rules('src/ui/components/card.tsx', "'rounded-card bg-card shadow-hairline'")).toEqual([]);
 });

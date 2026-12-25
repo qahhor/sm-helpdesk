@@ -129,9 +129,9 @@ export default async function KbReportPage({ searchParams }: { searchParams: Pro
                   {row.status !== 'archived' && row.flowState !== 'draft' && row.flowState !== 'published' && (
                     <StatusLabel tone={STATE_TONE[row.flowState]}>{f(`states.${row.flowState}`)}</StatusLabel>
                   )}
-                  {row.status !== 'archived' && row.verificationReason && <StatusLabel tone="danger">{s('verification')}</StatusLabel>}
+                  {row.status !== 'archived' && row.verificationReason && <StatusLabel tone="orange">{s('verification')}</StatusLabel>}
                   {row.audience === 'internal' && <StatusLabel tone="purple">{s('internalOnly')}</StatusLabel>}
-                  {row.needsReview && <StatusLabel tone="danger">{s('needsReview')}</StatusLabel>}
+                  {row.needsReview && <StatusLabel tone="orange">{s('needsReview')}</StatusLabel>}
                   {row.isAgentDraft && row.status !== 'published' && <AgentMark label={t('aiStaff.mark')} />}
                 </span>
               </Td>

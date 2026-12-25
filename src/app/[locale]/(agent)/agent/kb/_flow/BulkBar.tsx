@@ -10,6 +10,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Checkbox } from '@/ui/components/checkbox';
 import { submitKept } from '@/ui/submit-kept';
 import { bulkAction, type BulkState } from './bulk-actions';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Панель массовых действий списка статей (веха K2, задача 8; KB-55; ТЗ 18.9 строка 4531 "Выбрано: 0 [Перенести]
 // [Сменить владельца] [Тег]"; решение 0215). Флажки строк списка принадлежат форме панели атрибутом form={formId}
@@ -89,9 +90,9 @@ export function BulkBar({
     <Card className={count || state.status !== 'idle' ? 'flex flex-col gap-3 px-4 py-3' : 'hidden'} data-testid="kb-bulk-bar">
       <form id={formId} action={formAction} onSubmit={(event) => submitKept(event, formAction)} aria-labelledby={`${formId}-title`} className="flex flex-wrap items-end gap-3">
         <div className="flex min-h-control flex-wrap items-center gap-2 me-auto">
-          <h2 id={`${formId}-title`} className="font-semibold">
+          <SectionTitle size="sub" id={`${formId}-title`}>
             {labels.title}
-          </h2>
+          </SectionTitle>
           <span role="status" className="text-sm text-secondary-foreground" data-testid="kb-bulk-count">
             {fill(labels.selected, { count })}
           </span>

@@ -193,6 +193,8 @@ test.describe('manager with a saved session', () => {
       await expect(page.getByRole('button', { name: `Выше: ${first}` })).toBeDisabled();
       await page.getByRole('button', { name: `Выше: ${second}` }).click();
       await expect(main(page).getByRole('status').first()).toContainText('Раздел перемещён', { timeout: HEAVY });
+      // Раздел стал первым: кнопка "Выше" выключена, фокус на соседней кнопке той же строки (HDK2, У21).
+      await expect(page.getByRole('button', { name: `Ниже: ${second}` })).toBeFocused();
       await expect(children.nth(0)).toContainText(second);
       await expect(children.nth(1)).toContainText(first);
       const moved = await dbRows(`select 1 from hdc_audit_log where action = 'kb.section_moved' and diff->>'direction' = 'up' and created_on > now() - interval '5 minutes'`);
@@ -245,9 +247,18 @@ test.describe('manager with a saved session', () => {
       await page.getByRole('button', { name: `Выше: ${c.title}` }).click();
       await expect(main(page).getByRole('status').first()).toContainText('Статья перемещена', { timeout: HEAVY });
       await expect(items).toContainText([a.title, c.title, b.title]);
+      await expect(page.getByRole('button', { name: `Выше: ${c.title}` })).toBeFocused();
+      await expect(page).toHaveURL(new RegExp(`/sections/${section.number}$`));
+      // Сразу на место: третьим, затем обратно вторым; фокус остаётся на строке.
+      for (const [place, order] of [['3', [a, b, c]], ['2', [a, c, b]]] as const) {
+        await page.getByLabel(`Место: ${c.title}`).fill(place);
+        await page.getByRole('button', { name: `Поставить: ${c.title}` }).click();
+        await expect(items).toContainText(order.map((item) => item.title), { timeout: HEAVY });
+        await expect(page.getByRole('button', { name: `Поставить: ${c.title}` })).toBeFocused();
+      }
       await expect(page.getByRole('button', { name: `Ниже: ${b.title}` })).toBeDisabled();
-      const moved = await dbRows<{ diff: Record<string, unknown> }>(`select diff from hdc_audit_log where action = 'kb.article_moved' and object_id = $1`, [c.articleId]);
-      expect(moved.map((row) => row.diff)).toEqual([{ number: c.number, sectionId: section.sectionId, direction: 'up' }]);
+      const moved = await dbRows<{ diff: Record<string, unknown> }>(`select diff from hdc_audit_log where action = 'kb.article_moved' and object_id = $1 order by created_on, audit_id`, [c.articleId]);
+      expect(moved.map((row) => row.diff)).toEqual([{ number: c.number, sectionId: section.sectionId, direction: 'up' }, { number: c.number, sectionId: section.sectionId, position: 3 }, { number: c.number, sectionId: section.sectionId, position: 2 }]);
       // Узкий экран: без горизонтальной прокрутки, axe без замечаний.
       await page.setViewportSize({ width: 360, height: 740 });
       expect(await fits(page)).toBe(true);

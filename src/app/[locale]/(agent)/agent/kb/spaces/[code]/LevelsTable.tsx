@@ -8,6 +8,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { setMemberLevelAction, setRoleLevelAction } from '../actions';
 import { Table, THead, Th, Td } from '@/ui/components/DataTable';
 import { SectionTitle } from '@/ui/components/typography';
+import { EmptyState } from '@/ui/components/EmptyState';
 
 // Уровни доступа пространства (веха K0, задача 5; ТЗ 18.5): уровни ролей и личные уровни сотрудников. Каждое
 // изменение требует свежего входа и пишет журнал аудита (api/spaces.ts). Запись роли admin не меняется: администратор
@@ -99,7 +100,7 @@ export async function LevelsTable({
         </SectionTitle>
         {membersNotice}
         {members.length === 0 ? (
-          <p className="text-sm text-secondary-foreground">{k('members.empty')}</p>
+          <EmptyState size="compact" text={k('members.empty')} />
         ) : (
           <ul className="flex flex-col gap-2" data-testid="space-members">
             {members.map((member) => {

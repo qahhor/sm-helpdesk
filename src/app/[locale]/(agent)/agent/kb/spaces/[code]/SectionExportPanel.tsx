@@ -1,6 +1,7 @@
 'use client';
 
 import { type ComponentProps, useState } from 'react';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 import { ExportControls } from '@/ui/reader/ExportControls';
 
 // Выгрузка раздела в дереве пространства (веха K7; приёмка KA). Форма выгрузки с выбором формата появляется, только
@@ -15,7 +16,7 @@ export function SectionExportPanel({ number, locale, summary, labels }: { number
     // После первого раскрытия форма остаётся смонтированной: закрытие пункта не теряет запущенную выгрузку и ссылку
     // "Скачать" (независимая проверка KA).
     <details onToggle={(event) => event.currentTarget.open && setOpen(true)}>
-      <summary className="cursor-pointer text-sm text-link">{summary}</summary>
+      <DisclosureSummary className="text-sm text-link">{summary}</DisclosureSummary>
       {open && <ExportControls target="section" number={number} locale={locale} labels={labels} />}
     </details>
   );

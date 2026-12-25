@@ -22,11 +22,12 @@ import {
   usageCountsTx,
 } from '../core/reusable';
 import { assertArticleLinksVisibleTx } from '../core/article-links';
+import { cursorOrThrow, pageOf } from '../core/list-page';
 import { blockClearedTx, blockReviewStepsTx } from '../core/reusable-reviews';
 import { levelTx, spaceByCodeTx, spacesTx } from '../core/spaces';
 import { collectImageFileIds, safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
 import { HdkError, mapDbError, parseOrThrow } from '../error';
-import { KB_AUDIENCES, KB_LEVELS, type KbAudience, REUSABLE_NAME_MAX, SPACE_CODE_PATTERN, STAFF_AUDIENCES, type VersionState } from '../pref';
+import { KB_AUDIENCES, KB_LEVELS, type KbAudience, REUSABLE_LIST_LIMIT, REUSABLE_NAME_MAX, SPACE_CODE_PATTERN, STAFF_AUDIENCES, type VersionState } from '../pref';
 import { collectReusableBlockIds } from '../reusable-node';
 
 // Модуль hdk, слой api: повторно используемые блоки (веха K1, задача 6; KB-27, KB-66, K-T3; решение 0206). Точки
@@ -63,6 +64,7 @@ const listInput = z.strictObject({
   spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
   q: z.string().max(100).default(''),
   forAudience: z.enum(KB_AUDIENCES).optional(),
+  after: z.string().max(100).optional(),
 });
 const createInput = z.strictObject({ spaceCode: z.string().regex(SPACE_CODE_PATTERN), name, audience, locale });
 const metaInput = z.strictObject({ blockId: z.uuid(), name: name.optional(), audience: audience.optional() }).refine((data) => data.name !== undefined || data.audience !== undefined);
@@ -78,15 +80,21 @@ export async function documentBlockNames(ctx: StaffContext, doc: SolutionDoc): P
   return Object.fromEntries(rows.map(row => [row.blockId.toLowerCase(), row.name]));
 }
 
-/** Видимые сотруднику блоки с языками и числом статей, где они использованы. */
-export async function listBlocks(ctx: StaffContext, input: unknown = {}, labels?: {
-  spaceNames: ReadonlyMap<string, string>; audiences: ReadonlyMap<string, string>;
-}): Promise<BlockSummary[]> {
+type SearchNames = { spaceNames: ReadonlyMap<string, string>; audiences: ReadonlyMap<string, string> };
+
+/** Видимые сотруднику блоки с языками и числом статей, где они использованы: первая страница. */
+export async function listBlocks(ctx: StaffContext, input: unknown = {}, labels?: SearchNames): Promise<BlockSummary[]> {
+  return (await blocksPage(ctx, input, labels)).rows;
+}
+
+/** Страница списка блоков после курсора after (план HDK3, Ж3); next: курсор следующей или null. */
+export async function blocksPage(ctx: StaffContext, input: unknown = {}, labels?: SearchNames): Promise<{ rows: BlockSummary[]; next: string | null }> {
   requireStaff(ctx);
   const data = parseOrThrow(listInput, input);
+  const after = cursorOrThrow(data.after, 'uuid');
   return withActor(ctx.actor, async (tx) => {
     const space = data.spaceCode ? await spaceByCodeTx(tx, data.spaceCode) : null;
-    if (data.spaceCode && !space) return [];
+    if (data.spaceCode && !space) return { rows: [], next: null };
     const spaces = await spacesTx(tx);
     const codes = new Map(spaces.map((row) => [row.spaceId, row.code]));
     const terms = [...new Set(cleanQuery(data.q).split(' ').filter(Boolean))].map(term => ({
@@ -98,7 +106,7 @@ export async function listBlocks(ctx: StaffContext, input: unknown = {}, labels?
         text: [labels?.audiences.get(code)], literal: [code],
       })),
     }));
-    const rows = await blocksTx(tx, { spaceId: space?.spaceId, terms, forAudience: data.forAudience });
+    const { rows, next } = pageOf(await blocksTx(tx, { spaceId: space?.spaceId, terms, forAudience: data.forAudience, ...(after ? { after } : {}), limit: REUSABLE_LIST_LIMIT + 1 }), REUSABLE_LIST_LIMIT, (row) => row.blockId);
     const counts = await usageCountsTx(
       tx,
       rows.map((row) => row.blockId),
@@ -108,7 +116,7 @@ export async function listBlocks(ctx: StaffContext, input: unknown = {}, labels?
       tx,
       rows.map((row) => row.blockId),
     );
-    return rows.map((row) => summary(row, codes, counts, languages.get(row.blockId) ?? []));
+    return { next, rows: rows.map((row) => summary(row, codes, counts, languages.get(row.blockId) ?? [])) };
   });
 }
 

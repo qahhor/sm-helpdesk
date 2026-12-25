@@ -6,9 +6,9 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { isLocale, type Locale, LOCALES } from '@/i18n/locales';
-import { KB_AUDIENCES, KB_LEVELS, REUSABLE_NAME_MAX, STAFF_AUDIENCES } from '@/modules/hdk/api/constants';
+import { KB_AUDIENCES, KB_LEVELS, listCursorParam, REUSABLE_NAME_MAX, STAFF_AUDIENCES } from '@/modules/hdk/api/constants';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
-import { listBlocks } from '@/modules/hdk/api/reusable';
+import { blocksPage } from '@/modules/hdk/api/reusable';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent } from '@/ui/components/card';
@@ -22,6 +22,7 @@ import { kbSectionNav } from '../section-nav';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { CursorPages } from '../_flow/CursorPages';
 import { spaceName } from '../spaces/names';
 import { createBlockAction } from './actions';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
@@ -34,7 +35,7 @@ export const generateMetadata = localizedTitle('agent.kb.reusable.title');
 
 const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'conflict']);
 
-export default async function KbBlocksPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function KbBlocksPage({ searchParams }: { searchParams: Promise<{ error?: string; after?: string }> }) {
   const find = listQuery(await searchParams);
   const staff = await requireStaffActor();
   const spaces = await visibleSections(staff);
@@ -45,9 +46,10 @@ export default async function KbBlocksPage({ searchParams }: { searchParams: Pro
   const page = await getLocale();
   const place: Locale = isLocale(page) ? page : 'ru';
   const d = await getDates();
-  const { error } = await searchParams;
+  const { error, after: afterParam } = await searchParams;
+  const after = listCursorParam(afterParam, 'uuid');
   const nameOf = new Map(spaces.map((space) => [space.code, spaceName(space.names, place, space.code)]));
-  const blocks = await listBlocks(staff, { q: find }, {
+  const { rows: blocks, next } = await blocksPage(staff, { q: find, ...(after ? { after } : {}) }, {
     spaceNames: nameOf,
     audiences: new Map(KB_AUDIENCES.map(code => [code, r(`audiences.${code}`)])),
   });
@@ -57,7 +59,7 @@ export default async function KbBlocksPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader title={r('title')} breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: r('kb'), href: '/agent/kb' }, { label: r('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
       <SectionNav {...await kbSectionNav(staff, 'blocks')}>
-        <SearchField q={find} name="find" total={blocks.length} />
+        <SearchField q={find} name="find" {...(after || next ? {} : { total: blocks.length })} />
         <div className="flex flex-col gap-6">
           <p className="max-w-prose text-secondary-foreground">{r('intro')}</p>
           {error && ERRORS.has(error) && (
@@ -109,6 +111,7 @@ export default async function KbBlocksPage({ searchParams }: { searchParams: Pro
               </Table>
             </Card>
           )}
+          <CursorPages path="/agent/kb/blocks" params={{ find }} after={after} next={next} />
 
           {writable.length > 0 && (
             <section aria-labelledby="block-create" className="flex flex-col gap-3">

@@ -7,7 +7,9 @@ import { writeAudit } from '@/modules/hdc/api';
 import { notifyTx } from '@/modules/hdn/api/notifications';
 import { HdkError } from '../error';
 import { COMMENTS_PAGE_LIMIT, type CommentState, READER_TYPES } from '../pref';
+import type { ListCursor } from '../list-cursor';
 import { kbArticles, kbComments, kbPublished } from '../schema';
+import { cursorTime, microsOf } from './list-page';
 
 // Модуль hdk, слой core: комментарии клиентов к статьям (веха K3, задача В2; решение 10 плана K3, решение 0232; KB-04,
 // KB-60, K-T9). Текст комментария это простой текст без разметки. Клиент читает опубликованные комментарии через
@@ -78,8 +80,8 @@ export async function shownCommentsTx(tx: Tx, articleNumber: number, locale: Loc
   return items.sort((a, b) => a.createdOn.getTime() - b.createdOn.getTime() || a.commentId.localeCompare(b.commentId));
 }
 
-/** Комментарии, ждущие модерации, в пространствах, где у сотрудника уровень 3. Старый первым. */
-export async function pendingCommentsTx(tx: Tx, spaceIds: readonly string[], q?: string): Promise<PendingComment[]> {
+/** Комментарии, ждущие модерации, в пространствах, где у сотрудника уровень 3. Старый первым; after: строки после курсора. */
+export async function pendingCommentsTx(tx: Tx, spaceIds: readonly string[], q: string | undefined, page: { after?: ListCursor; limit: number }): Promise<(PendingComment & { micros: string })[]> {
   if (spaceIds.length === 0) return [];
   const rows = await tx
     .select({
@@ -91,14 +93,16 @@ export async function pendingCommentsTx(tx: Tx, spaceIds: readonly string[], q?:
       body: kbComments.body,
       authorName: kbComments.authorName,
       createdOn: kbComments.createdOn,
+      micros: microsOf(kbComments.createdOn),
     })
     .from(kbComments)
     .innerJoin(kbArticles, eq(kbArticles.articleId, kbComments.articleId))
     .where(and(eq(kbComments.status, 'pending'), inArray(kbArticles.spaceId, [...spaceIds]),
       q ? searchText(sql`concat_ws(' ',${kbComments.articleNumber},${kbComments.authorName},${kbComments.body},
-        (select p.title from hdk_published p where p.article_id = ${kbComments.articleId} and p.locale = ${kbComments.locale}))`,q) : undefined))
+        (select p.title from hdk_published p where p.article_id = ${kbComments.articleId} and p.locale = ${kbComments.locale}))`,q) : undefined,
+      page.after ? sql`(${kbComments.createdOn}, ${kbComments.commentId}) > (${cursorTime(page.after)}, ${page.after.key}::uuid)` : undefined))
     .orderBy(kbComments.createdOn, kbComments.commentId)
-    .limit(COMMENTS_PAGE_LIMIT);
+    .limit(page.limit);
   return rows;
 }
 

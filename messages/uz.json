@@ -35,7 +35,9 @@
     "allModules": "Barça modullar",
     "filterKind": "Õzgariş turi",
     "filterModule": "Modul",
-    "noMatch": "Bu tanlov bõyiça relizlar yõq."
+    "noMatch": "Bu tanlov bõyiça relizlar yõq.",
+    "subscribedNow": "Relizlar haqidagi xatlar endi sizga keladi.",
+    "unsubscribedNow": "Relizlar haqidagi xatlar endi kelmaydi."
   },
   "ReleasePublication": {
     "audienceConflict": "Içki relizdan mijoz ğoyalarini olib taşlang yoki auditoriyani õzgartiring.",
@@ -12157,7 +12159,10 @@
           "empty": "Bõlimda hozirça maqolalar yõq.",
           "unpublished": "E'lon qilinmagan",
           "untitled": "Sarlavhasiz maqola",
-          "back": "Makonga qaytiş"
+          "back": "Makonga qaytiş",
+          "placeOf": "Õrni: {name}",
+          "placeSet": "Qõyiş: {name}",
+          "place": "Qõyiş"
         },
         "done": {
           "spaceCreated": "Makon yaratildi.",
@@ -13311,12 +13316,14 @@
           "conflict": "Izoh bõyiça qaror allaqaçon qabul qilingan.",
           "invalid_input": "Sababni tekşiring: {max} belgigaça."
         },
-        "limit": "Dastlabki {count} tasi kõrsatilgan.",
         "tasks": {
           "title": "Tekşiruvdagi mijoz izohlari",
           "empty": "Tekşiruvdagi izohlar yõq.",
           "open": "Izohlar navbatini oçiş"
-        }
+        },
+        "rejectQuestion": "Izoh rad etilsinmi?",
+        "rejectConfirm": "Ha, rad etiş",
+        "cancel": "Bekor qiliş"
       },
       "translations": {
         "kb": "Bilimlar bazasi",
@@ -13343,7 +13350,6 @@
         "untitled": "Sarlavhasiz",
         "row": "Til: {language} · asl matn, {version}-versiya",
         "changedBlocks": "{count, plural, other {# ta blok õzgargan}}",
-        "limit": "Birinçi {count} tasi kõrsatildi. Filtrlarni aniqlaştiring.",
         "openLists": "Barça tarjimalar rõyxatlari",
         "task": "Tarjima",
         "side": {
@@ -15428,7 +15434,8 @@
       "unavailable": "Fayl holatini olib bõlmadi.",
       "limited": "Işlanayotgan fayllar juda kõp. Tayyorlarini kuting va qayta urining.",
       "download": "Faylni yuklab oliş",
-      "refresh": "Holatni yangilaş"
+      "refresh": "Holatni yangilaş",
+      "ready": "Fayl tayyor."
     },
     "brand": "Yordam",
     "meta": {

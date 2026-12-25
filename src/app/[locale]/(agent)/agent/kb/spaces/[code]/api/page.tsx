@@ -24,6 +24,8 @@ import { SectionTitle } from '@/ui/components/typography';
 import { ApiVerb } from '@/ui/reader/ApiNav';
 import { decideApiAction, publishApiAction, releaseApiAction, submitApiAction } from './actions';
 import { UploadForm } from './UploadForm';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
+import { EmptyState } from '@/ui/components/EmptyState';
 
 export const generateMetadata = localizedTitle('agent.kb.apiDocs.title');
 
@@ -83,7 +85,7 @@ export default async function KbApiDocsPage({ params, searchParams }: { params: 
                 <p className="wrap-anywhere">{specLine(published)}</p>
                 <p className="text-sm text-secondary-foreground">{a('publishedOn', { date: d.dateTime(published.publishedOn!) })}</p>
               </>
-            ) : <p className="text-secondary-foreground">{a('none')}</p>}
+            ) : <EmptyState size="compact" text={a('none')} />}
           </CardContent>
         </Card>
 
@@ -106,7 +108,7 @@ export default async function KbApiDocsPage({ params, searchParams }: { params: 
               )}
               {draft.changes.length > 0 && (
                 <details open={draft.changes.length <= SHOWN}>
-                  <summary className="min-h-control cursor-pointer content-center font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring">{a('changes', { count: draft.changes.length })}</summary>
+                  <DisclosureSummary className="font-semibold">{a('changes', { count: draft.changes.length })}</DisclosureSummary>
                   <ul className="flex flex-col gap-1 text-sm" data-testid="api-changes">
                     {draft.changes.map((change) => <li key={`${change.key}${change.change}`} className="wrap-anywhere">{apiChangeText(change, locale)}</li>)}
                   </ul>
@@ -114,7 +116,7 @@ export default async function KbApiDocsPage({ params, searchParams }: { params: 
               )}
               {draft.pages.length > 0 && (
                 <details>
-                  <summary className="min-h-control cursor-pointer content-center font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring">{a('pages', { count: draft.pages.length })}</summary>
+                  <DisclosureSummary className="font-semibold">{a('pages', { count: draft.pages.length })}</DisclosureSummary>
                   <ul className="flex flex-col">
                     {draft.pages.map((item) => (
                       <li key={item.number}>

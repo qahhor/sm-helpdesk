@@ -14,6 +14,8 @@ test('читатель скачивает раздел через кабинет
   await page.goto(`/ru/help/s/${section.ref}`);
   await page.getByLabel('Формат файла').selectOption('markdown');
   await page.getByRole('button', { name: 'Подготовить файл' }).click();
+  // Фокус остаётся на кнопке, пока файл готовится (HDK2, У23).
+  await expect(page.getByRole('button', { name: 'Подготовить файл' })).toBeFocused();
   const link = page.getByRole('link', { name: 'Скачать файл' });
   await expect(link).toBeVisible({ timeout: 90_000 });
   const response = await page.request.get((await link.getAttribute('href'))!);

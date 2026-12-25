@@ -258,9 +258,9 @@ export function History({
 
       {versions.length > 1 && (
         <section aria-labelledby="versions-compare" className="flex flex-col gap-3" data-testid="version-compare">
-          <h3 id="versions-compare" className="font-semibold">
+          <SectionTitle as="h3" size="sub" id="versions-compare">
             {h.compareTitle}
-          </h3>
+          </SectionTitle>
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1">
               <Label htmlFor="compare-from">{h.from}</Label>
@@ -289,7 +289,7 @@ export function History({
           {compareFailed && <Alert tone="danger">{versionLabels.whatChanged.failed}</Alert>}
           {comparison && (
             <Card className="flex flex-col gap-2 p-4">
-              <h4 className="font-semibold">{h.compareOf.replace('{from}', String(numberOf(comparison.from.versionId))).replace('{to}', String(numberOf(comparison.to.versionId)))}</h4>
+              <SectionTitle as="h4" size="sub">{h.compareOf.replace('{from}', String(numberOf(comparison.from.versionId))).replace('{to}', String(numberOf(comparison.to.versionId)))}</SectionTitle>
               <ComparisonView comparison={comparison} labels={versionLabels} filePath={filePath} />
             </Card>
           )}

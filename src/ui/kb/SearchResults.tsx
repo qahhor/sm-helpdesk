@@ -2,7 +2,7 @@
 
 import { ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
-import { type ReactNode, useCallback, useEffect, useId, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useState, useRef } from 'react';
 import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import { helpArticlePath, publicArticlePath } from '@/modules/hdk/api/search-paths';
@@ -21,7 +21,8 @@ import { useBotToken } from './bot-token';
 import { KB_QUERY_MIN, type KbCard, type KbSearchPayload, type KbZone, newTicketPath, signInTicketPath } from './search-client';
 import { type FlowAnswer, type FlowResults, searchFlow } from './search-flow';
 import { TezThinking } from './TezThinking';
-import { PageTitle, SectionLabel } from '@/ui/components/typography';
+import { PageTitle, SectionLabel, SectionTitle } from '@/ui/components/typography';
+import { Card } from '@/ui/components/card';
 
 // Выдача поиска по справке с ответом AI (веха K4, поток Д, задача 13; KB-07, KB-14, KB-47, SK4; ТЗ 18.9, строки
 // 4493-4516; решения 0234-0236, 0238 и 0239). Страница сама данных не несёт: выдачу и ответ браузер берёт из API, поэтому
@@ -255,25 +256,25 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
             </section>
           )}
           {slot === 'missing' && (
-            <p className="flex min-h-11 items-center rounded-card bg-card px-4 py-2 text-sm text-secondary-foreground shadow-hairline" data-testid="kb-answer-none">
-              {labels.status.noAnswer}
-            </p>
+            <Card asChild className="flex min-h-11 items-center px-4 py-2 text-sm text-secondary-foreground">
+              <p data-testid="kb-answer-none">{labels.status.noAnswer}</p>
+            </Card>
           )}
           {slot === 'unavailable' && answer.state === 'unavailable' && labels.unavailable && (
-            <p className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 rounded-card bg-card px-4 py-2 text-sm text-secondary-foreground shadow-hairline" data-testid="kb-answer-unavailable" data-reason={answer.reason}>
+            <Card asChild className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm text-secondary-foreground"><p data-testid="kb-answer-unavailable" data-reason={answer.reason}>
               <span>{labels.unavailable[answer.reason]}</span>
               {onRetry && (
                 <Button variant="secondary" size="small" onClick={onRetry}>
                   {labels.unavailable.retry}
                 </Button>
               )}
-            </p>
+            </p></Card>
           )}
           {slot === 'clarify' && answer.state === 'clarify' && labels.clarify && (
             <section aria-labelledby="kb-clarify-title" className={cn(ANSWER_CARD_CLASS, ANSWER_PAD, 'flex flex-col gap-3')} data-testid="kb-answer-clarify">
-              <h2 id="kb-clarify-title" className="font-semibold">
+              <SectionTitle size="sub" id="kb-clarify-title">
                 {labels.clarify.title}
-              </h2>
+              </SectionTitle>
               {/* Варианты строками во всю ширину с переносом: длинный заголовок читается на телефоне (HDK1 У3). */}
               <ul className="flex flex-col gap-2">
                 {answer.options.map((card) => (
@@ -387,7 +388,7 @@ function FoundArticles({ articles, labels, children }: { articles: KbCard[]; lab
   const current = section !== null && sections.includes(section) ? section : null;
   const shown = current === null ? articles : articles.filter((card) => card.section === current);
   return (
-    <section aria-labelledby="kb-search-articles" className="flex flex-col gap-1 rounded-card bg-card px-2 pb-2 pt-4 shadow-hairline">
+    <Card asChild className="flex flex-col gap-1 px-2 pb-2 pt-4"><section aria-labelledby="kb-search-articles">
       <SectionLabel id="kb-search-articles" className="px-2">
         {labels.articles} ({shown.length})
       </SectionLabel>
@@ -399,7 +400,7 @@ function FoundArticles({ articles, labels, children }: { articles: KbCard[]; lab
           </li>
         ))}
       </ul>
-    </section>
+    </section></Card>
   );
 }
 
@@ -510,10 +511,21 @@ export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embe
 
 /** "Ответ помог?": кнопки, пока оценка не принята; итог видим текстом, а объявляет его живая область страницы. */
 function AnswerRating({ state, helped, labels, onRate }: { state: RatingState; helped: boolean; labels: SearchResultsLabels['rating']; onRate?: (helpful: boolean) => void }) {
+  const thanks = useRef<HTMLParagraphElement>(null);
+  // Нажатая кнопка исчезла: фокус переходит на итог, а не на начало страницы (план HDK3, Ж3; HDK2 У23).
+  const asked = useRef(false);
+  useEffect(() => {
+    if (state === 'done' && asked.current) thanks.current?.focus();
+  }, [state]);
+  const rate = (helpful: boolean) => {
+    if (state === 'busy') return;
+    asked.current = true;
+    onRate?.(helpful);
+  };
   if (state === 'done')
     return (
       // "Помогло": один взмах Теза 24, без цикла и без движения при "меньше движения" (UX-B-03; план KB1, решение 4).
-      <p className="inline-flex items-center gap-2 text-sm font-medium" data-testid="kb-answer-rated">
+      <p ref={thanks} tabIndex={-1} className="inline-flex items-center gap-2 rounded-control text-sm font-medium focus-ring" data-testid="kb-answer-rated">
         {helped && <TezMark size={24} motion="once" />}
         {labels.thanks}
       </p>
@@ -522,11 +534,11 @@ function AnswerRating({ state, helped, labels, onRate }: { state: RatingState; h
     <div className="flex flex-col gap-2" data-testid="kb-answer-rating">
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-sm font-medium">{labels.question}</p>
-        <Button variant="secondary" disabled={state === 'busy'} onClick={() => onRate?.(true)}>
+        <Button variant="secondary" aria-busy={state === 'busy'} aria-disabled={state === 'busy' || undefined} onClick={() => rate(true)}>
           <ThumbsUp className="size-4" aria-hidden="true" />
           {labels.yes}
         </Button>
-        <Button variant="secondary" disabled={state === 'busy'} onClick={() => onRate?.(false)}>
+        <Button variant="secondary" aria-busy={state === 'busy'} aria-disabled={state === 'busy' || undefined} onClick={() => rate(false)}>
           <ThumbsDown className="size-4" aria-hidden="true" />
           {labels.no}
         </Button>

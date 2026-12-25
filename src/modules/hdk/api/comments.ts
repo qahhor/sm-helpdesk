@@ -9,8 +9,9 @@ import { RATE_RULES } from './rate-rules';
 import { anonymizedAccountName } from '@/modules/hdu/api/accounts';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { addCommentTx, clearCommentAuthorNameTx, moderateCommentTx, notifyPendingCommentTx, type PendingComment, pendingCommentsTx, type ShownComment, shownCommentsTx } from '../core/comments';
+import { cursorOrThrow, pageOf } from '../core/list-page';
 import { HdkError, parseOrThrow, pgCodeOf } from '../error';
-import { ARTICLE_NUMBER_MAX, COMMENT_BODY_MAX, COMMENT_MODERATION_LEVEL, COMMENT_REJECT_REASON_MAX } from '../pref';
+import { ARTICLE_NUMBER_MAX, COMMENT_BODY_MAX, COMMENT_MODERATION_LEVEL, COMMENT_REJECT_REASON_MAX, COMMENTS_PAGE_LIMIT } from '../pref';
 
 // Модуль hdk, слой api: комментарии клиентов к статьям и их модерация (веха K3, задача В2; KB-04, KB-60, K-T9, K-I12;
 // решение 10 плана K3, решение 0232). Пишет только вошедший клиент и только в кабинете: функции открытой зоны
@@ -62,12 +63,22 @@ export async function articleComments(ctx: Pick<ClientContext, 'actor'>, input: 
   return withActor(ctx.actor, (tx) => shownCommentsTx(tx, data.number, data.locale));
 }
 
-/** Очередь модерации сотрудника: ждущие комментарии пространств, где его уровень не ниже 3. */
+const pendingInput = z.strictObject({ q: z.string().trim().max(100).optional(), after: z.string().max(100).optional() });
+
+/** Очередь модерации сотрудника, первая страница: ждущие комментарии пространств, где его уровень не ниже 3. */
 export async function listPendingComments(ctx: StaffContext, query?: string): Promise<PendingComment[]> {
+  return (await pendingCommentsPage(ctx, query === undefined ? {} : { q: query })).rows;
+}
+
+/** Страница очереди модерации после курсора after (план HDK3, Ж3); next: курсор следующей или null. */
+export async function pendingCommentsPage(ctx: StaffContext, input: unknown = {}): Promise<{ rows: PendingComment[]; next: string | null }> {
   if (ctx?.actor?.type !== 'staff') throw new HdkError('forbidden');
+  const data = parseOrThrow(pendingInput, input);
+  const after = cursorOrThrow(data.after, 'uuid');
   return withActor(ctx.actor, async (tx) => {
     const spaces = await tx.execute<{ ids: string[] | null }>(sql`select app.kb_spaces(${COMMENT_MODERATION_LEVEL})::text[] as ids`);
-    return pendingCommentsTx(tx, spaces.rows[0]?.ids ?? [],z.string().trim().max(100).optional().parse(query));
+    const found = await pendingCommentsTx(tx, spaces.rows[0]?.ids ?? [], data.q, { ...(after ? { after } : {}), limit: COMMENTS_PAGE_LIMIT + 1 });
+    return pageOf(found, COMMENTS_PAGE_LIMIT, (row) => row.commentId);
   });
 }
 

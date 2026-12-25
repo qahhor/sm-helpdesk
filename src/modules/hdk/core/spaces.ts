@@ -341,26 +341,35 @@ export async function saveSectionDescriptionsTx(tx: Tx, sectionId: string, descr
   }
 }
 
+/** Куда поставить строку: на шаг выше или ниже либо сразу на место (с 1; больше длины списка значит последнее). */
+export type MoveTo = 'up' | 'down' | number;
+
+/** Новый порядок списка и место строки в нём (с 1) или null, если строка остаётся на месте. */
+function movedOrder<T>(list: readonly T[], index: number, to: MoveTo): { order: T[]; place: number } | null {
+  const target = to === 'up' ? index - 1 : to === 'down' ? index + 1 : Math.min(to, list.length) - 1;
+  if (index < 0 || target < 0 || target >= list.length || target === index) return null;
+  const order = [...list];
+  order.splice(target, 0, ...order.splice(index, 1));
+  return { order, place: target + 1 };
+}
+
 /**
- * Раздел на место выше или ниже среди разделов того же родителя. Порядок соседей переписывается подряд с 0: равные
- * позиции (старые данные) не мешают. Первый вверх и последний вниз не двигаются: false.
+ * Раздел на место выше или ниже среди разделов того же родителя либо сразу на указанное место. Порядок соседей переписывается подряд с 0: равные
+ * позиции (старые данные) не мешают. Возвращает новое место с 1; строка осталась где была: null.
  */
-export async function shiftSectionTx(tx: Tx, section: { sectionId: string; spaceId: string; parentId: string | null }, direction: 'up' | 'down'): Promise<boolean> {
+export async function shiftSectionTx(tx: Tx, section: { sectionId: string; spaceId: string; parentId: string | null }, to: MoveTo): Promise<number | null> {
   const siblings = await tx
     .select({ sectionId: kbSections.sectionId, position: kbSections.position })
     .from(kbSections)
     .where(and(eq(kbSections.spaceId, section.spaceId), section.parentId === null ? isNull(kbSections.parentId) : eq(kbSections.parentId, section.parentId)))
     .orderBy(asc(kbSections.position), asc(kbSections.number))
     .for('update');
-  const index = siblings.findIndex((row) => row.sectionId === section.sectionId);
-  const target = direction === 'up' ? index - 1 : index + 1;
-  if (index < 0 || target < 0 || target >= siblings.length) return false;
-  const order = siblings.map((row) => row.sectionId);
-  [order[index], order[target]] = [order[target]!, order[index]!];
-  for (const [position, sectionId] of order.entries()) {
+  const moved = movedOrder(siblings.map((row) => row.sectionId), siblings.findIndex((row) => row.sectionId === section.sectionId), to);
+  if (!moved) return null;
+  for (const [position, sectionId] of moved.order.entries()) {
     if (siblings.find((row) => row.sectionId === sectionId)?.position !== position) await tx.update(kbSections).set({ position }).where(eq(kbSections.sectionId, sectionId));
   }
-  return true;
+  return moved.place;
 }
 
 // --- Порядок статей в разделе (KB-33, остаток; миграция 0301, решение 0315) ---
@@ -408,23 +417,20 @@ export async function sectionArticleCountsTx(tx: Tx, spaceId: string): Promise<M
 }
 
 /**
- * Статья на место выше или ниже в своём разделе. Места статей списка переписываются подряд с 0 в порядке экрана: первая
+ * Статья на место выше или ниже в своём разделе либо сразу на указанное место. Места статей списка переписываются подряд с 0 в порядке экрана: первая
  * перестановка в разделе с прежними равными местами нумерует статьи так, как их видел управляющий. Первая вверх и
- * последняя вниз не двигаются: false. Права проверяет слой api и триггер базы (уровень 5).
+ * последняя вниз не двигаются: null, иначе новое место с 1. Права проверяет слой api и триггер базы (уровень 5).
  */
-export async function shiftArticleTx(tx: Tx, section: { spaceId: string; sectionId: string }, articleId: string, direction: 'up' | 'down', locale: Locale): Promise<boolean> {
+export async function shiftArticleTx(tx: Tx, section: { spaceId: string; sectionId: string }, articleId: string, to: MoveTo, locale: Locale): Promise<number | null> {
   await lockArticleOrderTx(tx, section.sectionId);
   await tx.execute(sql`select article_id from hdk_articles where space_id = ${section.spaceId}::uuid and section_id = ${section.sectionId}::uuid for update`);
   const list = await sectionArticlesTx(tx, section, locale);
-  const index = list.findIndex((row) => row.articleId === articleId);
-  const target = direction === 'up' ? index - 1 : index + 1;
-  if (index < 0 || target < 0 || target >= list.length) return false;
-  const order = [...list];
-  [order[index], order[target]] = [order[target]!, order[index]!];
-  for (const [position, row] of order.entries()) {
+  const moved = movedOrder(list, list.findIndex((row) => row.articleId === articleId), to);
+  if (!moved) return null;
+  for (const [position, row] of moved.order.entries()) {
     if (row.position !== position) await tx.update(kbArticles).set({ sectionPosition: position }).where(eq(kbArticles.articleId, row.articleId));
   }
-  return true;
+  return moved.place;
 }
 
 export async function deleteSectionTx(tx: Tx, sectionId: string): Promise<boolean> {

@@ -9,6 +9,7 @@ import { Select } from '@/ui/components/select';
 import { uploadMedia } from './upload-media';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { SectionTitle } from '@/ui/components/typography';
+import { FileInput } from '@/ui/kb/FileInput';
 
 // Загрузка изображения на странице медиатеки (веха K1, задача 4): пространство загрузки, файл, итог проверки.
 
@@ -37,7 +38,7 @@ export function MediaUpload({ spaces, labels }: { spaces: { code: string; name: 
       <SectionTitle id="media-upload">
         {labels.title}
       </SectionTitle>
-      <p className="max-w-prose text-sm text-secondary-foreground">{labels.hint}</p>
+      <p id="media-upload-hint" className="max-w-prose text-sm text-secondary-foreground">{labels.hint}</p>
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
       <form action={submit} className="flex max-w-prose flex-col gap-4">
         <div className="flex flex-col gap-1">
@@ -52,7 +53,7 @@ export function MediaUpload({ spaces, labels }: { spaces: { code: string; name: 
         </div>
         <div className="flex flex-col gap-1">
           <Label htmlFor="media-file">{labels.file}</Label>
-          <input id="media-file" name="file" type="file" required accept="image/png,image/jpeg,image/webp" className="text-sm" />
+          <FileInput id="media-file" name="file" required accept="image/png,image/jpeg,image/webp" aria-describedby="media-upload-hint" />
         </div>
         <SubmitButton className="self-start" disabled={busy}>
           {busy ? labels.busy : labels.submit}

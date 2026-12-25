@@ -12,6 +12,7 @@ import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Checkbox } from '@/ui/components/checkbox';
 import { createKbArticleAction } from './actions';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Форма "Новая статья" (веха K1, задача 9; SK1, шаг 1). Разделы показываются только выбранного пространства, шаблоны
 // только выбранного вида и языка; без скриптов форма работает так же, а неподходящий раздел или шаблон отклонит сервер.
@@ -100,7 +101,7 @@ export function NewArticleForm({
       <div className="flex min-w-0 flex-col gap-4 laptop:col-span-2">
         <Card asChild className="flex min-w-0 flex-col gap-4 p-4 tablet:p-5">
           <section>
-            {desk && <h2 className="flex items-center gap-2 font-semibold"><FileText className="size-5 text-link" aria-hidden />{desk.setup}</h2>}
+            {desk && <SectionTitle size="sub" className="flex items-center gap-2"><FileText className="size-5 text-link" aria-hidden />{desk.setup}</SectionTitle>}
             <div className="flex flex-col gap-1">
               <Label htmlFor="kb-new-title">{labels.title}</Label>
               <Input id="kb-new-title" name="title" placeholder={desk?.example} className="font-medium" maxLength={titleMax} autoComplete="off" defaultValue={initial.title ?? ''} />
@@ -229,7 +230,7 @@ export function NewArticleForm({
       </div>
       <Card asChild className="flex min-w-0 flex-col gap-4 p-4 tablet:p-5">
         <aside>
-          {desk && <h2 className="flex items-center gap-2 font-semibold"><LockKeyhole aria-hidden className="size-4 text-link" />{desk.access}</h2>}
+          {desk && <SectionTitle size="sub" className="flex items-center gap-2"><LockKeyhole aria-hidden className="size-4 text-link" />{desk.access}</SectionTitle>}
           <label className="flex items-start gap-2 rounded-control bg-card-soft p-3 text-sm">
             {/* Пространство только для сотрудников и регламент делают статью внутренней: отметку не снять, сервер ставит её сам. */}
             <Checkbox name="internal" className="mt-0.5" checked={forced || internal} disabled={forced} onChange={(event) => setInternal(event.target.checked)} />
@@ -241,7 +242,7 @@ export function NewArticleForm({
           {desk && !(forced || internal) && <p className="text-sm text-secondary-foreground">{desk.audience}</p>}
           {desk && (
             <div className="flex flex-col gap-1 border-t border-border pt-4">
-              <h3 className="text-sm font-semibold">{desk.step}</h3>
+              <SectionTitle as="h3" size="sub">{desk.step}</SectionTitle>
               <p className="text-sm text-secondary-foreground">{desk.draftHint}</p>
             </div>
           )}

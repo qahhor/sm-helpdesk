@@ -9,6 +9,7 @@ import { SectionTitle } from '@/ui/components/typography';
 import { unbindSignatureAction } from '../../actions';
 import { RESULT_PARAMS } from './result-params';
 import { SignatureForm } from './SignatureForm';
+import { EmptyState } from '@/ui/components/EmptyState';
 
 /** Сигнатуры ошибок решения (план M5, задача 8): по какому коду и тексту ошибки портал подсказывает эту статью. */
 export async function SignaturesPanel({ number, archived, signatures, canBind, result }: {
@@ -36,7 +37,7 @@ export async function SignaturesPanel({ number, archived, signatures, canBind, r
           </FocusNotice>
         )}
         {signatures.length === 0 ? (
-          <p className="text-sm text-secondary-foreground">{s('signatures.empty')}</p>
+          <EmptyState size="compact" text={s('signatures.empty')} />
         ) : (
           <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-labelledby="solution-signatures-title">
             <Table aria-label={s('signatures.title')}>

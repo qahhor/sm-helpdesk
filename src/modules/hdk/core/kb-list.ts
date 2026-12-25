@@ -8,6 +8,8 @@ import { LOCALES } from '@/i18n/locales';
 import { type ArticleStatus, type ArticleType, KB_LIST_LIMIT, type TranslationListKind, type TranslationStatus } from '../pref';
 import { type FlowListColumns, flowListColumns, type FlowListSqlRow, needsVerificationSql, verificationReasonSql, verifiedExpiredSql, verifiedUntilSql } from './flow-list';
 import { KB_LEVELS } from '../pref';
+import type { ListCursor } from '../list-cursor';
+import { cursorTime, microsOf } from './list-page';
 
 // Модуль hdk, слой core: список статей базы знаний /agent/kb внутри withActor (веха K1, задача 9; ТЗ 18.9 "Список
 // статей"; решение 18 плана K1). Какие статьи видны, решают политики hdk_articles (уровень 1 в пространстве статьи):
@@ -177,24 +179,31 @@ export type TranslationWorkFilters = {
   spaceId?: string;
   /** "Мои задачи": статьи владельца, где у него уровень автора (переводит сам). */
   ownerId?: string;
+  /** Строки после курсора: номер статьи и язык (план HDK3, Ж3). */
+  after?: ListCursor;
   limit: number;
 };
 
 /** Языки статей видимых пространств (политики hdk_articles), где нужен перевод. Действующие статьи, свежие сверху. */
-export async function translationWorkTx(tx: Tx, filters: TranslationWorkFilters): Promise<TranslationWorkRow[]> {
+export async function translationWorkTx(tx: Tx, filters: TranslationWorkFilters): Promise<(TranslationWorkRow & { micros: string })[]> {
   const where = [sql`a.status = 'active'`, sql`l.locale <> a.original_locale`];
   if (filters.q) where.push(taskMatch({ q: filters.q }, sql`ov.title`, sql`l.locale`));
   if (filters.locale) where.push(sql`l.locale = ${filters.locale}`);
   if (filters.spaceId) where.push(sql`a.space_id = ${filters.spaceId}::uuid`);
   if (filters.ownerId) where.push(sql`a.owner_id = ${filters.ownerId}::uuid and app.kb_level(a.space_id) >= ${KB_LEVELS.author}`);
+  if (filters.after) {
+    const [number, locale] = filters.after.key.split('.');
+    const time = cursorTime(filters.after);
+    where.push(sql`(ov.modified_on < ${time} or (ov.modified_on = ${time} and (a.number < ${number}::bigint or (a.number = ${number}::bigint and l.locale > ${locale}))))`);
+  }
   const kinds = filters.kinds.map((kind) =>
     kind === 'missing'
       ? sql`t.published_version_id is null`
       : sql`(t.published_version_id is not null and t.status = ${kind})`,
   );
   where.push(sql`(${sql.join(kinds, sql` or `)})`);
-  const result = await tx.execute<{ number: string; title: string; space_code: string; locale: Locale; kind: TranslationListKind; original_version: number; changed_blocks: number | null }>(sql`
-    select a.number, ov.title, s.code as space_code, l.locale, ov.number as original_version,
+  const result = await tx.execute<{ number: string; title: string; space_code: string; locale: Locale; kind: TranslationListKind; original_version: number; changed_blocks: number | null; micros: string }>(sql`
+    select ${microsOf(sql`ov.modified_on`)} as micros, a.number, ov.title, s.code as space_code, l.locale, ov.number as original_version,
            case when t.published_version_id is null then 'missing' else t.status end as kind,
            case when t.published_version_id is not null and t.status = 'outdated' and sv.doc is not null then
              (select count(*)::int from jsonb_array_elements(ov.doc->'blocks') ob
@@ -212,6 +221,7 @@ export async function translationWorkTx(tx: Tx, filters: TranslationWorkFilters)
      order by ov.modified_on desc, a.number desc, l.locale
      limit ${filters.limit}`);
   return result.rows.map((row) => ({
+    micros: row.micros,
     number: Number(row.number),
     title: row.title,
     spaceCode: row.space_code,

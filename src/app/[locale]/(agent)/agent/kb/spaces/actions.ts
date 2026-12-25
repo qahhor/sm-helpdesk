@@ -122,12 +122,20 @@ export async function saveSectionAction(_last: Refusal, form: FormData): Promise
 }
 
 /** Раздел выше или ниже среди соседей, либо под другого родителя; под родителя с разделом того же названия: отказ. */
+/** Строка и кнопка, на которую вернуть фокус (план HDK3, Ж3; HDK2 У21); значения не по образцу в адрес не попадают. */
+function movedParams(row: string, direction: string): string {
+  return /^[0-9a-f-]{1,36}$/i.test(row) ? `&moved=${row}&by=${direction === 'up' || direction === 'down' ? direction : 'place'}` : '';
+}
+
 export async function moveSectionAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const code = text(form, 'code');
   const sectionId = text(form, 'sectionId');
   const direction = text(form, 'direction');
-  await run(code, 'sectionMoved', () => moveSection(staff, direction ? { sectionId, direction } : { sectionId, parentId: nullable(text(form, 'parentId')) }), 'duplicate_section', 'sections');
+  const position = text(form, 'position');
+  // Перенос под другой раздел оставляет фокус на итоге: строка оказывается в другом месте дерева.
+  const back = direction || position ? movedParams(sectionId, direction) : '';
+  await run(code, `sectionMoved${back}`, () => moveSection(staff, direction ? { sectionId, direction } : position ? { sectionId, position: Number(position) } : { sectionId, parentId: nullable(text(form, 'parentId')) }), 'duplicate_section', 'sections');
 }
 
 /**
@@ -142,8 +150,9 @@ export async function moveArticleAction(form: FormData): Promise<void> {
   if (!code || !/^\d{1,15}$/.test(section)) resultRedirect(`/${page}/agent/kb/spaces`);
   let result: string;
   try {
-    await moveArticle(staff, { number: Number(text(form, 'number')), direction: text(form, 'direction'), locale: isLocale(page) ? page : 'ru' });
-    result = 'done=articleMoved';
+    const direction = text(form, 'direction');
+    await moveArticle(staff, { number: Number(text(form, 'number')), ...(direction ? { direction } : { position: Number(text(form, 'position')) }), locale: isLocale(page) ? page : 'ru' });
+    result = `done=articleMoved${movedParams(text(form, 'number'), direction)}`;
   } catch (error) {
     if (!isHdkError(error)) throw error;
     result = `error=${error.code === 'conflict' ? 'conflict_space' : error.code}`;

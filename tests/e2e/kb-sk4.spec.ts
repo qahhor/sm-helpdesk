@@ -81,6 +81,7 @@ test('SK4: question, answer with a source above the list, rating, opening the ar
   // 3. Оценка ответа и переход к статье из списка: оба отмечены в журнале поиска без пользователя.
   await answer.getByRole('button', { name: 'Да' }).click();
   await expect(answer.getByTestId('kb-answer-rated')).toHaveText('Спасибо за оценку.');
+  await expect(answer.getByTestId('kb-answer-rated')).toBeFocused();
   // Одна живая область на странице, с короткой фразой, а не весь ответ (находка U-I1).
   // Область объявлений переходов Next.js (next-route-announcer) стоит вне main и считается отдельно.
   await expect(page.getByRole('main').locator('[role=status], [aria-live]')).toHaveCount(1);

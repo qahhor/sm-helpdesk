@@ -49,7 +49,7 @@ export async function PlanPanel({ number, plan, people, result }: { number: numb
         </form>
         <form action={scheduleArchiveAction} className="flex flex-col gap-3 border-t border-border pt-4" aria-labelledby="plan-archive">
           {ref}
-          <h3 id="plan-archive" className="font-semibold">{p('archive')}</h3>
+          <SectionTitle as="h3" size="sub" id="plan-archive">{p('archive')}</SectionTitle>
           {plan.archiveAt ? (
             <>
               <p className="text-sm">{plan.replacedBy ? p('archiveSetReplaced', { date: dates.date(plan.archiveAt), number: plan.replacedBy }) : p('archiveSet', { date: dates.date(plan.archiveAt) })}</p>

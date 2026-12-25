@@ -10,6 +10,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
 import { Checkbox } from '@/ui/components/checkbox';
 import { decideBlockReviewAction, requestBlockReviewAction } from '../actions';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Проверка черновика языка блока, который стоит в публичной статье (W15, строка A2.1; решение 0225): текст проходит
 // шаги правила пространства, как статья. Автор выбирает рецензента шага 1, назначенный рецензент утверждает (и
@@ -47,9 +48,9 @@ export async function BlockReviewPanel({
   return (
     <Card asChild className="flex flex-col gap-3 p-4">
     <section aria-labelledby={id} data-testid={`block-review-${locale}`}>
-      <h3 id={id} className="font-semibold">
+      <SectionTitle as="h3" size="sub" id={id}>
         {r('title')}
-      </h3>
+      </SectionTitle>
       <p className="text-sm text-secondary-foreground">{r('intro', { steps: review.steps })}</p>
       {review.versionId === null ? (
         <p className="text-sm text-secondary-foreground">{r('noDraft')}</p>

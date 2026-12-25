@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Input } from '@/ui/components/input';
 import { Checkbox } from '@/ui/components/checkbox';
+import { ChoiceGroup } from '@/ui/components/choice-group';
 
 // Когда опубликовать утверждённую версию (веха K2, поток В; проверка K1-K2, F1). Выбор и дата согласованы: ввод даты
 // сам выбирает "По дате", выбор "Сразу" очищает дату. Человек не видит на экране дату, которая не уйдёт. Точка входа
@@ -14,26 +15,20 @@ export function ScheduleFields({ labels, publicChoice }: { labels: ScheduleLabel
   const [mode, setMode] = useState<'now' | 'schedule'>('now');
   const [at, setAt] = useState('');
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="text-sm font-semibold">{labels.when}</legend>
-      <label className="flex min-h-control-small items-center gap-2 text-sm">
-        <input
-          type="radio"
-          name="mode"
-          value="now"
-          checked={mode === 'now'}
-          onChange={() => {
-            setMode('now');
-            setAt('');
-          }}
-          className="size-4 accent-primary"
-        />
-        {labels.now}
-      </label>
-      <label className="flex min-h-control-small items-center gap-2 text-sm">
-        <input type="radio" name="mode" value="schedule" checked={mode === 'schedule'} onChange={() => setMode('schedule')} className="size-4 accent-primary" />
-        {labels.schedule}
-      </label>
+    <div className="flex flex-col gap-2">
+      <ChoiceGroup
+        name="mode"
+        legend={labels.when}
+        look="segmented"
+        layout="split"
+        className="max-w-xs"
+        value={mode}
+        onChange={(value) => {
+          setMode(value === 'schedule' ? 'schedule' : 'now');
+          if (value !== 'schedule') setAt('');
+        }}
+        options={[{ value: 'now', label: labels.now }, { value: 'schedule', label: labels.schedule }]}
+      />
       <label className="flex flex-col gap-1 text-sm" htmlFor="flow-publish-at">
         {labels.at}
         <Input
@@ -54,13 +49,13 @@ export function ScheduleFields({ labels, publicChoice }: { labels: ScheduleLabel
         {labels.atHint}
       </p>
       {publicChoice && (mode === 'now' ? (
-        <label className="flex min-h-control-small items-center gap-2 text-sm">
+        <label className="flex min-h-control items-center gap-2 text-sm">
           <Checkbox name="makePublic" />
           {publicChoice.label}
         </label>
       ) : (
         <p role="status" className="text-sm text-secondary-foreground">{publicChoice.scheduleHint}</p>
       ))}
-    </fieldset>
+    </div>
   );
 }

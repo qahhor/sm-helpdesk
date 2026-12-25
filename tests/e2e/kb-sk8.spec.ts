@@ -25,9 +25,9 @@ test('SK8: Markdown import creates a structured draft and a report, the draft is
   const title = `Памятка по пересорту ${tag}`;
   const markdown = [`# ${title}`, '', 'Пересорт исправляется одним документом.', '', '## Шаги', '', '1. Откройте раздел Склад.', '2. Создайте документ пересорта.', ''].join('\n');
 
-  // Шаг 1: форма импорта, источник Markdown, пространство "Для клиентов".
+  // Шаг 1: форма импорта, пространство "Для клиентов". Вид файла (Markdown) портал узнаёт по имени (план HDK3, А7).
   await page.goto('/ru/agent/kb/imports');
-  await page.getByLabel('Источник').selectOption({ label: 'Markdown' });
+  await expect(page.getByLabel('Что загрузить').locator('option:checked')).toHaveText('Файл');
   await page.locator('#import-space').selectOption('clients');
   await page.locator('#import-locale').selectOption('ru');
   await page.locator('#import-upload').setInputFiles({ name: `pamyatka-${tag}.md`, mimeType: 'text/markdown', buffer: Buffer.from(markdown, 'utf8') });

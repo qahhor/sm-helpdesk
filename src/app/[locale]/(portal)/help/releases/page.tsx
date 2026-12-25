@@ -4,13 +4,12 @@ import { filterList, listQuery } from '@/lib/list-search';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { clientReleases } from '@/modules/hdk/api/release-reader';
 import { requireClientActor } from '@/modules/hdu/api';
-import { Button } from '@/ui/components/button';
 import type { Locale } from '@/i18n/locales';
 import { filterReleases, releaseFilterOf } from '@/modules/hdk/api/constants';
 import { listActiveModules } from '@/modules/hdr/api';
 import { ReleaseFilters } from '@/ui/reader/ReleaseFilters';
 import { ReleaseList } from '@/ui/reader/ReleaseList';
-import { changeSubscription } from './actions';
+import { SubscribeForm } from './SubscribeForm';
 
 export const generateMetadata = localizedTitle('releaseReader.title');
 
@@ -28,8 +27,6 @@ export default async function ClientReleasesPage({searchParams}: { searchParams:
   return <section className="flex flex-col gap-4">
     <SearchField q={find} name="find" total={items.length} /><ReleaseList items={items} base="/help/releases" labels={t.raw('releaseReader')} locale={locale} filtered={items.length < unfilteredItems.length} personal
       filters={<ReleaseFilters base="/help/releases" find={find} filter={filter} modules={modules} labels={t.raw('releaseReader')} />} />
-    <form action={changeSubscription.bind(null, !subscribed)}>
-      <Button type="submit" variant="secondary">{t(subscribed ? 'releaseReader.unsubscribe' : 'releaseReader.subscribe')}</Button>
-    </form>
+    <SubscribeForm subscribed={subscribed} labels={{ subscribe: t('releaseReader.subscribe'), unsubscribe: t('releaseReader.unsubscribe'), on: t('releaseReader.subscribedNow'), off: t('releaseReader.unsubscribedNow') }} />
   </section>;
 }

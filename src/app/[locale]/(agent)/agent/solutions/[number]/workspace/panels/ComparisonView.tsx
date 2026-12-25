@@ -3,6 +3,7 @@
 import type { VersionComparison } from '@/modules/hdk/api/versions';
 import { DocDiff, WordDiff } from '@/ui/doc/DocDiff';
 import type { VersionLabels } from '../version-labels';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Итог сравнения двух версий (веха K1, задача 2): заголовок и "коротко" по словам, затем блоки документа. Общий для
 // "Что изменилось", окна публикации и истории версий.
@@ -15,13 +16,13 @@ export function ComparisonView({ comparison, labels, filePath }: { comparison: V
     <div className="flex flex-col gap-3" data-testid="version-comparison">
       {comparison.title && (
         <section className="flex flex-col gap-1" data-diff-field="title">
-          <h4 className="text-sm font-semibold">{labels.whatChanged.titleField}</h4>
+          <SectionTitle as="h4" size="sub">{labels.whatChanged.titleField}</SectionTitle>
           <WordDiff words={comparison.title} />
         </section>
       )}
       {comparison.summary && (
         <section className="flex flex-col gap-1" data-diff-field="summary">
-          <h4 className="text-sm font-semibold">{labels.whatChanged.summaryField}</h4>
+          <SectionTitle as="h4" size="sub">{labels.whatChanged.summaryField}</SectionTitle>
           <WordDiff words={comparison.summary} />
         </section>
       )}

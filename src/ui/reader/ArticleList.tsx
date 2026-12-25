@@ -2,6 +2,7 @@ import { BookOpen, ChevronRight, FileText } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { SectionLabel } from '@/ui/components/typography';
 import { ReaderLink } from './ReaderLink';
+import { Card } from '@/ui/components/card';
 
 export type ReaderArticleItem = {
   href: string;
@@ -54,12 +55,12 @@ export function ArticleList({ items, testId = 'reader-articles', bare = false }:
 /** Список статей карточкой с подписью внутри ("Статьи" раздела, "Популярное"; план U2, шаги U2-5а и U2-5б). */
 export function ArticleCard({ id, title, items, testId, listTestId }: { id: string; title: string; items: ReaderArticleItem[]; testId?: string; listTestId?: string }) {
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1 rounded-card bg-card px-2 pb-2 pt-4 shadow-hairline" data-testid={testId}>
+    <Card asChild className="flex min-w-0 flex-col gap-1 px-2 pb-2 pt-4"><section aria-labelledby={id} data-testid={testId}>
       <SectionLabel id={id} className="px-2">
         {title}
       </SectionLabel>
       <ArticleList items={items} testId={listTestId} bare />
-    </section>
+    </section></Card>
   );
 }
 

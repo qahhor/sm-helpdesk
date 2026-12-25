@@ -6,6 +6,7 @@ import { Label } from '@/ui/components/label';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
 import { bindSignatureAction } from '../../actions';
+import { SectionTitle } from '@/ui/components/typography';
 
 export type SignatureFormLabels = Record<'title' | 'code' | 'codeHint' | 'text' | 'textHint' | 'add' | 'invalid' | 'taken' | 'failed', string>;
 
@@ -19,7 +20,7 @@ export function SignatureForm({ number, labels }: { number: number; labels: Sign
   const invalid = error ? true : undefined;
   return (
     <form action={action} className="flex flex-col gap-3" aria-label={labels.title}>
-      <h3 className="text-base font-semibold">{labels.title}</h3>
+      <SectionTitle as="h3" size="sub">{labels.title}</SectionTitle>
       <input type="hidden" name="number" value={number} />
       <div className="flex flex-col gap-1">
         <Label htmlFor="signature-code">{labels.code}</Label>

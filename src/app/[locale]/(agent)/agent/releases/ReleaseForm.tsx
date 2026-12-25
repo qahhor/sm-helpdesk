@@ -22,6 +22,7 @@ import { releaseHref, type Desk } from './desk';
 import { ReleaseWorkPanel, type WorkLabels } from './ReleaseWorkPanel';
 import { saveReleaseAction } from './actions';
 import { ReleaseSuggestions, type ReleaseSources } from './ReleaseSuggestions';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 
 export type ReleaseEditorLabels = typeof import('../../../../../../messages/ru.json').ReleaseEditor;
 const fieldClass = 'flex min-w-0 flex-col gap-1 text-sm font-medium';
@@ -154,7 +155,7 @@ export function ReleaseForm({ initial, desk, saved, work, workLabels, locale, mo
             </div>
             {!draft.items.length && !readOnly && <p className="text-sm text-secondary-foreground">{l.addHint}</p>}
           {draft.items.map((item, index) => (
-            <fieldset disabled={readOnly} key={ids[index]} className="grid min-w-0 gap-3 rounded-card border border-border bg-card p-4">
+            <Card asChild key={ids[index]}><fieldset disabled={readOnly} className="grid min-w-0 gap-3 p-4">
               <legend className="flex items-center gap-2 rounded-control bg-card px-2 font-medium">{t.item} {index + 1}
                 <StatusLabel tone={item.kind === 'new' ? 'blue' : item.kind === 'fixed' ? 'teal' : 'purple'}>{t.kinds[item.kind]}</StatusLabel>
               </legend>
@@ -169,7 +170,7 @@ export function ReleaseForm({ initial, desk, saved, work, workLabels, locale, mo
               </div>
               <label className={fieldClass}>{t.text} ({lang.toUpperCase()})<Textarea maxLength={4000} value={item.texts[lang]} onChange={(e) => editItem(index, { texts: { ...item.texts, [lang]: e.target.value } })} /></label>
               <details open={Boolean(item.articleNumber || item.ideaNumber || item.problemNumber)} className="rounded-control bg-card-soft p-3">
-                <summary className="cursor-pointer text-sm font-medium text-link">{l.references}</summary>
+                <DisclosureSummary className="text-sm font-medium text-link">{l.references}</DisclosureSummary>
               <div className="mt-3 grid gap-3 tablet:grid-cols-3">
                 {(['articleNumber','ideaNumber','problemNumber'] as const).map((key) => <label key={key} className={fieldClass}>{t[key]}
                   <Input type="number" min={1} step={1} value={item[key] ?? ''} onChange={(e) => editItem(index, { [key]: e.target.value ? Number(e.target.value) : null })} />
@@ -189,7 +190,7 @@ export function ReleaseForm({ initial, desk, saved, work, workLabels, locale, mo
                   <Trash2 aria-hidden className="size-4" />{t.remove}
                 </Button>}
               </div>}
-            </fieldset>
+            </fieldset></Card>
           ))}
           {!readOnly && sources && <ReleaseSuggestions locale={lang} labels={t.ai} sources={sources} onItems={(items) => {
             if (draft.items.length + items.length > 100) { setError(t.ai.limit); return; }

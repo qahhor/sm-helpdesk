@@ -44,7 +44,7 @@ export async function BlockDiff({ data, names, userId, imagePath }: { data: Revi
         )}
         {data.removedBlocks.length > 0 && (
           <>
-            <h3 className="font-semibold">{r('removed')}</h3>
+            <SectionTitle as="h3" size="sub">{r('removed')}</SectionTitle>
             <Card className="flex flex-col gap-2 p-4" lang={lang} data-testid="review-removed">
               {data.removedBlocks.map((block) => (
                 <div key={block.attrs.id} className="rounded-control border-s-4 border-destructive ps-2 line-through">

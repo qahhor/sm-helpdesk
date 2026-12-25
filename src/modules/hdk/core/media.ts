@@ -1,6 +1,8 @@
 import 'server-only';
 import { searchText } from '@/db/search';
 import { and, desc, eq, sql } from 'drizzle-orm';
+import type { ListCursor } from '../list-cursor';
+import { cursorTime, microsOf } from './list-page';
 import type { Tx } from '@/db/client';
 import { type FileMime, type FileScanStatus, type KbAudience, type MediaAlt, mediaQuarantineKey, type OcrFinding, type OcrStatus } from '../pref';
 import type { SolutionDoc } from '../doc-schema';
@@ -87,7 +89,7 @@ export async function duplicateMediaTx(tx: Tx, input: { sha256: string; size: nu
   return row?.mediaId ?? null;
 }
 
-export type MediaListRow = MediaRow & { articles: number };
+export type MediaListRow = MediaRow & { articles: number; micros: string };
 
 /**
  * Медиатека: видимые актору изображения, новые сверху; articles: число видимых статей, где изображение использовано.
@@ -99,6 +101,8 @@ export async function listMediaTx(
     spaceId?: string | undefined;
     mediaId?: string | undefined;
     query?: string | undefined;
+    /** Строки после курсора (план HDK3, Ж3). */
+    after?: ListCursor | undefined;
     limit: number;
   },
 ): Promise<MediaListRow[]> {
@@ -106,6 +110,7 @@ export async function listMediaTx(
     .select({
       ...mediaColumns,
       articles: sql<number>`(select count(distinct u.article_id)::int from hdk_media_usages u where u.media_id = hdk_media.media_id)`,
+      micros: microsOf(kbMedia.createdOn),
     })
     .from(kbMedia)
     .where(and(
@@ -114,6 +119,7 @@ export async function listMediaTx(
       input.mediaId ? eq(kbMedia.mediaId, input.mediaId) : undefined,
       input.spaceId ? eq(kbMedia.spaceId, input.spaceId) : undefined,
       sql`${kbMedia.replacedBy} is null`,
+      input.after ? sql`(${kbMedia.createdOn} < ${cursorTime(input.after)} or (${kbMedia.createdOn} = ${cursorTime(input.after)} and ${kbMedia.mediaId} > ${input.after.key}::uuid))` : undefined,
     ))
     .orderBy(desc(kbMedia.createdOn), kbMedia.mediaId)
     .limit(input.limit);

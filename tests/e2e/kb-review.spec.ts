@@ -423,14 +423,14 @@ test('"Reject version" asks for confirmation before rejecting', async ({ browser
   await page.goto(`/ru/agent/kb/review/${number}`);
   const flow = page.getByTestId('kb-flow-bar');
   await flow.getByRole('button', { name: 'Отклонить версию' }).click();
-  const confirm = flow.getByTestId('reject-confirm');
+  const confirm = flow.getByTestId('confirm-submit');
   await expect(confirm).toContainText('Отклонить версию 1?');
   await expect(flow).toHaveAttribute('data-state', 'draft');
   await confirm.getByRole('button', { name: 'Отмена' }).click();
   await expect(confirm).toHaveCount(0);
   await expect(flow.getByRole('button', { name: 'Отклонить версию' })).toBeFocused();
   await flow.getByRole('button', { name: 'Отклонить версию' }).click();
-  await flow.getByTestId('reject-confirm').getByRole('button', { name: 'Отклонить', exact: true }).click();
+  await flow.getByTestId('confirm-submit').getByRole('button', { name: 'Отклонить', exact: true }).click();
   await expect(main(page).locator('[data-focus-notice]')).toContainText('Версия отклонена');
   const [row] = await dbRows<{ state: string }>(`select state from hdk_article_versions where article_id = (select article_id from hdk_articles where number = $1) and locale = 'ru'`, [number]);
   expect(row?.state).toBe('rejected');

@@ -30,6 +30,6 @@ test('П2 ожидание: Тез в круге, три точки, подск�
 
 test('П3 и П4: статьи карточкой с подписью внутри, "Не нашли ответ?" полосой Теза', () => {
   const src = readFileSync('src/ui/kb/SearchResults.tsx', 'utf8');
-  expect(src).toMatch(/aria-labelledby="kb-search-articles" className="[^"]*rounded-card bg-card[^"]*shadow-hairline/);
+  expect(src).toMatch(/<Card asChild className="[^"]*"><section aria-labelledby="kb-search-articles">/);
   expect(src).toMatch(/<section[^>]*data-testid="kb-search-ask"[^>]*>\s*<TezTip/);
 });

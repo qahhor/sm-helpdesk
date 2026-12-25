@@ -55,7 +55,7 @@ export async function TranslationControls({ number, locale, aiStatus, canWrite, 
           <PendingRefresh />
         </>
       )}
-      {aiStatus && ['failed', 'limited', 'unavailable'].includes(aiStatus) && <Alert tone="danger">{s(`ai.${aiStatus as 'failed' | 'limited' | 'unavailable'}`)}</Alert>}
+      {aiStatus && ['failed', 'limited', 'unavailable'].includes(aiStatus) && <Alert tone={aiStatus === 'limited' ? 'info' : 'danger'}>{s(`ai.${aiStatus as 'failed' | 'limited' | 'unavailable'}`)}</Alert>}
       {canWrite && (
         <div className="flex flex-wrap items-center gap-2">
           <form action={translationAction}>

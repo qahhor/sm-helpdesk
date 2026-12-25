@@ -24,6 +24,7 @@ import { DECISION_ERRORS } from '../decision-error';
 import { BlockDiff } from './BlockDiff';
 import { SectionTitle } from '@/ui/components/typography';
 import { Checkbox } from '@/ui/components/checkbox';
+import { EmptyState } from '@/ui/components/EmptyState';
 
 export const generateMetadata = localizedTitle('agent.kb.review.title');
 
@@ -164,7 +165,7 @@ export default async function KbReviewPage({ params, searchParams }: { params: P
             <p className="text-sm text-secondary-foreground">{r('steps.finalRoles', { roles: data.review.policy.finalRoles.map((role) => roles(role)).join(', ') })}</p>
           )}
           {rounds.length === 0 ? (
-            <p className="text-sm text-secondary-foreground">{r('steps.none')}</p>
+            <EmptyState size="compact" text={r('steps.none')} />
           ) : (
             <Card>
               <ul className="divide-y divide-border" data-testid="review-steps">

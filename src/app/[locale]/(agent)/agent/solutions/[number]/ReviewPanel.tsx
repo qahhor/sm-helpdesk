@@ -212,9 +212,9 @@ export function ReviewPanel({
       )}
 
       {(findings.length > 0 || filesNotClean.length > 0) && <section aria-labelledby="review-findings" className="flex flex-col gap-2">
-        <h3 id="review-findings" className="font-semibold">
+        <SectionTitle as="h3" size="sub" id="review-findings">
           {labels.findingsTitle}
-        </h3>
+        </SectionTitle>
         {findings.length > 0 && (
           <ul className="flex flex-col gap-2" data-testid="solution-findings">
             {findings.map((finding, index) => (
@@ -235,9 +235,9 @@ export function ReviewPanel({
 
       {review.untrusted && review.untrusted.findings.length > 0 && (
         <section aria-labelledby="review-untrusted" className="flex flex-col gap-2" data-testid="solution-untrusted">
-          <h3 id="review-untrusted" className="font-semibold">
+          <SectionTitle as="h3" size="sub" id="review-untrusted">
             {labels.untrusted.title}
-          </h3>
+          </SectionTitle>
           <p className="text-sm text-secondary-foreground">{labels.untrusted.hint}</p>
           <ul className="flex flex-col gap-2">
             {review.untrusted.findings.map((finding) => (
@@ -267,9 +267,9 @@ export function ReviewPanel({
 
       {invariants.length > 0 && (
         <section aria-labelledby="review-invariants" className="flex flex-col gap-2" data-testid="solution-invariants">
-          <h3 id="review-invariants" className="font-semibold">
+          <SectionTitle as="h3" size="sub" id="review-invariants">
             {labels.invariants.title}
-          </h3>
+          </SectionTitle>
           <p className="text-sm text-secondary-foreground">{labels.invariants.hint}</p>
           <ul className="flex flex-col gap-1 text-sm">
             {invariants.map((issue) => (
@@ -360,9 +360,9 @@ export function ReviewPanel({
             whatChanged && (
               <Card asChild className="flex flex-col gap-3 p-3">
               <section aria-labelledby="publish-changes" data-testid="publish-changes">
-                <h3 id="publish-changes" ref={changesTitle} tabIndex={-1} className="font-semibold">
+                <SectionTitle as="h3" size="sub" id="publish-changes" ref={changesTitle} tabIndex={-1}>
                   {whatChanged.labels.publish.title}
-                </h3>
+                </SectionTitle>
                 {stale && (
                   <Alert tone="info">
                     <span className="flex flex-col gap-2" data-testid="publish-changes-stale">

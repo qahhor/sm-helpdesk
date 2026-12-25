@@ -27,6 +27,7 @@ import { archiveBlockAction, publishBlockAction, saveBlockMetaAction } from '../
 import { BlockDraftForm } from './BlockDraftForm';
 import { BlockReviewPanel } from './BlockReviewPanel';
 import { SectionTitle } from '@/ui/components/typography';
+import { EmptyState } from '@/ui/components/EmptyState';
 
 export const generateMetadata = localizedTitle('agent.kb.reusable.title');
 
@@ -184,7 +185,7 @@ export default async function KbBlockPage({ params, searchParams }: { params: Pr
                   случайное сохранение сделало бы его автором текста и сняло бы право утверждать. */}
               {draft?.doc && reviews.get(locale)?.review?.versionId && (!canWrite || reviews.get(locale)!.mine) && (
                 <div className="flex flex-col gap-2" data-testid={`block-draft-view-${locale}`}>
-                  <h3 className="font-semibold">{r('review.draftView', { number: draft.number })}</h3>
+                  <SectionTitle as="h3" size="sub">{r('review.draftView', { number: draft.number })}</SectionTitle>
                   <p className="text-sm text-secondary-foreground">{r('review.draftViewHint')}</p>
                   <Card className="p-4" lang={locale}>
                     <DocView doc={draft.doc} labels={viewLabels} imageSrc={() => ''} />
@@ -223,7 +224,7 @@ export default async function KbBlockPage({ params, searchParams }: { params: Pr
             {r('usages.title')}
           </SectionTitle>
           {block.usageList.length === 0 ? (
-            <p className="text-sm text-secondary-foreground">{r('usages.empty')}</p>
+            <EmptyState size="compact" text={r('usages.empty')} />
           ) : (
             <ul className="flex flex-col gap-1 text-sm">
               {block.usageList.map((usage) => (

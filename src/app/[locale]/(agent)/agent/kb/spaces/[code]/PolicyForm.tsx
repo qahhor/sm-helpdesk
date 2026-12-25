@@ -13,6 +13,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { savePolicyAction } from '../actions';
 import { SectionTitle } from '@/ui/components/typography';
 import { Checkbox } from '@/ui/components/checkbox';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 
 // Правило согласования пространства (веха K2, задача 7; KB-43, ТЗ 18.5; решения 5 и 19 плана K2, решения 0210 и 0214):
 // число шагов, самопубликация, роли последнего шага (final_roles) и письма о согласовании (notify_email). Меняет
@@ -58,7 +59,7 @@ export async function PolicyForm({ detail, result, reauth }: { detail: SpaceDeta
             <input type="hidden" name="code" value={detail.code} />
             <ChoiceGroup look="tiles" name="preset" legend={p('preset')} defaultValue={preset} options={presets.map((value) => ({ value, label: p(`presets.${value}.title`), hint: p(`presets.${value}.hint`) }))} />
             <details open={preset === 'custom'} className="rounded-control border border-border px-3" data-testid="policy-custom">
-              <summary className="flex min-h-control cursor-pointer items-center rounded-control text-sm font-medium text-link outline-none focus-visible:ring-2 focus-visible:ring-ring">{p('customize')}</summary>
+              <DisclosureSummary className="text-sm font-medium text-link">{p('customize')}</DisclosureSummary>
               <div className="flex flex-col gap-4 pb-3">
             <div className="flex flex-col gap-1">
               <Label htmlFor="policy-steps">{p('steps')}</Label>

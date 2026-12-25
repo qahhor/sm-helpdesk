@@ -33,6 +33,8 @@ export { HELP_SITE_ACCENTS, HELP_SITE_CODE_PATTERN, type HelpSiteAccent, SITE_FO
 // План HDK2, К22: задержка и предел длины подсказки, общие для экрана обращения и сервера подсказки.
 export { SUGGEST_DEBOUNCE_MS, SUGGEST_QUERY_MAX } from '../pref';
 
+// План HDK3, Ж3: курсор списков в адресе страницы.
+export { listCursorParam } from '../list-cursor';
 export { KB_DAY_TIME_ZONE, FOLLOW_UP_WORKING_DAYS } from '../pref';
 export { followUpDueDate, localDate, type WorkDays } from '../freshness';
 export { applyPolicyPreset, POLICY_PRESETS, policyPresetOf } from '../policy-preset';

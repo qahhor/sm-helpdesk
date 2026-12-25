@@ -6,7 +6,7 @@ import { Button } from '@/ui/components/button';
 import { Select } from '@/ui/components/select';
 
 type Status = 'idle' | 'submitting' | 'queued' | 'running' | 'ready' | 'failed' | 'expired' | 'unavailable' | 'limited';
-type Labels = Record<Exclude<Status, 'idle' | 'ready'> | 'format' | 'start' | 'download' | 'refresh', string>;
+type Labels = Record<Exclude<Status, 'idle'> | 'format' | 'start' | 'download' | 'refresh', string>;
 
 export function ExportControls({ target, number, locale, labels }: {
   target: 'article' | 'section'; number: number; locale: Locale; labels: Labels;
@@ -51,7 +51,9 @@ export function ExportControls({ target, number, locale, labels }: {
     return () => { controller.abort(); clearTimeout(timer); };
   }, [jobId, refresh]);
 
+  const busy = status === 'queued' || status === 'submitting' || status === 'running';
   async function start() {
+    if (busy) return;
     setJobId('');
     setStatus('submitting');
     try {
@@ -72,7 +74,6 @@ export function ExportControls({ target, number, locale, labels }: {
     }
   }
 
-  const busy = status === 'queued' || status === 'submitting' || status === 'running';
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label htmlFor={selectId} className="text-sm font-medium">{labels.format}</label>
@@ -82,9 +83,10 @@ export function ExportControls({ target, number, locale, labels }: {
         <option value="docx">DOCX</option>
         <option value="markdown">Markdown</option>
       </Select>
-      <Button type="button" variant="secondary" disabled={busy} onClick={start}>{labels.start}</Button>
+      {/* Кнопка не выключается: фокус остаётся на ней, пока файл готовится (HDK2, У23). */}
+      <Button type="button" variant="secondary" aria-busy={busy} aria-disabled={busy || undefined} onClick={start}>{labels.start}</Button>
       <span role="status" className="text-sm">
-        {status === 'ready' ? <a href={`/api/kb/exports/${jobId}/download`} download className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">{labels.download}</a>
+        {status === 'ready' ? <>{labels.ready} <a href={`/api/kb/exports/${jobId}/download`} download className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">{labels.download}</a></>
           : status !== 'idle' && labels[status]}
       </span>
       {status === 'unavailable' && <Button type="button" variant="secondary" onClick={() => { setStatus('queued'); setRefresh((v) => v + 1); }}>{labels.refresh}</Button>}

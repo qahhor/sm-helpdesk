@@ -48,7 +48,7 @@ export async function PropertiesPanel({ number, locale, place, tags, exportable,
         <form id="kb-archive" tabIndex={-1} action={archiveAction} className="flex scroll-mt-header flex-wrap items-center gap-3 rounded-control border border-border bg-card p-4" data-testid="solution-archive">
           <input type="hidden" name="number" value={number} />
           <div className="min-w-0 flex-1 basis-64 text-sm">
-            <h2 className="flex items-center gap-2 font-semibold"><Archive className="size-4" aria-hidden />{t('settings.knowledge.desk.archive')}</h2>
+            <SectionTitle size="sub" className="flex items-center gap-2"><Archive className="size-4" aria-hidden />{t('settings.knowledge.desk.archive')}</SectionTitle>
             <p className="mt-1 text-secondary-foreground">{s('archive.hint')}</p>
           </div>
           {/* Снятие с портала необратимо для клиентов до новой публикации: первое нажатие только спрашивает. */}

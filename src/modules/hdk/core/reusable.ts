@@ -1,5 +1,7 @@
 import 'server-only';
 import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import type { ListCursor } from '../list-cursor';
+import { cursorTime, microsOf } from './list-page';
 import type { Tx } from '@/db/client';
 import { searchText } from '@/db/search';
 import type { Locale } from '@/i18n/locales';
@@ -46,7 +48,10 @@ export async function blocksTx(tx: Tx, filter: {
   ids?: readonly string[];
   forAudience?: KbAudience;
   terms?: { term: string; spaceIds: string[]; audiences: KbAudience[] }[];
-} = {}): Promise<BlockRow[]> {
+  /** Строки после курсора (план HDK3, Ж3). */
+  after?: ListCursor;
+  limit?: number;
+} = {}): Promise<(BlockRow & { micros: string })[]> {
   if (filter.ids && filter.ids.length === 0) return [];
   const where = [
     filter.spaceId ? eq(kbReusableBlocks.spaceId, filter.spaceId) : undefined,
@@ -58,13 +63,14 @@ export async function blocksTx(tx: Tx, filter: {
       spaceIds.length ? inArray(kbReusableBlocks.spaceId, spaceIds) : undefined,
       audiences.length ? inArray(kbReusableBlocks.audience, audiences) : undefined,
     )),
+    filter.after ? sql`(${kbReusableBlocks.modifiedOn}, ${kbReusableBlocks.blockId}) < (${cursorTime(filter.after)}, ${filter.after.key}::uuid)` : undefined,
   ];
   return tx
-    .select(blockColumns)
+    .select({ ...blockColumns, micros: microsOf(kbReusableBlocks.modifiedOn) })
     .from(kbReusableBlocks)
     .where(and(...where))
     .orderBy(desc(kbReusableBlocks.modifiedOn), desc(kbReusableBlocks.blockId))
-    .limit(REUSABLE_LIST_LIMIT);
+    .limit(filter.limit ?? REUSABLE_LIST_LIMIT);
 }
 
 export async function blockByIdTx(tx: Tx, blockId: string, opts: { lock?: boolean } = {}): Promise<BlockRow | null> {

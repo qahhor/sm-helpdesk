@@ -4,9 +4,9 @@ import { listQuery } from '@/lib/list-search';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { isLocale, LOCALES, type Locale } from '@/i18n/locales';
-import { KB_LIST_LIMIT, TRANSLATION_LIST_KINDS, type TranslationListKind } from '@/modules/hdk/api/constants';
+import { listCursorParam, TRANSLATION_LIST_KINDS, type TranslationListKind } from '@/modules/hdk/api/constants';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
-import { listTranslationWork } from '@/modules/hdk/api/translation-lists';
+import { translationWorkPage } from '@/modules/hdk/api/translation-lists';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 import { Card } from '@/ui/components/card';
@@ -16,6 +16,7 @@ import { SectionNav } from '@/ui/components/SectionNav';
 import { kbSectionNav } from '../section-nav';
 import { Select } from '@/ui/components/select';
 import { cn } from '@/ui/cn';
+import { CursorPages } from '../_flow/CursorPages';
 import { spaceName } from '../spaces/names';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { SubmitButton } from '@/ui/components/SubmitButton';
@@ -31,7 +32,7 @@ export const generateMetadata = localizedTitle('agent.kb.translations.title');
 const DEFAULT_SPACE = 'help';
 const ANY = 'any';
 
-type Query = { kind?: string; space?: string; lang?: string };
+type Query = { kind?: string; space?: string; lang?: string; after?: string };
 
 export default async function KbTranslationsPage({ searchParams }: { searchParams: Promise<Query> }) {
   const find = listQuery(await searchParams);
@@ -48,14 +49,15 @@ export default async function KbTranslationsPage({ searchParams }: { searchParam
   const requested = query.space ?? DEFAULT_SPACE;
   const spaceCode = requested === ANY ? null : (spaces.find((space) => space.code === requested)?.code ?? null);
   const lang = query.lang && isLocale(query.lang) ? query.lang : null;
-  const rows = await listTranslationWork(staff, { q:find, kind, ...(spaceCode ? { spaceCode } : {}), ...(lang ? { locale: lang } : {}) });
+  const after = listCursorParam(query.after, 'translation');
+  const { rows, next } = await translationWorkPage(staff, { ...(after ? { after } : {}), q:find, kind, ...(spaceCode ? { spaceCode } : {}), ...(lang ? { locale: lang } : {}) });
   const hrefFor = (next: TranslationListKind) => `/agent/kb/translations?kind=${next}&space=${spaceCode ?? ANY}${lang ? `&lang=${lang}` : ''}`;
 
   return (
     <>
       <PageHeader title={k('title')} breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: k('kb'), href: '/agent/kb' }, { label: k('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
       <SectionNav {...await kbSectionNav(staff, 'translations')}>
-        <SearchField q={find} name="find" total={rows.length} />
+        <SearchField q={find} name="find" {...(after || next ? {} : { total: rows.length })} />
         <div className="flex flex-col gap-4" data-testid="kb-translations" data-kind={kind}>
           <p className="max-w-prose text-secondary-foreground">{k('intro')}</p>
           <nav aria-label={k('kindsLabel')}>
@@ -104,7 +106,7 @@ export default async function KbTranslationsPage({ searchParams }: { searchParam
             </div>
           </form>
           <SectionTitle>
-            {k(`kinds.${kind}`)} <span className="text-sm font-normal text-secondary-foreground">{k('count', { count: rows.length })}</span>
+            {k(`kinds.${kind}`)} {!after && !next && <span className="text-sm font-normal text-secondary-foreground">{k('count', { count: rows.length })}</span>}
           </SectionTitle>
           {rows.length === 0 ? (
             <EmptyState size="compact" text={k(`empty.${kind}`)} />
@@ -128,7 +130,7 @@ export default async function KbTranslationsPage({ searchParams }: { searchParam
               </ul>
             </Card>
           )}
-          {rows.length >= KB_LIST_LIMIT && <p className="text-sm text-secondary-foreground">{k('limit', { count: KB_LIST_LIMIT })}</p>}
+          <CursorPages path="/agent/kb/translations" params={{ kind, space: spaceCode ?? ANY, lang, find }} after={after} next={next} />
         </div>
       </SectionNav>
     </>

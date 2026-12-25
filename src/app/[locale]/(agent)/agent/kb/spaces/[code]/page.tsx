@@ -22,8 +22,10 @@ import { DomainForm } from './DomainForm';
 import { HelpSiteForm } from './HelpSiteForm';
 import { LevelsTable } from './LevelsTable';
 import { PolicyForm } from './PolicyForm';
+import { RefocusMoved } from '../../_flow/RefocusMoved';
 import { SectionsTree } from './SectionsTree';
 import { SectionTitle } from '@/ui/components/typography';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 
 export const generateMetadata = localizedTitle('agent.kb.spaces.title');
 
@@ -40,7 +42,7 @@ const DONE = new Set(['spaceCreated', 'spaceSaved', 'levelSaved', 'memberSaved',
 const STAFF_AUDIENCES = ['internal', 'clients'] as const;
 const OPEN_AUDIENCES = ['internal', 'clients', 'public'] as const;
 
-export default async function KbSpacePage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ done?: string; error?: string; at?: string; policy?: string; site?: string; domain?: string }> }) {
+export default async function KbSpacePage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ done?: string; error?: string; at?: string; moved?: string; by?: string; policy?: string; site?: string; domain?: string }> }) {
   const staff = await requireStaffActor();
   const { code } = await params;
   if (!SPACE_CODE_PATTERN.test(code)) notFound();
@@ -50,7 +52,7 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
   const k = await getTranslations('agent.kb.spaces');
   const page = await getLocale();
   const locale: Locale = isLocale(page) ? page : 'ru';
-  const { done, error, at: atParam, policy, site: siteResult, domain: domainResult } = await searchParams;
+  const { done, error, at: atParam, moved, by, policy, site: siteResult, domain: domainResult } = await searchParams;
   const at: Area = (AREAS as readonly string[]).includes(atParam ?? '') ? (atParam as Area) : 'top';
   const directory = await listStaffDirectory(staff);
   const name = spaceName(detail.names, locale, detail.code);
@@ -77,6 +79,8 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
   // Новый ключ на каждый ответ сервера: тот же итог второй раз (два сохранения уровня подряд) снова получает фокус, иначе
   // сообщение осталось бы прежним элементом, а Next.js после перехода прокрутил бы страницу вверх.
   const noticeKey = randomUUID();
+  // После перестановки фокус остаётся на разделе, итог читается как описание кнопки (HDK2, У21).
+  const movedSection = done === 'sectionMoved' && at === 'sections' ? detail.sections.find((section) => section.sectionId === moved)?.sectionId : undefined;
   const noticeAt = (area: Area) =>
     notice && at === area ? (
       <FocusNotice key={noticeKey} className="scroll-mt-header" dropParams={['done', 'error']}>
@@ -119,7 +123,7 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
                 ))}
                 {/* Подпись базы: строка под названием на главной сайта и в списке баз (план HDK3, Д2). */}
                 <details open={Object.values(detail.descriptions).some(Boolean)}>
-                  <summary className="min-h-control cursor-pointer content-center text-sm text-link outline-none focus-visible:ring-2 focus-visible:ring-ring">{k('settings.description')}</summary>
+                  <DisclosureSummary className="text-sm text-link">{k('settings.description')}</DisclosureSummary>
                   <div className="flex flex-col gap-3 pt-1">
                     {(['ru', 'uz', 'en'] as const).map((lang) => (
                       <div key={lang} className="flex flex-col gap-1">
@@ -170,7 +174,12 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
         {!isDefault && <HelpSiteForm code={detail.code} isPublic={detail.maxAudience === 'public'} site={helpSite} result={siteResult} reauth={reauth} locale={locale} />}
         {helpSite && detail.maxAudience === 'public' && <DomainForm code={detail.code} site={helpSite} result={domainResult} reauth={reauth} />}
         <LevelsTable code={detail.code} roleLevels={detail.roleLevels} members={detail.members} staff={directory} levelsNotice={noticeAt('levels')} membersNotice={noticeAt('members')} />
-        <SectionsTree code={detail.code} sections={detail.sections} locale={locale} notice={noticeAt('sections')} />
+        <SectionsTree code={detail.code} sections={detail.sections} locale={locale} moved={movedSection} notice={movedSection ? (
+          <>
+            <div id="move-result">{notice}</div>
+            <RefocusMoved key={noticeKey} row={movedSection} action={by ?? ''} dropParams={['done', 'at', 'moved', 'by']} />
+          </>
+        ) : noticeAt('sections')} />
       </div>
     </>
   );

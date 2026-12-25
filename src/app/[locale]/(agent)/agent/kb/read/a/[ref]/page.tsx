@@ -19,6 +19,7 @@ import { docOutline, TOC_MIN_HEADINGS } from '@/ui/doc/outline';
 import { ArticleSummary } from '@/ui/reader/ArticleHeader';
 import { ArticlePager } from '@/ui/reader/ArticlePager';
 import { KbReadPage } from '../../_view/KbReadPage';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 
 export const generateMetadata = localizedTitle('agent.kb.read.title');
 
@@ -83,8 +84,8 @@ export default async function KbReadArticlePage({ params, searchParams }: { para
         {article.isMachine && <Alert tone="info" live={false}>{t('article.machine')}</Alert>}
         {article.isOutdated && <Alert tone="info" live={false}>{t('article.outdated')}</Alert>}
         {outline.length >= TOC_MIN_HEADINGS && (
-          <details className="rounded-card bg-card px-4 shadow-hairline">
-            <summary className="cursor-pointer rounded-control py-3 font-semibold text-link outline-none focus-visible:ring-2 focus-visible:ring-ring">{t('toc.label')}</summary>
+          <Card asChild className="px-4"><details>
+            <DisclosureSummary className="font-semibold text-link">{t('toc.label')}</DisclosureSummary>
             <ol lang={article.locale} className="divide-y divide-border pb-2">
               {outline.map((item) => (
                 <li key={item.id}>
@@ -92,7 +93,7 @@ export default async function KbReadArticlePage({ params, searchParams }: { para
                 </li>
               ))}
             </ol>
-          </details>
+          </details></Card>
         )}
         <Card>
           <CardContent className="pt-6 [&_h2]:scroll-mt-24 [&_h3]:scroll-mt-24" lang={article.locale}>

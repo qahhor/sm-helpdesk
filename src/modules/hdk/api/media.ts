@@ -8,6 +8,7 @@ import { RATE_RULES } from '@/modules/hdc/api/rate-rules';
 import { articleByNumberTx } from '../core/editor';
 import { cleanImageSize, finishScanTx } from '../core/files';
 import { createMediaTx, deleteMediaTx, duplicateMediaTx, listMediaTx, markReplacedTx, mediaByIdTx, type MediaRow, updateMediaMetaTx } from '../core/media';
+import { cursorOrThrow, pageOf } from '../core/list-page';
 import { recognizeStored, saveOcrTx } from '../core/ocr';
 import { levelTx, spaceByCodeTx, spacesTx } from '../core/spaces';
 import { stripInvisible } from '../doc-rules';
@@ -82,6 +83,7 @@ const listInput = z.strictObject({
   mediaId: mediaId.optional(),
   spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
   query: z.string().trim().max(100).optional(),
+  after: z.string().max(100).optional(),
 });
 const replaceInput = z.strictObject({ mediaId, replacementId: mediaId });
 
@@ -106,24 +108,31 @@ export type MediaItem = {
 const altOf = (alt: { ru?: string | undefined; uz?: string | undefined; en?: string | undefined }): MediaAlt =>
   Object.fromEntries(Object.entries(alt).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '')) as MediaAlt;
 
-/** Медиатека: изображения видимых пространств и видимых статей, фильтр по пространству и по имени или описанию. */
+/** Медиатека, первая страница: изображения видимых пространств и видимых статей, фильтр по пространству и по имени или описанию. */
 export async function listMedia(ctx: StaffContext, input: unknown = {}): Promise<MediaItem[]> {
+  return (await mediaPage(ctx, input)).rows;
+}
+
+/** Страница медиатеки после курсора after (план HDK3, Ж3); next: курсор следующей или null. */
+export async function mediaPage(ctx: StaffContext, input: unknown = {}): Promise<{ rows: MediaItem[]; next: string | null }> {
   const me = requireStaff(ctx);
   const data = parseOrThrow(listInput, input);
+  const after = cursorOrThrow(data.after, 'uuid');
   return withActor(ctx.actor, async (tx) => {
     const spaces = await spacesTx(tx);
     const space = data.spaceCode ? spaces.find((row) => row.code === data.spaceCode) : undefined;
-    if (data.spaceCode && !space) return [];
+    if (data.spaceCode && !space) return { rows: [], next: null };
     const levels = new Map<string, number>();
     for (const row of spaces) levels.set(row.spaceId, await levelTx(tx, row.spaceId));
     const codes = new Map(spaces.map((row) => [row.spaceId, row.code]));
-    const rows = await listMediaTx(tx, {
+    const { rows, next } = pageOf(await listMediaTx(tx, {
       mediaId: data.mediaId,
       spaceId: space?.spaceId,
       query: data.query || undefined,
-      limit: MEDIA_LIST_LIMIT,
-    });
-    return rows.map((row) => {
+      after,
+      limit: MEDIA_LIST_LIMIT + 1,
+    }), MEDIA_LIST_LIMIT, (row) => row.mediaId);
+    return { next, rows: rows.map((row) => {
       const level = levels.get(row.spaceId) ?? 0;
       return {
         mediaId: row.mediaId,
@@ -141,7 +150,7 @@ export async function listMedia(ctx: StaffContext, input: unknown = {}): Promise
         canEdit: level >= KB_LEVELS.author,
         canDelete: row.articles === 0 && (level >= KB_LEVELS.manager || (level >= KB_LEVELS.author && row.createdBy === me)),
       };
-    });
+    }) };
   });
 }
 

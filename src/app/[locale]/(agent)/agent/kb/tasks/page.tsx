@@ -1,11 +1,11 @@
-import { ArrowRight, CalendarClock, Check, ChevronDown, FileCheck2, FilePenLine, Flag, Languages, ListChecks, MessageCircle, PanelsTopLeft, Send, Undo2 } from 'lucide-react';
+import { ArrowRight, CalendarClock, Check, FileCheck2, FilePenLine, Flag, Languages, ListChecks, MessageCircle, PanelsTopLeft, Send, Undo2 } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { ATTENTION_LIST_MAX, listAttention } from '@/modules/hdk/api/attention';
 import { listPendingComments } from '@/modules/hdk/api/comments';
-import { KB_LEVELS, TASKS_GROUP_LIMIT } from '@/modules/hdk/api/constants';
+import { COMMENTS_PAGE_LIMIT, KB_LEVELS, TASKS_GROUP_LIMIT } from '@/modules/hdk/api/constants';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { blockNoticePath } from '@/modules/hdk/api/reusable-reviews';
 import { myTasks } from '@/modules/hdk/api/tasks';
@@ -25,6 +25,7 @@ import { kbSectionNav } from '../section-nav';
 import { confirmVerifiedAction } from './actions';
 import { buildInbox, type Entry, groups, type Query, readFilters, taskHref } from './inbox';
 import { TaskFilters } from './TaskFilters';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 
 export const generateMetadata = localizedTitle('agent.kb.tasks.title');
 
@@ -157,7 +158,7 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
             {comments.length > 0 && (
               <section data-group="comments" className="flex items-center gap-2 text-sm">
                 <Link href="/agent/kb/comments" className={link}>{c('tasks.open')}</Link>
-                <span className="tabular-nums">{comments.length}</span>
+                <span className="tabular-nums">{comments.length}{comments.length >= COMMENTS_PAGE_LIMIT && '+'}</span>
               </section>
             )}
             {attention !== null && (
@@ -168,10 +169,8 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
             )}
             <Link href="/agent/kb/translations" className={link}>{tr('openLists')}</Link>
           </div>
-          <details className="group text-sm text-secondary-foreground">
-            <summary className="inline-flex min-h-control-small cursor-pointer items-center gap-1 font-medium hover:underline">
-              {desk('rule')}<ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
-            </summary>
+          <details className="text-sm text-secondary-foreground">
+            <DisclosureSummary className="w-fit font-medium hover:underline">{desk('rule')}</DisclosureSummary>
             <p className="max-w-prose py-2">{desk('help')}</p>
           </details>
         </div>

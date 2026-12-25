@@ -175,13 +175,20 @@ const saveSectionInput = z.strictObject({
   names,
   descriptions: z.strictObject({ ru: sectionDescription.optional(), uz: sectionDescription.optional(), en: sectionDescription.optional() }).optional(),
 });
+const MOVE_POSITION_MAX = 10_000;
+/** Место в списке с 1; число больше длины списка значит последнее место (план HDK3, Ж3; HDK2 У21). */
+const position = z.int().min(1).max(MOVE_POSITION_MAX);
 const moveSectionInput = z.union([
   z.strictObject({ sectionId: z.uuid(), direction: z.enum(['up', 'down']) }),
+  z.strictObject({ sectionId: z.uuid(), position }),
   z.strictObject({ sectionId: z.uuid(), parentId: z.uuid().nullable() }),
 ]);
 const sectionInput = z.strictObject({ sectionId: z.uuid() });
 const sectionArticlesInput = z.strictObject({ code, number: z.int().positive(), locale: z.enum(LOCALES).optional() });
-const moveArticleInput = z.strictObject({ number: z.int().positive(), direction: z.enum(['up', 'down']), locale: z.enum(LOCALES).optional() });
+const moveArticleInput = z.union([
+  z.strictObject({ number: z.int().positive(), direction: z.enum(['up', 'down']), locale: z.enum(LOCALES).optional() }),
+  z.strictObject({ number: z.int().positive(), position, locale: z.enum(LOCALES).optional() }),
+]);
 
 /** Пространство по коду с уровнем актора; не видно: не найдено. Нужен уровень min, иначе нет прав. */
 async function spaceAtTx(tx: Tx, spaceCode: string, min: number): Promise<SpaceRow> {
@@ -498,8 +505,8 @@ export async function moveSection(ctx: StaffContext, input: unknown): Promise<vo
       const section = await sectionByIdTx(tx, data.sectionId);
       if (!section) throw new HdkError('not_found');
       if ((await levelTx(tx, section.spaceId)) < KB_LEVEL_MAX) throw new HdkError('forbidden');
-      let moved: boolean;
-      if ('direction' in data) moved = await shiftSectionTx(tx, section, data.direction);
+      let moved: number | boolean | null;
+      if (!('parentId' in data)) moved = await shiftSectionTx(tx, section, 'direction' in data ? data.direction : data.position);
       else {
         // Под новым родителем название раздела должно быть свободно, как при сохранении.
         await lockSectionNamesTx(tx, section.spaceId);
@@ -512,7 +519,7 @@ export async function moveSection(ctx: StaffContext, input: unknown): Promise<vo
         action: 'kb.section_moved',
         objectType: 'kb_section',
         objectId: section.sectionId,
-        diff: { number: section.number, ...('direction' in data ? { direction: data.direction } : { from: section.parentId, to: data.parentId }) },
+        diff: { number: section.number, ...('direction' in data ? { direction: data.direction } : 'position' in data ? { position: Number(moved) } : { from: section.parentId, to: data.parentId }) },
       });
     });
   } catch (error) {
@@ -559,8 +566,9 @@ export async function moveArticle(ctx: StaffContext, input: unknown): Promise<vo
       if (!article?.sectionId || article.status !== 'active' || !(READER_TYPES as readonly string[]).includes(article.type)) throw new HdkError('not_found');
       if ((await levelTx(tx, article.spaceId)) < KB_LEVEL_MAX) throw new HdkError('forbidden');
       const sectionId = article.sectionId;
-      if (!(await shiftArticleTx(tx, { spaceId: article.spaceId, sectionId }, article.articleId, data.direction, data.locale ?? 'ru'))) return;
-      await writeAudit(tx, { action: 'kb.article_moved', objectType: 'article', objectId: article.articleId, diff: { number: data.number, sectionId, direction: data.direction } });
+      const place = await shiftArticleTx(tx, { spaceId: article.spaceId, sectionId }, article.articleId, 'direction' in data ? data.direction : data.position, data.locale ?? 'ru');
+      if (place === null) return;
+      await writeAudit(tx, { action: 'kb.article_moved', objectType: 'article', objectId: article.articleId, diff: { number: data.number, sectionId, ...('direction' in data ? { direction: data.direction } : { position: place }) } });
     });
   } catch (error) {
     if (error instanceof HdkError) throw error;

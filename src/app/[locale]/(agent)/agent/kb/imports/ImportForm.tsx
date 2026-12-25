@@ -6,6 +6,7 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { FileInput } from '@/ui/kb/FileInput';
 
 // План HDK3, А7: файл или страницы сайта в выбранный раздел. Вид файла (Word, Markdown, Notion, OpenAPI) сервер узнаёт
 // по имени.
@@ -65,7 +66,7 @@ export function ImportForm({ labels, locale, spaces, initial, children }: {
       ) : (
         <div className="flex flex-col gap-1">
           <Label htmlFor="import-upload">{labels.upload}</Label>
-          <input key={source} id="import-upload" name="upload" type="file" accept={ACCEPT} required />
+          <FileInput key={source} id="import-upload" name="upload" accept={ACCEPT} required />
         </div>
       )}
       <SubmitButton variant="primary" className="self-start" disabled={pending}>{pending ? labels.starting : labels.start}</SubmitButton>

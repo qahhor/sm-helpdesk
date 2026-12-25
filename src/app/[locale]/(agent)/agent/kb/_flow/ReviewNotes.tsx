@@ -4,6 +4,7 @@ import { Card, CardContent } from '@/ui/components/card';
 import { CommentThread } from '../review/[number]/CommentThread';
 import { SectionTitle } from '@/ui/components/typography';
 import { KB_LEVELS } from '@/modules/hdk/api/constants';
+import { EmptyState } from '@/ui/components/EmptyState';
 
 // Панель "ЗАМЕЧАНИЯ РЕЦЕНЗЕНТА" (веха K2, задача 7; ТЗ 18.9 строки 4537-4559, UX-W-14; решение 0214): открытые замечания
 // сверху, у каждого абзац по номеру или "Абзац удалён", ответить и закрыть по одному. На странице рецензии показывает
@@ -43,7 +44,7 @@ export async function ReviewNotes({
       <Card>
         <CardContent className="flex flex-col gap-3 pt-6">
           {comments.length === 0 ? (
-            <p className="text-sm text-secondary-foreground">{r('empty')}</p>
+            <EmptyState size="compact" text={r('empty')} />
           ) : (
             comments.map((comment) => (
               <CommentThread

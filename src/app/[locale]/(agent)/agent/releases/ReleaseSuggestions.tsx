@@ -7,6 +7,8 @@ import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { requestReleaseItemsAction, releaseSuggestionAction } from './actions';
 import type { ReleaseEditorLabels } from './ReleaseForm';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
+import { Card } from '@/ui/components/card';
 
 export type ReleaseSources = {
   ideas: { number: number; title: string }[];
@@ -61,8 +63,8 @@ export function ReleaseSuggestions({ sources, locale, labels, onItems }: {
   }
 
   return (
-    <details className="rounded-card border border-border bg-card p-4">
-      <summary className="cursor-pointer font-semibold">{labels.title}</summary>
+    <Card asChild className="p-4"><details>
+      <DisclosureSummary className="font-semibold">{labels.title}</DisclosureSummary>
       <div className="mt-3 flex flex-col gap-3">
         <p className="text-sm text-secondary-foreground">{labels.hint}</p>
         <fieldset disabled={pending} className="flex max-h-64 min-w-0 flex-col gap-2 overflow-y-auto">
@@ -85,6 +87,6 @@ export function ReleaseSuggestions({ sources, locale, labels, onItems }: {
           <Button type="button" variant="secondary" className="self-start" onClick={() => { onItems(items); setItems([]); }}>{labels.use}</Button>
         </>}
       </div>
-    </details>
+    </details></Card>
   );
 }

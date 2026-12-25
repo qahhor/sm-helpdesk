@@ -5,9 +5,9 @@ import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { isLocale, type Locale, LOCALES } from '@/i18n/locales';
-import { KB_LEVELS } from '@/modules/hdk/api/constants';
+import { KB_LEVELS, listCursorParam } from '@/modules/hdk/api/constants';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
-import { listMedia } from '@/modules/hdk/api/media';
+import { mediaPage } from '@/modules/hdk/api/media';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 
@@ -19,6 +19,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SectionNav } from '@/ui/components/SectionNav';
 import { kbSectionNav } from '../section-nav';
 import { Select } from '@/ui/components/select';
+import { CursorPages } from '../_flow/CursorPages';
 import { spaceName } from '../spaces/names';
 import { MediaGrid } from './MediaGrid';
 import { MediaUpload } from './MediaUpload';
@@ -33,7 +34,7 @@ export const generateMetadata = localizedTitle('agent.kb.media.title');
 const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'conflict']);
 const DONE = new Set(['saved', 'deleted']);
 
-export default async function KbMediaPage({ searchParams }: { searchParams: Promise<{ space?: string; mediaId?: string; q?: string; done?: string; error?: string }> }) {
+export default async function KbMediaPage({ searchParams }: { searchParams: Promise<{ space?: string; mediaId?: string; q?: string; after?: string; done?: string; error?: string }> }) {
   const staff = await requireStaffActor();
   const spaces = await visibleSections(staff);
   if (!spaces.some((space) => space.level >= KB_LEVELS.reader)) notFound();
@@ -41,7 +42,8 @@ export default async function KbMediaPage({ searchParams }: { searchParams: Prom
   const spaceCode = spaces.some((space) => space.code === params.space) ? params.space : undefined;
   const query = (params.q ?? '').trim().slice(0, 100);
   const focus = z.uuid().safeParse(params.mediaId).data;
-  const items = await listMedia(staff, { ...(focus ? { mediaId: focus } : {}), ...(spaceCode ? { spaceCode } : {}), ...(query ? { query } : {}) });
+  const after = listCursorParam(params.after, 'uuid');
+  const { rows: items, next } = await mediaPage(staff, { ...(after ? { after } : {}), ...(focus ? { mediaId: focus } : {}), ...(spaceCode ? { spaceCode } : {}), ...(query ? { query } : {}) });
   const t = await getTranslations('agent');
   const m = await getTranslations('agent.kb.media');
   const o = await getTranslations('agent.kb.ocr');
@@ -120,6 +122,7 @@ export default async function KbMediaPage({ searchParams }: { searchParams: Prom
               locales={LOCALES}
             />
           )}
+          <CursorPages path="/agent/kb/media" params={{ space: spaceCode, q: query }} after={after} next={next} />
           {writable.length > 0 && (
             <MediaUpload
               spaces={writable}

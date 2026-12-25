@@ -9,6 +9,7 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { listMediaAction } from '../../../../kb/media/actions';
 import { type PickerState, pickerState } from './media-picker-state';
+import { SectionTitle } from '@/ui/components/typography';
 
 // Выбор изображения из медиатеки в окне снимка (веха K1, задача 4; KB-41): одно изображение вставляется во многие
 // статьи без повторной загрузки. Показываются проверенные изображения, видимые сотруднику; описание на языке статьи
@@ -44,9 +45,9 @@ export function MediaPicker({ labels, locale, onPick }: { labels: MediaPickerLab
   const base = `/${pathname.split('/')[1] ?? ''}/agent/kb/media`;
   return (
     <section aria-labelledby="media-picker-title" className="flex flex-col gap-3" data-testid="media-picker">
-      <h3 id="media-picker-title" className="font-semibold">
+      <SectionTitle as="h3" size="sub" id="media-picker-title">
         {labels.title}
-      </h3>
+      </SectionTitle>
       <div className="flex flex-col gap-1">
         <Label htmlFor="media-picker-search">{labels.search}</Label>
         <Input id="media-picker-search" type="search" value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} autoComplete="off" />

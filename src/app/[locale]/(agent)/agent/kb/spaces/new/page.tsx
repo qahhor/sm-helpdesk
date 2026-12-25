@@ -13,6 +13,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { KeptForm } from '../../_flow/KeptForm';
 import { createSpaceAction } from '../actions';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 
 export const generateMetadata = localizedTitle('agent.kb.spaces.create.title');
 
@@ -51,7 +52,7 @@ export default async function NewKnowledgeBasePage({ searchParams }: { searchPar
         <Step number={1} title={n('steps.name')}>
           <Input id="base-name" name="name_ru" aria-label={n('steps.name')} required maxLength={SPACE_NAME_MAX} autoComplete="off" lang="ru" autoFocus />
           <details>
-            <summary className="min-h-control cursor-pointer content-center text-sm text-link outline-none focus-visible:ring-2 focus-visible:ring-ring">{n('otherLanguages')}</summary>
+            <DisclosureSummary className="text-sm text-link">{n('otherLanguages')}</DisclosureSummary>
             <div className="flex flex-col gap-3 pt-1">
               {(['uz', 'en'] as const).map((lang) => (
                 <div key={lang} className="flex flex-col gap-1">

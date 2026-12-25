@@ -49,9 +49,9 @@ export async function FlowBar({ data, reviewers, back, canPublishNow = false }: 
 
         {data.canSubmit && (
           <form action={submitForReviewAction} className="flex flex-col gap-2" aria-labelledby="flow-submit-title">
-            <h3 id="flow-submit-title" className="font-semibold">
+            <SectionTitle as="h3" size="sub" id="flow-submit-title">
               {f('submit.title')}
-            </h3>
+            </SectionTitle>
             {ref}
             {back !== 'editor' && <input type="hidden" name="revision" value={data.version.revision} />}
             {reviewers.length === 0 ? (
@@ -84,9 +84,9 @@ export async function FlowBar({ data, reviewers, back, canPublishNow = false }: 
 
         {data.canPublish && (
           <form action={publishApprovedAction} className="flex flex-col gap-2" aria-labelledby="flow-publish-title">
-            <h3 id="flow-publish-title" className="font-semibold">
+            <SectionTitle as="h3" size="sub" id="flow-publish-title">
               {f('publish.title')}
-            </h3>
+            </SectionTitle>
             <p className="text-sm text-secondary-foreground">{f('publish.hint')}</p>
             {ref}
             <input type="hidden" name="revision" value={data.version.revision} />

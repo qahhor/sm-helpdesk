@@ -2,6 +2,7 @@
 
 import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
 import { SECTION_DESCRIPTION_MAX, SPACE_NAME_MAX } from '@/modules/hdk/api/constants';
+import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
@@ -26,6 +27,7 @@ export type SectionTreeLabels = {
   root: string;
   rename: string;
   move: string;
+  place: string;
   nameIn: Record<(typeof LANGS)[number], string>;
   /** Описание раздела по языкам (план IMP2, решение 10): под названием в открытой справке и в описании для поисковиков. */
   descriptionIn: Record<(typeof LANGS)[number], string>;
@@ -47,6 +49,7 @@ export function SectionEditPanel({
   descriptions,
   summary,
   parentLabel,
+  place,
 }: {
   sectionId: string;
   parentId: string | null;
@@ -54,6 +57,8 @@ export function SectionEditPanel({
   descriptions: Names;
   summary: string;
   parentLabel: string;
+  /** Место среди соседей: сразу на нужное, без десятка нажатий "Выше" (HDK2, У21). */
+  place: { index: number; count: number; label: string; set: string };
 }) {
   const tree = useContext(SectionTreeContext);
   const [open, setOpen] = useState(false);
@@ -67,7 +72,7 @@ export function SectionEditPanel({
   );
   return (
     <details className="mt-1 ps-3" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer text-sm text-link">{summary}</summary>
+      <DisclosureSummary className="text-sm text-link">{summary}</DisclosureSummary>
       {open && (
         <div className="mt-2 flex flex-col gap-3">
           <KeptForm action={saveSectionAction} errors={labels.errors} className="flex flex-wrap items-end gap-2">
@@ -126,6 +131,18 @@ export function SectionEditPanel({
               {labels.move}
             </SubmitButton>
           </form>
+          {place.count > 2 && (
+            <form action={moveSectionAction} className="flex flex-wrap items-end gap-2">
+              {hidden}
+              <div className="flex flex-col gap-1">
+                <Label htmlFor={`place-${sectionId}`}>{place.label}</Label>
+                <Input id={`place-${sectionId}`} type="number" name="position" required min={1} max={place.count} key={place.index} defaultValue={place.index + 1} className="w-20 tabular-nums" />
+              </div>
+              <SubmitButton variant="secondary" size="small" data-move={`${sectionId}:place`} aria-label={place.set}>
+                {labels.place}
+              </SubmitButton>
+            </form>
+          )}
         </div>
       )}
     </details>

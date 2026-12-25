@@ -35,7 +35,9 @@
     "allModules": "All modules",
     "filterKind": "Type of change",
     "filterModule": "Module",
-    "noMatch": "No releases match this filter."
+    "noMatch": "No releases match this filter.",
+    "subscribedNow": "Release emails are on.",
+    "unsubscribedNow": "Release emails are off."
   },
   "ReleasePublication": {
     "audienceConflict": "Remove client ideas from this internal release or change its audience.",
@@ -12157,7 +12159,10 @@
           "empty": "The section has no articles yet.",
           "unpublished": "Not published",
           "untitled": "Untitled article",
-          "back": "Back to the space"
+          "back": "Back to the space",
+          "placeOf": "Position: {name}",
+          "placeSet": "Set position: {name}",
+          "place": "Set"
         },
         "done": {
           "spaceCreated": "The space is created.",
@@ -13311,12 +13316,14 @@
           "conflict": "A decision on this comment has already been made.",
           "invalid_input": "Check the reason: up to {max} characters."
         },
-        "limit": "The first {count} are shown.",
         "tasks": {
           "title": "Client comments awaiting review",
           "empty": "No comments awaiting review.",
           "open": "Open the comment queue"
-        }
+        },
+        "rejectQuestion": "Decline the comment?",
+        "rejectConfirm": "Yes, decline",
+        "cancel": "Cancel"
       },
       "translations": {
         "kb": "Knowledge base",
@@ -13343,7 +13350,6 @@
         "untitled": "Untitled",
         "row": "Language: {language} · original, version {version}",
         "changedBlocks": "{count, plural, one {# block changed} other {# blocks changed}}",
-        "limit": "The first {count} are shown. Narrow the filters.",
         "openLists": "All translation lists",
         "task": "Translation",
         "side": {
@@ -15428,7 +15434,8 @@
       "unavailable": "Could not retrieve the file status.",
       "limited": "Too many files in progress. Wait for them to finish and try again.",
       "download": "Download file",
-      "refresh": "Refresh status"
+      "refresh": "Refresh status",
+      "ready": "The file is ready."
     },
     "brand": "Help",
     "meta": {

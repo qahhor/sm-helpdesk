@@ -4,6 +4,7 @@ import type { Locale } from '@/i18n/locales';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { clientHelpHome, clientHelpLatest, helpArticlePath, helpSectionPath } from '@/modules/hdk/api/reader';
 import { clientChatEnabled, requireClientActor } from '@/modules/hdu/api';
+import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PageTitle, SectionTitle } from '@/ui/components/typography';
 import { searchBoxLabels } from '@/ui/kb/labels';
@@ -29,7 +30,7 @@ export default async function HelpHomePage() {
   const spaces = home.spaces.filter((space) => space.sections.length > 0);
   return (
     <HelpColumns aside={<><HelpSupport chat={chat} /><HelpLinks /></>}>
-      <section className="flex flex-col gap-4 rounded-card bg-card p-4 shadow-hairline tablet:p-6" data-testid="reader-hero">
+      <Card asChild className="flex flex-col gap-4 p-4 tablet:p-6"><section data-testid="reader-hero">
         <div className="flex items-center gap-3">
           <span className="inline-flex size-section-head-icon shrink-0 items-center justify-center rounded-card bg-selected text-primary">
             <BookOpen aria-hidden className="size-6" />
@@ -42,7 +43,7 @@ export default async function HelpHomePage() {
         <SearchSlot>
           <SearchBox labels={{ ...labels, placeholder: th('placeholder') }} hero />
         </SearchSlot>
-      </section>
+      </section></Card>
       {spaces.length === 0 && latest.length === 0 && (
         <EmptyState title={t('home.empty.title')} text={t('home.empty.text')} />
       )}

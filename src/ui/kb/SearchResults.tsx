@@ -242,7 +242,7 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
             </p>
           )}
           {slot === 'waiting' && (
-            <section aria-labelledby={waitingTitle} className={ANSWER_CARD_CLASS}>
+            <Card asChild className={ANSWER_CARD_CLASS}><section aria-labelledby={waitingTitle}>
               <AnswerHead labels={cardLabels} pending titleId={waitingTitle} />
               <div className={cn(ANSWER_BODY_CLASS, ANSWER_PAD)} data-testid="kb-answer-body">
                 <div className="flex flex-col gap-3" data-testid="kb-answer-waiting">
@@ -253,7 +253,7 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
               {/* Строки источника и оценки готового ответа: место занято заранее, список ниже не сдвигается. */}
               <div className="min-h-target" aria-hidden />
               <div className="min-h-target" aria-hidden />
-            </section>
+            </section></Card>
           )}
           {slot === 'missing' && (
             <Card asChild className="flex min-h-target items-center px-4 py-2 text-sm text-secondary-foreground">
@@ -271,7 +271,7 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
             </p></Card>
           )}
           {slot === 'clarify' && answer.state === 'clarify' && labels.clarify && (
-            <section aria-labelledby="kb-clarify-title" className={cn(ANSWER_CARD_CLASS, ANSWER_PAD, 'flex flex-col gap-3')} data-testid="kb-answer-clarify">
+            <Card asChild className={cn(ANSWER_CARD_CLASS, ANSWER_PAD)}><section aria-labelledby="kb-clarify-title" data-testid="kb-answer-clarify">
               <SectionTitle size="sub" id="kb-clarify-title">
                 {labels.clarify.title}
               </SectionTitle>
@@ -286,7 +286,7 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
                 ))}
               </ul>
               <p className="text-sm text-secondary-foreground">{labels.clarify.hint}</p>
-            </section>
+            </section></Card>
           )}
           {slot === 'answered' && answer.state === 'answered' && (
             <AnswerCard

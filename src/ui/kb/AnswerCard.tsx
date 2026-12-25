@@ -6,6 +6,7 @@ import { ANSWER_LEAD_IDS, type AnswerLeadId } from '@/modules/hdk/api/search-pat
 import { TezMark } from '@/ui/brand/TezMark';
 import { cn } from '@/ui/cn';
 import { Button } from '@/ui/components/button';
+import { Card } from '@/ui/components/card';
 import { TezCircle } from '@/ui/components/TezCircle';
 import { SectionLabel } from '@/ui/components/typography';
 import { DocView, type DocViewLabels } from '@/ui/doc/DocView';
@@ -43,10 +44,10 @@ export type AnswerCardLabels = {
 
 export type AnswerCardData = { leadId: AnswerLeadId; blocks: KbAnswerBlock[]; sources: KbCard[] };
 
-/** Рамка карточки ответа: её же берёт ожидание ответа на странице поиска, чтобы место не меняло размер. */
+/** Размеры карточки ответа поверх Card: их же берёт ожидание ответа на странице поиска, чтобы место не меняло размер. */
 // Вид по холсту (план U2, шаг U2-5г; метка П2): контур тенью, сверху полоса Теза на подложке выбора во всю ширину,
 // содержимое с полями по бокам (ANSWER_PAD), источник и оценка внизу за чертой.
-export const ANSWER_CARD_CLASS = 'flex flex-col gap-3 overflow-hidden rounded-card bg-card pb-4 shadow-hairline';
+export const ANSWER_CARD_CLASS = 'flex flex-col gap-3 overflow-hidden pb-4';
 /** Поля содержимого карточки по бокам: тело, источник, оценка, места ожидания. */
 export const ANSWER_PAD = 'px-4';
 /** Полоса заголовка: Тез 24 в круге с охранным полем. */
@@ -203,7 +204,7 @@ export function AnswerCard({
     </>
   );
   return (
-    <section aria-labelledby={titleId} className={ANSWER_CARD_CLASS} data-testid="kb-answer">
+    <Card asChild className={ANSWER_CARD_CLASS}><section aria-labelledby={titleId} data-testid="kb-answer">
       <AnswerHead labels={labels} titleId={titleId} />
       {clamp ? (
         <ClampedBody more={labels.more}>{body}</ClampedBody>
@@ -227,6 +228,6 @@ export function AnswerCard({
         </p>
       )}
       {rating && <div className={ANSWER_PAD}>{rating}</div>}
-    </section>
+    </section></Card>
   );
 }

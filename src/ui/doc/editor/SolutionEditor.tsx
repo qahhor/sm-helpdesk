@@ -44,6 +44,7 @@ import type { SolutionDoc } from '@/modules/hdk/api/doc';
 import type { GlossaryTerm } from '@/modules/hdk/api/glossary-rules';
 import { ARTICLE_LINK_MAX, CAPTION_MAX, CODE_LANGUAGES, CODE_TITLE_MAX, codeLanguageOf, docMeasures, isAllowedHref, parseVideoUrl, stripInvisible, VIDEO_PROVIDERS } from '@/modules/hdk/api/doc-rules';
 import { cn } from '@/ui/cn';
+import { Card } from '@/ui/components/card';
 import type { EditorBlockLabels } from './block-labels';
 import { BlockHandle } from './block-handle';
 import { fromEditorJson, toEditorJson } from './convert';
@@ -715,11 +716,11 @@ export function SolutionEditor({
     };
   }, [editor, exposeForTests]);
 
-  if (!editor) return <div className="min-h-row rounded-card border border-border bg-card" aria-busy="true" />;
+  if (!editor) return <Card className="min-h-row" aria-busy="true" />;
   const groups = stageOneTools(labels, actions);
   if (blocks) groups.splice(3, 0, blockTools(blocks, actions));
   return (
-    <div className="relative rounded-card border border-border bg-card">
+    <Card className="relative">
       {editable && <Toolbar editor={editor} labels={labels} groups={groups} />}
       {editable && glossary && glossary.terms.length > 0 && <GlossaryHint editor={editor} labels={glossary.labels} />}
       {/* Что вставка или кнопка не перенесли в документ: объявляется экранному чтению. */}
@@ -728,6 +729,6 @@ export function SolutionEditor({
       </p>
       <EditorContent editor={editor} />
       {editable && blocks && <SlashMenu editor={editor} items={items} labels={blocks} />}
-    </div>
+    </Card>
   );
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Locale } from '@/i18n/locales';
 import { PrintButton } from './PrintButton';
-import { PageTitle } from '@/ui/components/typography';
+import { PageTitle, SectionTitle } from '@/ui/components/typography';
 
 /**
  * Версия статьи для печати (веха K3, задача Г3; решение 15 плана K3): общая для открытой справки и кабинета, её же
@@ -54,9 +54,9 @@ export function PrintArticle({
       </header>
       {summary && (
         <section aria-labelledby={summaryId} className="flex flex-col gap-1 rounded-card border border-border p-4" lang={locale}>
-          <h2 id={summaryId} className="text-sm font-semibold text-secondary-foreground">
+          <SectionTitle size="sub" id={summaryId} className="text-secondary-foreground">
             {summaryLabel}
-          </h2>
+          </SectionTitle>
           <p className="wrap-anywhere">{summary}</p>
         </section>
       )}

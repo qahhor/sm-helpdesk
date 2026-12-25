@@ -5,14 +5,18 @@ import { expect, test } from 'vitest';
 // Веха U2, шаг U2-5г (docs/archive/plans/U2.md; решение 0385): поиск справки и ответ Теза по холсту "Smartup Hub" (экран search,
 // метки П1-П4). Место ответа фиксированной высоты остаётся (план KB1, решение 5).
 
-const { ANSWER_CARD_CLASS, AnswerHead } = await import('@/ui/kb/AnswerCard');
+const { AnswerCard, AnswerHead } = await import('@/ui/kb/AnswerCard');
 const { TezThinking } = await import('@/ui/kb/TezThinking');
 const html = (node: React.ReactNode) => renderToStaticMarkup(<>{node}</>);
 const labels = { title: 'Ответ', assistant: 'Тез · AI-ассистент', badge: 'подготовлен по статьям справки' };
 
 test('П2 карточка ответа: контур тенью, полоса Теза сверху на подложке выбора', () => {
-  expect(ANSWER_CARD_CLASS).toContain('shadow-hairline');
-  expect(ANSWER_CARD_CLASS).not.toContain('border ');
+  const view = { warning: '', info: '', step: '' } as never;
+  const block = { type: 'paragraph', attrs: { id: 'p1' }, content: [{ type: 'text', text: 'Откройте Кассу' }] } as never;
+  const card = html(<AnswerCard answer={{ leadId: 'steps', blocks: [{ article: null, block }], sources: [] }} labels={{ ...labels, more: '', leads: {} as never, source: '', summary: '', view }} articleHref={() => '#'} imageHref={() => ''} />);
+  const frame = /<section[^>]*class="([^"]*)"/.exec(card)?.[1] ?? '';
+  expect(frame).toContain('shadow-hairline');
+  expect(frame).not.toContain('border ');
   const out = html(<AnswerHead labels={labels} />);
   expect(out).toMatch(/data-testid="kb-answer-head" class="[^"]*bg-selected[^"]*"/);
   expect(out).toMatch(/data-tez-circle=""[^>]*class="[^"]*rounded-chip bg-card/);

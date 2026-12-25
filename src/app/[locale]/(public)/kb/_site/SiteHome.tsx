@@ -4,6 +4,7 @@ import { formatDate } from '@/i18n/format';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { absoluteUrl, publicArticlePath, type publicHelpSite, publicHost, publicPopular, publicReleasePath, publicReleases, publicReleasesPath, publicSectionPath, publicSitePath } from '@/modules/hdk/api/public';
 import { cn } from '@/ui/cn';
+import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PageTitle, SectionLabel } from '@/ui/components/typography';
 import { searchBoxLabels } from '@/ui/kb/labels';
@@ -52,9 +53,9 @@ export async function SiteHome({ locale, site: found }: { locale: Locale; site: 
         </SearchSlot>
       </section>
       {found.api && found.api.articles.length + found.api.sections.length > 0 ? (
-        <nav aria-label={t('api.nav')} className="rounded-card bg-card p-3 shadow-hairline">
+        <Card asChild className="p-3"><nav aria-label={t('api.nav')}>
           <ApiNavList tree={found.api} locale={locale} openAll={found.api.sections.reduce((sum, section) => sum + section.articles.length, 0) <= 40} hrefOf={(item) => publicArticlePath(locale, item.number, item.slug)} />
-        </nav>
+        </nav></Card>
       ) : !blocks.has('sections') ? null : sections.length === 0 ? (
         <EmptyState withTez tezPose="krylyaSlozheny" title={t('home.empty.title')} text={t('home.empty.text')} />
       ) : (
@@ -78,12 +79,12 @@ export async function SiteHome({ locale, site: found }: { locale: Locale; site: 
         />
       )}
       {blocks.has('ask') && (
-      <section aria-labelledby="site-home-ask" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-border bg-card p-4" data-testid="reader-home-ask" data-own-ask="">
+      <Card asChild className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4"><section aria-labelledby="site-home-ask" data-testid="reader-home-ask" data-own-ask="">
         <p id="site-home-ask" className="font-semibold">
           {t('ask.title')}
         </p>
         <VisitorAsk href={signInTicketPath(locale)} label={t('ask.button')} note={t('ask.note')} />
-      </section>
+      </section></Card>
       )}
     </>
   );

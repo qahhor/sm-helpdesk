@@ -152,7 +152,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
           }
         />
         {withToc && (
-          <details className="rounded-card bg-card px-4 shadow-hairline laptop:hidden print:hidden" data-testid="reader-toc-phone">
+          <Card asChild className="px-4 laptop:hidden print:hidden"><details data-testid="reader-toc-phone">
             <summary className="cursor-pointer rounded-control py-3 font-semibold text-link outline-none focus-visible:ring-2 focus-visible:ring-ring">{t('toc.label')}</summary>
             <ol lang={article.locale} className="divide-y divide-border pb-2">
               {outline.filter((item) => item.level === 2).map((item) => (
@@ -161,7 +161,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
                 </li>
               ))}
             </ol>
-          </details>
+          </details></Card>
         )}
         {/* Тело статьи (план IMP2, решение 11): ширина по токену текста; на телефоне без рамки и отступов карточки. */}
         <Card className="max-tablet:bg-transparent max-tablet:shadow-none">

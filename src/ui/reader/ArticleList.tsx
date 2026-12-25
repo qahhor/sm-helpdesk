@@ -18,8 +18,8 @@ export type ReaderArticleItem = {
  * 32 px в плитке, две строки, стрелка справа, подсветка строки под указателем внутри карточки с полями.
  */
 export function ArticleList({ items, testId = 'reader-articles', bare = false }: { items: ReaderArticleItem[]; testId?: string; /** Внутри карточки с подписью: без своей рамки. */ bare?: boolean }) {
-  return (
-    <ul className={bare ? 'flex flex-col' : 'flex flex-col rounded-card bg-card p-2 shadow-hairline'} data-testid={testId}>
+  const list = (
+    <ul className="flex flex-col" data-testid={testId}>
       {items.map((item) => (
         <li key={item.href} className="min-w-0">
           <ReaderLink
@@ -50,6 +50,7 @@ export function ArticleList({ items, testId = 'reader-articles', bare = false }:
       ))}
     </ul>
   );
+  return bare ? list : <Card asChild className="p-2">{list}</Card>;
 }
 
 /** Список статей карточкой с подписью внутри ("Статьи" раздела, "Популярное"; план U2, шаги U2-5а и U2-5б). */
@@ -102,10 +103,7 @@ export function ArticleTiles({ items, testId }: { items: ReaderArticleItem[]; te
     <ul className="grid grid-cols-1 gap-3 tablet:grid-cols-2" data-testid={testId}>
       {items.map((item) => (
         <li key={item.href} className="min-w-0">
-          <ReaderLink
-            href={item.href}
-            className="flex h-full flex-col gap-1 rounded-card bg-card p-4 shadow-hairline outline-none hover:shadow-primary-ring focus-visible:ring-2 focus-visible:ring-ring"
-          >
+          <Card asChild className="flex h-full flex-col gap-1 p-4 outline-none hover:shadow-primary-ring focus-visible:ring-2 focus-visible:ring-ring"><ReaderLink href={item.href}>
             <span className="font-semibold text-link wrap-anywhere" lang={item.lang}>
               {item.title}
             </span>
@@ -114,7 +112,7 @@ export function ArticleTiles({ items, testId }: { items: ReaderArticleItem[]; te
                 {item.summary}
               </span>
             )}
-          </ReaderLink>
+          </ReaderLink></Card>
         </li>
       ))}
     </ul>

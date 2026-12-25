@@ -1,4 +1,5 @@
 import { BookOpen, ChevronRight } from 'lucide-react';
+import { Card } from '@/ui/components/card';
 import { ReaderLink } from './ReaderLink';
 
 export type ReaderSectionItem = { href: string; name: string; count: string };
@@ -17,10 +18,7 @@ export function SectionGrid({ items, testId = 'reader-sections', portal = false 
     <ul className={grid} data-testid={testId}>
       {items.map((item) => (
         <li key={item.href} className="min-w-0">
-          <ReaderLink
-            href={item.href}
-            className="flex h-full min-h-16 items-center gap-3 rounded-card bg-card px-4 py-3 shadow-hairline outline-none hover:shadow-primary-ring focus-visible:ring-2 focus-visible:ring-ring"
-          >
+          <Card asChild className="flex h-full min-h-16 items-center gap-3 px-4 py-3 outline-none hover:shadow-primary-ring focus-visible:ring-2 focus-visible:ring-ring"><ReaderLink href={item.href}>
             <span data-section-icon="" aria-hidden="true" className="inline-flex size-section-icon shrink-0 items-center justify-center rounded-control bg-selected text-primary">
               <BookOpen className="size-5" />
             </span>
@@ -29,7 +27,7 @@ export function SectionGrid({ items, testId = 'reader-sections', portal = false 
               <span className="text-sm text-muted-foreground">{item.count}</span>
             </span>
             {portal && <ChevronRight aria-hidden className="ms-auto size-4 shrink-0 text-link" />}
-          </ReaderLink>
+          </ReaderLink></Card>
         </li>
       ))}
     </ul>

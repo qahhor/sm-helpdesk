@@ -157,7 +157,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
             </Alert>
           )}
           {outline.length >= TOC_MIN_HEADINGS && (
-            <details className="rounded-card bg-card px-4 shadow-hairline laptop:hidden">
+            <Card asChild className="px-4 laptop:hidden"><details>
               <summary className="cursor-pointer rounded-control py-3 font-semibold text-link outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 {tr('toc.label')}
               </summary>
@@ -170,7 +170,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
                   </li>
                 ))}
               </ol>
-            </details>
+            </details></Card>
           )}
           <Card>
             <CardContent className="pt-6 [&_h2]:scroll-mt-24 [&_h3]:scroll-mt-24" lang={solution.locale}>
@@ -201,14 +201,14 @@ export default async function SolutionPage({ params, searchParams }: { params: P
         </div>
         <aside className="flex min-w-0 flex-col gap-4 laptop:col-start-2 laptop:row-span-2 laptop:row-start-1">
           {tree && (
-            <nav aria-label={tr('tree')} className="rounded-card bg-card p-2 shadow-hairline">
+            <Card asChild className="p-2"><nav aria-label={tr('tree')}>
               <ReaderNavList tree={tree} current={article.number} locale={locale} hrefs={{ section: (number, slug) => helpSectionPath(locale, number, slug), article: (number, slug) => helpArticlePath(locale, number, slug) }} />
-            </nav>
+            </nav></Card>
           )}
           {article.api && (
-            <nav aria-label={tr('api.nav')} className="rounded-card bg-card p-2 shadow-hairline">
+            <Card asChild className="p-2"><nav aria-label={tr('api.nav')}>
               <ApiNavList tree={article.api} current={article.number} locale={locale} hrefOf={(item) => helpArticlePath(locale, item.number, item.slug)} />
-            </nav>
+            </nav></Card>
           )}
           <ArticleToc label={tr('toc.label')} items={outline} />
           <Card className="flex flex-col gap-2 p-4">

@@ -17,6 +17,14 @@ export function shareText(format: (value: number, options: { maximumFractionDigi
   return value === null ? none : `${format(value, { maximumFractionDigits: 1 })}%`;
 }
 
+/**
+ * Название линии по очереди обращения (l1, l2, care, sales): так разбиты нарушения сроков и "Взято в работу в срок".
+ * Линии отчёта о решённых (first, second, development) имеют свои названия, metrics.lines.names.
+ */
+export function queueName(t: { (key: string): string; has(key: string): boolean }, queue: string | null): string {
+  return queue && t.has(`ticket.lines.${queue}`) ? t(`ticket.lines.${queue}`) : (queue ?? '');
+}
+
 /** Пояснение к разделу раскрывающимся блоком (проверка интерфейса, U10): текст рядом, но страницу не удлиняет. */
 export function Explain({ label, children }: { label: string; children: ReactNode }) {
   return (

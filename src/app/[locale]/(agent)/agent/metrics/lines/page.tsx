@@ -16,7 +16,7 @@ import { TicketRef } from '@/ui/components/TicketRef';
 import { saveCsatReviewAction } from '../actions';
 import { loadMetricsView, type MetricsQuery, metricsText } from '../_view/load';
 import { MetricsShell, PeriodBlock } from '../_view/MetricsShell';
-import { cell, Explain, numeric, Stat } from '../_view/parts';
+import { cell, Explain, numeric, queueName, Stat } from '../_view/parts';
 import { MetricsSkeleton } from '../MetricsSkeleton';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { RowTh, Table, Td, THead, Th, Tr } from '@/ui/components/DataTable';
@@ -114,7 +114,7 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
   const slaTable = (data: SlaBreakdown, kind: 'queue' | 'assignee') => {
     const titleId = `metrics-sla-${kind}`;
     const nameOf = (key: string | null, name: string | null) =>
-      kind === 'queue' ? (key && t.has(`metrics.lines.names.${key}`) ? t(`metrics.lines.names.${key}`) : (key ?? '')) : (name ?? (key ? t('metrics.breaches.unknownStaff') : t('metrics.breaches.noAssignee')));
+      kind === 'queue' ? queueName(t, key) : (name ?? (key ? t('metrics.breaches.unknownStaff') : t('metrics.breaches.noAssignee')));
     const breached = (count: number, key: string | null) =>
       kind === 'assignee' && count > 0 ? (
         <Link href={`/agent/queues?queue=breached&assignee=${key ?? 'none'}`} className="text-link underline-offset-2 hover:underline" data-breached-link="">
@@ -182,7 +182,7 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
         <tbody>
           {data.items.map((item) => (
             <Tr key={item.line} data-pickup={item.line}>
-              <RowTh>{t.has(`ticket.lines.${item.line}`) ? t(`ticket.lines.${item.line}`) : item.line}</RowTh>
+              <RowTh>{queueName(t, item.line)}</RowTh>
               <Td numeric>{format.number(item.total)}</Td>
               <Td numeric>{share(item.percent)}</Td>
               <Td numeric>{format.number(item.missed)}</Td>

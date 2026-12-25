@@ -88,6 +88,15 @@ const report = (action: RuleAction['action'], result: RuleActionResult): ActionD
     : { action, ok: false, detail: result.detail };
 
 /**
+ * Исполнитель, который уже ведёт обращение своей линии: распределение по кругу оставляет обращение ему. Отметка "Не
+ * назначать мне до" касается только новых назначений и начатое не забирает (HDT2, часть Ж, вопрос 4).
+ */
+export function lineAssignee(roster: readonly StaffMember[], queue: string, assigneeId: string | null): StaffMember | undefined {
+  const roles: readonly string[] = LINE_ROLES[queue as Queue] ?? [];
+  return roster.find((member) => member.userId === assigneeId && roles.includes(member.role));
+}
+
+/**
  * Кандидаты распределения по кругу: действующие сотрудники линии очереди обращения, кроме тех, кто отметил "Не
  * назначать мне до" и чей последний день ещё не прошёл (HDW1, Ж; решение 0580).
  */
@@ -112,11 +121,12 @@ async function run(c: ActionContext, tx: Tx, action: RuleAction): Promise<RuleAc
       return ruleAssignTx(tx, ticket, { id: member.userId, name: member.name }, snapshot.source);
     }
     case 'assign_round_robin': {
-      const candidates = lineCandidates(await c.roster(), ticket.queue);
-      if (candidates.length === 0) return { ok: false, detail: 'no_candidates' };
+      const roster = await c.roster();
       // Исполнитель уже из этой линии: обращение остаётся у него, повторное срабатывание его не перекидывает.
-      const current = candidates.find((item) => item.userId === ticket.assigneeId);
+      const current = lineAssignee(roster, ticket.queue, ticket.assigneeId);
       if (current) return { ok: true, unchanged: true, from: current.name, to: current.name };
+      const candidates = lineCandidates(roster, ticket.queue);
+      if (candidates.length === 0) return { ok: false, detail: 'no_candidates' };
       const picked = await rulePickRoundRobinTx(tx, candidates.map((item) => item.userId), snapshot.source);
       const member = candidates.find((item) => item.userId === picked);
       if (!member) return { ok: false, detail: 'no_candidates' };
@@ -304,10 +314,10 @@ export function describeAction(action: RuleAction, snapshot: TicketSnapshot, ref
       return { action: action.action, ok: true, from: name(snapshot.assigneeId), to: member.name };
     }
     case 'assign_round_robin': {
-      const candidates = lineCandidates(refs.roster, snapshot.queue);
-      if (candidates.length === 0) return fail('no_candidates');
-      const current = candidates.find((item) => item.userId === snapshot.assigneeId);
-      return current ? same(current.name) : { action: action.action, ok: true, from: name(snapshot.assigneeId), to: null };
+      const current = lineAssignee(refs.roster, snapshot.queue, snapshot.assigneeId);
+      if (current) return same(current.name);
+      if (lineCandidates(refs.roster, snapshot.queue).length === 0) return fail('no_candidates');
+      return { action: action.action, ok: true, from: name(snapshot.assigneeId), to: null };
     }
     case 'set_priority':
       return snapshot.priority === action.priority ? same(action.priority) : { action: action.action, ok: true, from: snapshot.priority, to: action.priority };

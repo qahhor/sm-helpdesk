@@ -22,3 +22,11 @@ test('пробный прогон: назначить отсутствующег
   expect(describeAction({ action: 'assign', userId: here.userId }, snapshot, refs, NOW)).toMatchObject({ action: 'assign', ok: true, to: 'Азиз' });
   expect(describeAction({ action: 'assign_round_robin' }, snapshot, { ...refs, roster: [away] }, NOW)).toEqual({ action: 'assign_round_robin', ok: false, detail: 'no_candidates' });
 });
+
+test('пробный прогон по кругу: отсутствующий исполнитель этой линии остаётся, чужой линии нет', () => {
+  const kept = { ...snapshot, assigneeId: away.userId } as TicketSnapshot;
+  expect(describeAction({ action: 'assign_round_robin' }, kept, refs, NOW)).toMatchObject({ ok: true, unchanged: true, to: 'Дилноза' });
+  expect(describeAction({ action: 'assign_round_robin' }, kept, { ...refs, roster: [away] }, NOW)).toMatchObject({ ok: true, unchanged: true });
+  const l2 = { ...away, role: 'agent_l2' as const };
+  expect(describeAction({ action: 'assign_round_robin' }, kept, { ...refs, roster: [here, l2] }, NOW)).toMatchObject({ ok: true, to: null });
+});

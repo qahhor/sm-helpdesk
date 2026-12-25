@@ -804,6 +804,16 @@ test('HDW1 Ж: распределение по кругу пропускает �
   expect((await runs(ruleId)).at(-1)).toMatchObject({ result: 'failed', actions_done: [{ action: 'assign_round_robin', ok: false, detail: 'no_candidates' }] });
 });
 
+test('HDT2 Ж: распределение по кругу не забирает обращение у исполнителя с отметкой "Не назначать мне до"', async () => {
+  const second = await staffWithRole('agent_l1');
+  const ruleId = await rule({ actions: [{ action: 'assign_round_robin' }] });
+  await pools.root.query(`update hdt_tickets set assignee_id = $1, queue = 'l1' where ticket_id = $2`, [second.userId, f.tickets.aOrg.ticketId]);
+  await setStaffAway(staffCtx(second), { until: dayFromToday(3) });
+  await fire(f.tickets.aOrg);
+  expect(await ticketRow(f.tickets.aOrg.ticketId)).toMatchObject({ assignee_id: second.userId });
+  expect((await runs(ruleId)).at(-1)?.actions_done).toEqual([{ action: 'assign_round_robin', ok: true, from: second.name, to: second.name, unchanged: true }]);
+});
+
 test('HDW1 Ж: отметку ставит сам сотрудник или администратор; запись в журнале; дата не в прошлом и не дальше года', async () => {
   const other = await staffWithRole('agent_l2');
   const own = staffCtx(f.l1);

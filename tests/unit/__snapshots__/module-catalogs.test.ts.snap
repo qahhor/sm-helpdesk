@@ -483,10 +483,6 @@ exports[`пределы частоты: имена и значения 1`] = `
     "limit": 30,
     "windowSec": 3600,
   },
-  "kbFeedbackOnce": {
-    "limit": 1,
-    "windowSec": 86400,
-  },
   "kbFeedbackPerIp": {
     "limit": 20,
     "windowSec": 3600,

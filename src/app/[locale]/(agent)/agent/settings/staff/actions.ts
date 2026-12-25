@@ -15,10 +15,12 @@ import {
   setStaffState,
   type StaffContext,
 } from '@/modules/hdu/api';
+import { logEvent } from '@/lib/log';
 import { directoryFields, directoryParams } from './directory';
 import { STAFF_PAGE_ERRORS } from './errors';
 import { isHdtError } from '@/modules/hdt/api';
 import { setMaxLiveChats } from '@/modules/hdt/api/availability';
+import { releaseStaffTickets } from '@/modules/hdt/api/staff-release';
 import { setStaffAway } from '@/modules/hdu/api/staff-away';
 import { revokeStaffSessions } from '@/modules/hdu/api/staff-sessions';
 
@@ -69,6 +71,8 @@ export async function changeStaffRoleAction(context: string, formData: FormData)
   }
   await run(async (staff) => {
     await changeStaffRole(staff, { userId: formData.get('userId'), role: formData.get('role'), isLead: formData.get('isLead') === 'on' });
+    // Обращения линии, которую новая роль не ведёт, остаются без исполнителя в своей очереди (HDT2, Б22).
+    await releaseStaffTickets(staff, { userId: formData.get('userId') });
     return 'roleChanged';
   }, { context });
 }
@@ -78,6 +82,12 @@ export async function setStaffStateAction(context: string, formData: FormData): 
   await run(async (staff) => {
     const state = formData.get('state');
     await setStaffState(staff, { userId: formData.get('userId'), state });
+    // Открытые обращения заблокированного ждут линию в её очереди (HDT2, Б22). Сбой блокировку не отменяет: оставшиеся
+    // снимет минутная задача.
+    if (state === 'passive')
+      await releaseStaffTickets(staff, { userId: formData.get('userId') }).catch((error: unknown) =>
+        logEvent('warn', 'staff.tickets_not_released', { error: error instanceof Error ? error.message : 'ошибка' }),
+      );
     return state === 'passive' ? 'blocked' : 'unblocked';
   }, { context });
 }

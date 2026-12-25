@@ -1,6 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 import { mailLink } from './helpers/mail';
+import { dbRows } from './helpers/db';
 import { acceptAndEnroll, createStaffInvitation, dropSession, signInStaff, staffAccount } from './helpers/staff';
+import { createClientTicket } from './helpers/tickets';
 
 // Сотрудники в разделе "Настройки" (FR-ADM-03). Общих сотрудников тестов (care, l1, admin) не блокируем:
 // для блокировки заводится свой сотрудник через команду hub и страницу задания пароля.
@@ -42,14 +44,19 @@ test('заблокированный сотрудник на следующем 
   const victimContext = await browser.newContext();
   const victim = await victimContext.newPage();
   await acceptAndEnroll(victim, { token: createStaffInvitation({ email, name: 'Блокируемый', role: 'agent_l1' }), email, password: 'e2e-block-password-1' });
+  // За ним открытое обращение: после блокировки оно ждёт линию без исполнителя (HDT2, Б22).
+  const number = await createClientTicket(browser);
+  await dbRows(`update hdt_tickets set assignee_id = (select id from auth."user" where email = $2), status = 'in_progress' where number = $1`, [number, email]);
 
   await signInStaff(page, staffAccount('admin'));
   await page.goto('/ru/agent/settings/staff');
   await page.getByRole('row', { name: new RegExp(email.replace(/[.]/g, '\\.')) }).getByRole('button', { name: 'Управлять' }).click();
   await page.getByRole('button', { name: 'Заблокировать' }).click();
   await expect(main(page)).toContainText('Заблокировать сотрудника Блокируемый?');
+  await expect(main(page)).toContainText('Открытых обращений у сотрудника: 1.');
   await page.getByRole('button', { name: 'Заблокировать сотрудника' }).click();
   await expect(main(page).getByRole('status')).toContainText('Сотрудник заблокирован');
+  expect(await dbRows(`select assignee_id, queue, status from hdt_tickets where number = $1`, [number])).toEqual([{ assignee_id: null, queue: 'l1', status: 'in_progress' }]);
   await expect(page.getByRole('row', { name: new RegExp(email.replace(/[.]/g, '\\.')) })).toContainText('Заблокирован');
 
   await victim.goto('/ru/agent');

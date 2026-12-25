@@ -215,7 +215,7 @@ Uçta oldindan õrnatilgan qoidani (P1 haqida navbatçilarga xabar, buzilgan mud
 
 **Vebhuklar.** «Javob bermayapti» belgili manzil oxirgi yetkazişni qabul qilmagan; administratorlar har bir uzilişda bir marta xabar oladi. Manzil õçirilmaydi: yetkazişlar kutib turadi. Qabul qiluvçi tuzatilgaç, manzil sahifasida «Bir sutkadagi muvaffaqiyatsizlarni takrorlaş» ni bosing.
 
-**Menga tayinlamang.** Ta'tildan oldin «Mening profilim» ni oçing, «Menga tayinlamang» blokida yõqligingizning oxirgi kunini kõrsating va «Saqlaş» ni bosing. Şu kungaça qoidalar sizga murojaat tayinlamaydi, navbat bilan taqsimlaş sizni õtkazib yuboradi. Hamkasblar sizni qõlda tayinlaşi mumkin. Administrator belgini sozlamalarning «Xodimlar» bõlimida kõradi va xodim kartoçkasida qõyişi yoki olib taşlaşi mumkin.
+**Menga tayinlamang.** Ta'tildan oldin «Mening profilim» ni oçing, «Menga tayinlamang» blokida yõqligingizning oxirgi kunini kõrsating va «Saqlaş» ni bosing. Şu kungaça qoidalar sizga murojaat tayinlamaydi, navbat bilan taqsimlaş sizni õtkazib yuboradi. Siz yuritayotgan murojaatlar sizda qoladi: ketişdan oldin ularni õzingiz topşiring. Hamkasblar sizni qõlda tayinlaşi mumkin. Administrator belgini sozlamalarning «Xodimlar» bõlimida kõradi va xodim kartoçkasida qõyişi yoki olib taşlaşi mumkin.
 
 ## 9. Kõrsatkiçlar
 

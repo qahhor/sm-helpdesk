@@ -27,6 +27,7 @@ import { SessionsList } from '@/ui/components/SessionsList';
 import { sessionItems } from '../../../../sessions-view';
 import { StaffAwayForm } from '@/ui/components/StaffAwayForm';
 import { listAvailability, MAX_LIVE_CHATS_DEFAULT, MAX_LIVE_CHATS_LIMIT } from '@/modules/hdt/api/availability';
+import { countStaffTickets } from '@/modules/hdt/api/staff-release';
 import { InviteStaffForm } from './InviteStaffForm';
 import { STAFF_PAGE_ERRORS } from './errors';
 import { firstParam } from '@/lib/search-params';
@@ -79,6 +80,11 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
   const context = new URLSearchParams(directoryFields(filters)).toString();
   const { counts, people, invites } = directory(rows, invitations, away, filters, roles, ts('lead'));
   const listHref = staffHref(filters);
+  // Сколько открытых обращений останется без исполнителя после блокировки или смены роли (HDT2, Б22).
+  const losing =
+    selected && (confirm === 'block' || (confirm === 'role' && confirmRole))
+      ? await countStaffTickets(staff, { userId: selected.userId, ...(confirm === 'role' ? { role: confirmRole } : {}) })
+      : 0;
   const editing = selected && (!confirm || (confirm === 'role' && !confirmRole));
   const availability = editing && selected && selected.role !== 'product' ? await listAvailability(staff) : [];
   const sessions = editing && selected ? await listStaffSessions(staff, selected.userId) : null;
@@ -255,6 +261,7 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
               </h2>
               <p className="wrap-anywhere font-medium">{selected.email}</p>
               <p className="text-sm text-secondary-foreground">{ts(confirm === 'block' ? 'confirmBlockText' : 'confirmResetText')}</p>
+              {confirm === 'block' && losing > 0 && <p data-losing-tickets={losing} className="text-sm font-medium">{ts('confirmBlockTickets', { count: losing })}</p>}
               <div className="flex flex-wrap gap-2">
                 <form action={(confirm === 'block' ? setStaffStateAction : resetStaffAction).bind(null, context)}>
                   <input type="hidden" name="userId" value={selected.userId} />
@@ -275,6 +282,7 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
               <h2 className="text-base font-semibold wrap-anywhere">{ts('confirmRoleTitle', { name: selected.name, from: roles[selected.role] ?? selected.role, to: roles[confirmRole] })}</h2>
               <p className="font-medium wrap-anywhere">{selected.email}</p>
               <p className="text-sm text-secondary-foreground">{ts('confirmRoleText')}</p>
+              {losing > 0 && <p data-losing-tickets={losing} className="text-sm font-medium">{ts('confirmRoleTickets', { count: losing })}</p>}
               <div className="rounded-control bg-card-soft p-3 text-sm">
                 <h3 className="font-semibold">{ts('directory.changed')}</h3>
                 <p className="my-1">{ts(nextLead ? 'directory.leadOn' : 'directory.leadOff')}</p>

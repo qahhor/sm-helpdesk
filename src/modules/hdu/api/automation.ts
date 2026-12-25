@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 import { env } from '@/env';
 import { and,eq, inArray } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
-import { type StaffMember, staffDirectoryTx } from '../core/staff-lookup';
+import { blockedStaffIdsTx, type StaffMember, staffDirectoryTx } from '../core/staff-lookup';
 import { SERVICE_ORG_ID } from '../pref';
 import { contactIdentities, organizations, memberships } from '../schema';
 
@@ -45,6 +45,11 @@ export type { StaffMember } from '../core/staff-lookup';
 /** Действующие сотрудники-люди с именами и ролями: исполнители, получатели уведомлений, распределение по кругу. */
 export function staffRoster(userId?: string): Promise<StaffMember[]> {
   return staffDirectoryTx({ writersOnly: false, userId });
+}
+
+/** Заблокированные сотрудники (HDT2, Б22; решение 0678): их открытые обращения снимает минутная задача. */
+export function blockedStaffIds(): Promise<string[]> {
+  return blockedStaffIdsTx();
 }
 
 /**

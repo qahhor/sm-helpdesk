@@ -64,6 +64,7 @@ import { noticeClientAttention } from '@/modules/hdt/api/client-health';
 import { isHdtError, scanAttachment, sweepAttachments, ticketsMinute } from '@/modules/hdt/api/jobs';
 import { runSlaRecalcJob } from '@/modules/hdt/api/sla-recalc';
 import { chatMinute } from '@/modules/hdt/api/chat';
+import { releaseBlockedStaffTickets } from '@/modules/hdt/api/staff-release';
 import { exportStaffKpiToHrm } from '@/modules/hdt/api/staff-kpi';
 import { syncOrgBilling } from '@/modules/hdu/api/billing';
 import { syncHrmWorkdays } from '@/modules/hdu/api/hrm';
@@ -569,6 +570,14 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
         `Обращения: нарушено сроков ${breached}, вернулось отложенных ${unsnoozed}, напомнили клиентам ${reminded}, закрыто автоматически ${closed}, досчитано сроков ${refreshed}`,
       );
     void presenceRemoved;
+    // Обращения заблокированных сотрудников возвращаются в очередь (HDT2, Б22). Сбой не обрывает остальную задачу.
+    try {
+      const released = await releaseBlockedStaffTickets(actor('tickets.minute'));
+      if (released > 0) console.info(`Обращения: снято с заблокированных сотрудников ${released}`);
+    } catch (error) {
+      logEvent('warn', 'staff.release_failed', { error });
+      failedSteps.push('staff-release');
+    }
     // Онлайн-чат (веха C3): "Не на линии" без рабочего места, распределение ждущих чатов, молчание 10 минут.
     // Сбой шага чата не обрывает остальную минутную задачу (проверка C3, находка 5).
     try {

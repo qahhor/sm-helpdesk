@@ -213,7 +213,7 @@ The three preset rules (P1 message to the on-call staff, breached deadline, low 
 
 **Webhooks.** An address labelled «Not responding» did not accept its last delivery; administrators get one notification per outage. The address is not turned off: deliveries wait. When the receiver is fixed, press «Retry failed in the last day» on the address page.
 
-**Do not assign to me until.** Before your leave, open «My profile», set the last day of your absence in the «Do not assign to me until» block and press «Save». Up to and including that day, rules do not assign requests to you and round robin skips you. Colleagues can still assign you by hand. The administrator sees the mark in the «Staff» settings section and can set or remove it on the staff card.
+**Do not assign to me until.** Before your leave, open «My profile», set the last day of your absence in the «Do not assign to me until» block and press «Save». Up to and including that day, rules do not assign requests to you and round robin skips you. Requests you already handle stay with you: hand them over yourself before you leave. Colleagues can still assign you by hand. The administrator sees the mark in the «Staff» settings section and can set or remove it on the staff card.
 
 ## 9. Metrics
 

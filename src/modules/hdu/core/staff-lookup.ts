@@ -139,6 +139,14 @@ export async function staffDirectoryTx(opts: { writersOnly: boolean; userId?: st
   return rows as StaffMember[];
 }
 
+/** Заблокированные сотрудники: их открытые обращения снимает минутная задача (HDT2, Б22; решение 0678). */
+export async function blockedStaffIdsTx(): Promise<string[]> {
+  const rows = await withIdentity({ type: 'system', job: 'identity.staff-directory' }, (tx) =>
+    tx.select({ userId: staff.userId }).from(staff).where(eq(staff.state, 'passive')).orderBy(asc(staff.userId)),
+  );
+  return rows.map((row) => row.userId);
+}
+
 /** Сотрудники, на которых можно назначить обращение: действующие, кроме роли product. */
 export async function assignableStaffTx(): Promise<AssignableStaff[]> {
   return (await staffDirectoryTx({ writersOnly: true })) as AssignableStaff[];

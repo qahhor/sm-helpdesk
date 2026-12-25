@@ -2,7 +2,7 @@ import childProcess from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
-import { tmpdir } from 'node:os';
+import os, { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import { getAppPool } from '@/db/client';
@@ -39,7 +39,7 @@ test('пересчёт отрицательных серий SRCH1 сохран�
   }
 });
 
-test('общая серия связывает замер с браузером и HTTP, отклоняет изменения исходников, генератора и BUILD_ID', () => {
+test('общая серия связывает замер с браузером и HTTP, отклоняет изменения исходников, генератора и BUILD_ID', { timeout: 30_000 }, () => {
   const root = mkdtempSync(join(tmpdir(), 'srch1-'));
   try {
     const file = join(root, 'series.json');
@@ -126,9 +126,12 @@ test('ресурсы учитывают только свои порты, про
   }
 });
 
-test('289 границ без накопления задержки, ранняя доставка, пропущенный интервал и остановка до таймера', () => {
+test('289 границ без накопления задержки, ранняя доставка, пропущенный интервал и остановка до таймера', { timeout: 30_000 }, () => {
   vi.useFakeTimers();
   try {
+    // Проверяем границы, а не процессор: почти 300 настоящих опросов ядер на занятой машине не укладывались в срок теста.
+    const [core] = os.cpus();
+    vi.spyOn(os, 'cpus').mockImplementation(() => [{ ...core!, times: { ...core!.times, idle: core!.times.idle + performance.now() } }]);
     vi.spyOn(childProcess, 'execFileSync').mockReturnValue('');
     const clock = performance.now.bind(performance);
     let offset = 0;

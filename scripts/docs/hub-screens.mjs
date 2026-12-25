@@ -25,6 +25,25 @@ for (const [code, route, task, role] of [
   ['p166', '(agent)/agent/metrics/releases', 'Оценить публикации релизов', 'Руководитель'],
   ['p167', '(agent)/agent/queues/shift', 'Проверить очередь смены', 'Сотрудник'],
   ['p168', '(dev)/games', 'Открыть игры', 'Разработка'],
+  // Добавлены 25.12.2026 (HDK3, HDC2, HDR2).
+  ['p169', '(agent)/agent/kb/read', 'Найти статью в базе знаний сотрудников', 'Сотрудник'],
+  ['p170', '(agent)/agent/kb/read/a/[ref]', 'Прочитать статью', 'Сотрудник'],
+  ['p171', '(agent)/agent/kb/read/b/[code]', 'Просмотреть одну базу', 'Сотрудник'],
+  ['p172', '(agent)/agent/kb/read/s/[ref]', 'Просмотреть раздел базы', 'Сотрудник'],
+  ['p173', '(agent)/agent/kb/read/search', 'Найти статью по тексту', 'Сотрудник'],
+  ['p174', '(agent)/agent/kb/read/releases', 'Просмотреть релизы', 'Сотрудник'],
+  ['p175', '(agent)/agent/kb/read/releases/[version]', 'Прочитать релиз', 'Сотрудник'],
+  ['p176', '(agent)/agent/kb/report', 'Оценить показатели статей', 'Сотрудник'],
+  ['p177', '(agent)/agent/kb/spaces/new', 'Создать базу знаний', 'Админ'],
+  ['p178', '(agent)/agent/kb/spaces/[code]/api', 'Загрузить и опубликовать документацию API', 'Админ'],
+  ['p179', '(agent)/agent/kb/tags', 'Управлять тегами статей', 'Админ'],
+  ['p180', '(agent)/agent/kb/redirects', 'Управлять прежними адресами справки', 'Админ'],
+  ['p181', '(agent)/agent/settings/functions', 'Включить и выключить функции', 'Админ'],
+  ['p182', '(agent)/agent/settings/system', 'Проверить состояние системы', 'Админ'],
+  ['p183', '(agent)/agent/settings/modules', 'Управлять модулями продукта', 'Админ'],
+  ['p184', '(agent)/agent/settings/modules/new', 'Добавить модуль', 'Админ'],
+  ['p185', '(agent)/agent/settings/modules/import', 'Загрузить модули из файла', 'Админ'],
+  ['p186', '(agent)/agent/settings/modules/[moduleId]', 'Изменить модуль', 'Админ'],
 ]) known.set(route, { code, task, role });
 
 const slots = [];

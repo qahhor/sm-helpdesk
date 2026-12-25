@@ -1,6 +1,6 @@
 # SRCH1. Лист приёмки по экранам
 
-23.12.2026. Приложение к [плану оставшихся работ](SRCH1-finish.md). Сверены 168 кодов [карты](SRCH1-screens.md) с [реестром](../design/hub-screens.md). Для 168 страниц составлена [карта полей](SRCH1-fields.md) с доступом, источниками и ограничениями. При повторной сверке учтены 416 форм и 67 диалогов, подтверждений и панелей. [Обход маршрутов](SRCH1-routes.md) для прежнего состава из 413 форм отдельно показывает статусы ответов и видимые поля.
+23.12.2026. Приложение к [плану оставшихся работ](SRCH1-finish.md). 25.12.2026 добавлены 18 кодов p169-p186, обхода и ручной проверки для них не было. До этого сверены 168 кодов [карты](SRCH1-screens.md) с [реестром](../design/hub-screens.md). Для 168 страниц составлена [карта полей](SRCH1-fields.md) с доступом, источниками и ограничениями. При повторной сверке учтены 416 форм и 67 диалогов, подтверждений и панелей. [Обход маршрутов](SRCH1-routes.md) для прежнего состава из 413 форм отдельно показывает статусы ответов и видимые поля.
 
 1. Открыть страницу по ссылке на код, подобрать тестовые данные, найти применимые формы и диалоги по коду в реестре. Проверить также скрытые вкладки. Роль в таблице задаёт начальный сценарий. Фактические права определяет сервер.
 2. Пройти сценарий группы в применимых местах. Для списков проверить пустой ввод, отсутствие совпадений, точное и похожее совпадение, следующую порцию и возврат. Для подбора сверить отправленный ID и видимую подпись. Для каждой границы доступа взять также ограниченную роль или другой контекст.
@@ -169,6 +169,14 @@
 | [p082](<../../src/app/[locale]/(agent)/agent/solutions/page.tsx>) | `/ru/agent/solutions` | Админ | hdk-editor | [админ, 200, F3, ввод](SRCH1-routes.md). Состав выдачи отдельно |
 | [p089](<../../src/app/[locale]/(agent)/agent/kb/page.tsx>) | `/ru/agent/kb` | Админ | kb-list | [админ, 200, F3, ввод, Escape × 1, GET с q](SRCH1-routes.md). Состав выдачи отдельно |
 | [p096](<../../src/app/[locale]/(agent)/agent/kb/tasks/page.tsx>) | `/ru/agent/kb/tasks` | Админ | kb-tasks | [админ, 200, F3, ввод, Escape × 1, GET с q](SRCH1-routes.md). Состав выдачи отдельно |
+| [p169](<../../src/app/[locale]/(agent)/agent/kb/read/page.tsx>) | `/ru/agent/kb/read` | Сотрудник | [hdk3-kb-read](../../tests/e2e/hdk3-kb-read.spec.ts) | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
+| [p170](<../../src/app/[locale]/(agent)/agent/kb/read/a/[ref]/page.tsx>) | `/ru/agent/kb/read/a/[ref]` | Сотрудник | [hdk3-kb-read](../../tests/e2e/hdk3-kb-read.spec.ts) | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
+| [p171](<../../src/app/[locale]/(agent)/agent/kb/read/b/[code]/page.tsx>) | `/ru/agent/kb/read/b/[code]` | Сотрудник | [hdk3-kb-read](../../tests/e2e/hdk3-kb-read.spec.ts) | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
+| [p172](<../../src/app/[locale]/(agent)/agent/kb/read/s/[ref]/page.tsx>) | `/ru/agent/kb/read/s/[ref]` | Сотрудник | [hdk3-kb-read](../../tests/e2e/hdk3-kb-read.spec.ts) | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
+| [p173](<../../src/app/[locale]/(agent)/agent/kb/read/search/page.tsx>) | `/ru/agent/kb/read/search` | Сотрудник | [hdk3-kb-read](../../tests/e2e/hdk3-kb-read.spec.ts) | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
+| [p174](<../../src/app/[locale]/(agent)/agent/kb/read/releases/page.tsx>) | `/ru/agent/kb/read/releases` | Сотрудник | По группе | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
+| [p175](<../../src/app/[locale]/(agent)/agent/kb/read/releases/[version]/page.tsx>) | `/ru/agent/kb/read/releases/[version]` | Сотрудник | По группе | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
+| [p176](<../../src/app/[locale]/(agent)/agent/kb/report/page.tsx>) | `/ru/agent/kb/report` | Сотрудник | По группе | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
 
 ## 14. Редакторы и предпросмотр
 
@@ -195,6 +203,10 @@
 | [p092](<../../src/app/[locale]/(agent)/agent/kb/blocks/[id]/page.tsx>) | `/ru/agent/kb/blocks/[id]` | Админ | По группе | [админ, ожидаемый 404](SRCH1-routes.md). Форма не проверена |
 | [p094](<../../src/app/[locale]/(agent)/agent/kb/templates/page.tsx>) | `/ru/agent/kb/templates` | Админ | kb-templates | [админ, 200, F3, ввод](SRCH1-routes.md). Состав выдачи отдельно |
 | [p095](<../../src/app/[locale]/(agent)/agent/kb/templates/[id]/page.tsx>) | `/ru/agent/kb/templates/[id]` | Админ | По группе | [админ, 200](SRCH1-routes.md). Видимого поля не обнаружено |
+| [p177](<../../src/app/[locale]/(agent)/agent/kb/spaces/new/page.tsx>) | `/ru/agent/kb/spaces/new` | Админ | По группе | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
+| [p178](<../../src/app/[locale]/(agent)/agent/kb/spaces/[code]/api/page.tsx>) | `/ru/agent/kb/spaces/[code]/api` | Админ | По группе | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
+| [p179](<../../src/app/[locale]/(agent)/agent/kb/tags/page.tsx>) | `/ru/agent/kb/tags` | Админ | [hdk3-reader](../../tests/e2e/hdk3-reader.spec.ts) | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
+| [p180](<../../src/app/[locale]/(agent)/agent/kb/redirects/page.tsx>) | `/ru/agent/kb/redirects` | Админ | [hdk3-redirects](../../tests/e2e/hdk3-redirects.spec.ts) | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
 
 ## 16. Медиа
 
@@ -256,6 +268,7 @@
 | [p075](<../../src/app/[locale]/(agent)/agent/settings/tags/page.tsx>) | `/ru/agent/settings/tags` | Админ | [srch1-lists](../../tests/e2e/srch1-lists.spec.ts) | А, admin, название тега, Escape в подтверждении удаления, обе записи сохранены |
 | [p076](<../../src/app/[locale]/(agent)/agent/settings/templates/page.tsx>) | `/ru/agent/settings/templates` | Админ | templates | [админ, 200, F3, ввод, GET с q](SRCH1-routes.md). Состав выдачи отдельно |
 | [p079](<../../src/app/[locale]/(agent)/agent/settings/webhooks/page.tsx>) | `/ru/agent/settings/webhooks` | Админ | [srch1-lists](../../tests/e2e/srch1-lists.spec.ts) | А, admin, перевод события и код, без отправки |
+| [p183](<../../src/app/[locale]/(agent)/agent/settings/modules/page.tsx>) | `/ru/agent/settings/modules` | Админ | [settings-modules](../../tests/e2e/settings-modules.spec.ts) | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
 
 ## 21. Формы настроек
 
@@ -274,6 +287,11 @@
 | [p078](<../../src/app/[locale]/(agent)/agent/settings/templates/new/page.tsx>) | `/ru/agent/settings/templates/new` | Админ | По группе | [админ, 200](SRCH1-routes.md). Видимого поля не обнаружено |
 | [p080](<../../src/app/[locale]/(agent)/agent/settings/webhooks/[endpointId]/page.tsx>) | `/ru/agent/settings/webhooks/[endpointId]` | Админ | По группе | [админ, ожидаемый 404](SRCH1-routes.md). Форма не проверена |
 | [p081](<../../src/app/[locale]/(agent)/agent/settings/webhooks/new/page.tsx>) | `/ru/agent/settings/webhooks/new` | Админ | По группе | [админ, 200](SRCH1-routes.md). Видимого поля не обнаружено |
+| [p181](<../../src/app/[locale]/(agent)/agent/settings/functions/page.tsx>) | `/ru/agent/settings/functions` | Админ | [hdc-functions](../../tests/e2e/hdc-functions.spec.ts) | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
+| [p182](<../../src/app/[locale]/(agent)/agent/settings/system/page.tsx>) | `/ru/agent/settings/system` | Админ | По группе | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
+| [p184](<../../src/app/[locale]/(agent)/agent/settings/modules/new/page.tsx>) | `/ru/agent/settings/modules/new` | Админ | [settings-modules](../../tests/e2e/settings-modules.spec.ts) | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
+| [p185](<../../src/app/[locale]/(agent)/agent/settings/modules/import/page.tsx>) | `/ru/agent/settings/modules/import` | Админ | [settings-modules](../../tests/e2e/settings-modules.spec.ts) | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
+| [p186](<../../src/app/[locale]/(agent)/agent/settings/modules/[moduleId]/page.tsx>) | `/ru/agent/settings/modules/[moduleId]` | Админ | [settings-modules](../../tests/e2e/settings-modules.spec.ts) | Добавлена 25.12.2026. Обхода не было, проверка предстоит |
 
 ## 22. Отчёты
 

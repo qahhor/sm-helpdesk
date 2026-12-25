@@ -22,6 +22,7 @@ import { AI_BUTTONS, checkButtons, checkCompleteness, checkIcu, checkReform, che
 import { findForbiddenApis } from './forbidden-apis.mjs';
 import { findPlainSubmitButtons } from './submit-button.mjs';
 import { findAdminGuardCopies, staleAdminGuardAllowances } from './admin-guard.mjs';
+import { systemOnRequest, systemOnRequestViolations } from './system-on-request.mjs';
 import { roleCompareLines, roleCompareViolations } from './role-compare.mjs';
 import { findMissingServerOnly, serverOnlyExceptionImports, staleServerOnlyExceptions } from './server-only.mjs';
 import { findUiRuleViolations, findWidgetTokenDrift } from './ui-rules.mjs';
@@ -76,12 +77,16 @@ const moduleFiles = [];
 // Сравнения роли по файлам (план HDC2, 1.3).
 /** @type {Map<string, number[]>} */
 const roleCompares = new Map();
+// Системные транзакции на пути запроса (план HDC2, 2.1).
+/** @type {{ path: string; name: string; line: number }[]} */
+const systemCalls = [];
 
 for (const path of listFiles()) {
   const text = readText(path);
   if (text === null) continue;
   const compared = roleCompareLines(path, text);
   if (compared.length > 0) roleCompares.set(path, compared);
+  for (const found of systemOnRequest(path, text)) systemCalls.push({ path, ...found });
   if (isCycleChecked(path)) cycleFiles.push({ path, text });
   if (isModuleFile(path)) moduleFiles.push({ path, text });
   if (isDashCheckedFile(path))
@@ -132,6 +137,11 @@ const extraChecks = [
     // перечень таблиц-исключений проверки журнала аудита не держит лишнего (план UX7, решение 1)
     name: 'audit-required',
     run: () => staleAuditExemptTables(auditExemptUsed).map((key) => `${key}: исключение больше не нужно, снимите его в scripts/checks/audit-required.mjs`),
+  },
+  {
+    // человек на пути запроса получает системную транзакцию только через исключение с причиной (план HDC2, 2.1)
+    name: 'system-on-request',
+    run: () => systemOnRequestViolations(systemCalls, JSON.parse(readFileSync(resolve(root, 'scripts/checks/system-on-request-allowed.json'), 'utf8'))),
   },
   {
     // прямых сравнений роли не прибавилось: права проверяются по имени разрешения (план HDC2, 1.3)

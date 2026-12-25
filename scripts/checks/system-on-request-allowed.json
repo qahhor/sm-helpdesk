@@ -1,0 +1,178 @@
+{
+  "src/modules/hda/api/message-ai.ts#requestMessageTranslation": {
+    "scope": "org",
+    "reason": "Возвращает в очередь зависшую задачу перевода: строки задач AI меняет только система, обращение проверено актором."
+  },
+  "src/modules/hda/api/summary.ts#requestTicketSummary": {
+    "scope": "org",
+    "reason": "Возвращает в очередь зависшую сводку обращения: строки задач AI меняет только система, обращение проверено актором."
+  },
+  "src/modules/hdc/rate-limit.ts#consumeClientRateLimits": {
+    "scope": "org",
+    "reason": "Счётчики частоты пользователя и его организации пишет только система, иначе клиент мог бы их сбросить."
+  },
+  "src/modules/hdc/system-status.ts#systemStatus": {
+    "scope": "portal",
+    "reason": "Экран администратора показывает отметки процесса, копии и очереди: организаций в этих строках нет."
+  },
+  "src/modules/hdh/api/whatsapp-link.ts#unlinkOwnWhatsAppEverywhere": {
+    "scope": "self",
+    "reason": "Снимает привязку самого клиента: диалоги и ждущие ответы канала пишет только система."
+  },
+  "src/modules/hdh/core/secrets.ts#saveAccountSecretsTx": {
+    "scope": "portal",
+    "reason": "Секреты каналов пишет только система, право администратора проверено до вызова, журнал в той же транзакции."
+  },
+  "src/modules/hdi/api/anonymize.ts#anonymizeIdeaAuthor": {
+    "scope": "cross",
+    "reason": "Снимает имя обезличенного человека во всех его идеях, он мог состоять в нескольких организациях."
+  },
+  "src/modules/hdk/api/answer.ts#askAs": {
+    "scope": "org",
+    "reason": "Вопрос, ответ и кеш ответов справки пишет только система: клиент не должен менять текст ответа."
+  },
+  "src/modules/hdk/api/answer.ts#cachedAnswer": {
+    "scope": "portal",
+    "reason": "Кеш ответов справки не имеет организации, читатель получает из него только по своей аудитории."
+  },
+  "src/modules/hdk/api/answer.ts#readAs": {
+    "scope": "self",
+    "reason": "Состояние своего вопроса: строку ответа читает система, владелец сверяется в условии запроса."
+  },
+  "src/modules/hdk/api/article-flags.ts#flagArticle": {
+    "scope": "portal",
+    "reason": "Пометку \"нужна проверка\" ставит система: у сотрудника линии нет права менять статью."
+  },
+  "src/modules/hdk/api/article-metrics.ts#articleMetrics": {
+    "scope": "cross",
+    "reason": "Сводные числа по статьям без пользователей и организаций, право на пространство проверено актором."
+  },
+  "src/modules/hdk/api/article-metrics.ts#noteArticleView": {
+    "scope": "org",
+    "reason": "Счётчики просмотров пишет только система, видимость статьи проверена актором."
+  },
+  "src/modules/hdk/api/attention.ts#articleFlags": {
+    "scope": "portal",
+    "reason": "Признаки \"нужна проверка\" по статьям, которые актор уже прочитал: своих прав на служебные пометки у него нет."
+  },
+  "src/modules/hdk/api/client.ts#clientSolutionFileResponse": {
+    "scope": "portal",
+    "reason": "Ключ файла в хранилище читает система после того, как политика отдала клиенту статью с этим файлом."
+  },
+  "src/modules/hdk/api/client.ts#clientSolutionPage": {
+    "scope": "portal",
+    "reason": "Узнаёт, что статья была и ушла в архив: клиенту возвращается только этот признак, без текста."
+  },
+  "src/modules/hdk/api/comments.ts#addComment": {
+    "scope": "portal",
+    "reason": "Уведомляет сотрудников о новом комментарии: чужие уведомления клиент писать не может."
+  },
+  "src/modules/hdk/api/comments.ts#anonymizeCommentAuthor": {
+    "scope": "cross",
+    "reason": "Снимает имя обезличенного человека во всех его комментариях."
+  },
+  "src/modules/hdk/api/feedback.ts#recordFeedbackOf": {
+    "scope": "org",
+    "reason": "Счётчики статьи и исход своей сессии подсказки пишет только система, оценка записана актором клиента."
+  },
+  "src/modules/hdk/api/kb-search.ts#searchKb": {
+    "scope": "portal",
+    "reason": "Проверка фильтра поиска: сверяет отброшенные статьи с их аудиторией, человеку ничего не отдаёт."
+  },
+  "src/modules/hdk/api/misses.ts#noteSuggestOutcome": {
+    "scope": "self",
+    "reason": "Запись о пустой подсказке по сессии формы пишет только система."
+  },
+  "src/modules/hdk/api/quality.ts#requestQuality": {
+    "scope": "portal",
+    "reason": "Закрывает брошенную проверку качества: строки проверок меняет только система."
+  },
+  "src/modules/hdk/api/release-ai.ts#requestReleaseItems": {
+    "scope": "portal",
+    "reason": "Отмечает неудавшуюся задачу черновика релиза: строки задач меняет только система."
+  },
+  "src/modules/hdk/api/suggest.ts#exactMatch": {
+    "scope": "cross",
+    "reason": "Счётчик организаций с одной ошибкой: клиенту уходит число, а не список."
+  },
+  "src/modules/hdk/api/suggest.ts#noteShown": {
+    "scope": "self",
+    "reason": "Исход своей сессии подсказки пишет только система, чужая сессия отсекается условием."
+  },
+  "src/modules/hdk/api/suggest.ts#recordSuggestNotHelped": {
+    "scope": "self",
+    "reason": "Исход \"не помогло\" своей сессии подсказки пишет только система."
+  },
+  "src/modules/hdk/api/suggest.ts#recordSuggestTicket": {
+    "scope": "self",
+    "reason": "Связь своей сессии подсказки с созданным обращением пишет только система."
+  },
+  "src/modules/hdk/api/suggest.ts#searchWithSignature": {
+    "scope": "portal",
+    "reason": "Проверка фильтра поиска: сверяет отброшенные решения с их аудиторией, человеку ничего не отдаёт."
+  },
+  "src/modules/hdn/api/mail-settings.ts#listSupportAddresses": {
+    "scope": "portal",
+    "reason": "Отметки проверочных писем читает система, право администратора проверено, организаций в строках нет."
+  },
+  "src/modules/hdn/core/oncall.ts#saveOncallBotToken": {
+    "scope": "portal",
+    "reason": "Секрет бота дежурных пишет и читает только система, право администратора проверено здесь же."
+  },
+  "src/modules/hdp/api/client.ts#publicProblemForText": {
+    "scope": "portal",
+    "reason": "Сигнатуры проблем закрыты от клиента: возвращается только показанная клиентам проблема."
+  },
+  "src/modules/hdt/api/ai-feedback.ts#aiFeedback": {
+    "scope": "org",
+    "reason": "Решение обращения и событие ответа Теза ставит система, обращение прочитано актором клиента."
+  },
+  "src/modules/hdt/api/availability.ts#setMaxLiveChats": {
+    "scope": "portal",
+    "reason": "Создаёт строку доступности сотруднику, который ещё не входил: свою строку пишет только он сам или система."
+  },
+  "src/modules/hdt/api/chat.ts#chatView": {
+    "scope": "portal",
+    "reason": "Срок ответа чата и наличие сотрудника на связи: настройки и доступность закрыты от клиента, уходит только итог."
+  },
+  "src/modules/hdt/core/actions.ts#visibilityTx": {
+    "scope": "org",
+    "reason": "После закрытия обращения снимает подписки коллег: чужие подписки клиент менять не может."
+  },
+  "src/modules/hdt/core/attachments.ts#rejectUploadTx": {
+    "scope": "self",
+    "reason": "Состояние проверки файла клиент менять не может: система отклоняет только его же незавершённую загрузку."
+  },
+  "src/modules/hdt/core/text-search.ts#noteClientDrops": {
+    "scope": "cross",
+    "reason": "Проверка изоляции поиска: ищет среди отброшенных обращения чужих организаций, человеку ничего не отдаёт."
+  },
+  "src/modules/hdu/api/accounts.ts#anonymizeAccount": {
+    "scope": "cross",
+    "reason": "Обезличивание учётной записи во всех организациях человека, право администратора проверено, есть журнал."
+  },
+  "src/modules/hdu/core/invitations.ts#createInvitation": {
+    "scope": "cross",
+    "reason": "Проверяет, что адрес не занят сотрудником или участником: список чужих адресов вызвавшему не уходит."
+  },
+  "src/modules/hdw/core/webhooks.ts#retryDeliveryTx": {
+    "scope": "portal",
+    "reason": "Повтор доставки пишет только система, право администратора проверено здесь же."
+  },
+  "src/modules/hdw/core/webhooks.ts#retryFailedTx": {
+    "scope": "portal",
+    "reason": "Повтор доставок адреса пишет только система, право администратора проверено здесь же."
+  },
+  "src/modules/hdw/core/webhooks.ts#rotateWebhookSecretTx": {
+    "scope": "portal",
+    "reason": "Секрет подписи читает и меняет только система, право администратора проверено здесь же."
+  },
+  "src/modules/hdw/core/webhooks.ts#sendTestTx": {
+    "scope": "portal",
+    "reason": "Проверочную доставку пишет только система, право администратора проверено здесь же."
+  },
+  "src/modules/hdw/core/webhooks.ts#updateWebhookTx": {
+    "scope": "portal",
+    "reason": "Отменяет ждущие доставки выключенного адреса: доставки пишет только система."
+  }
+}

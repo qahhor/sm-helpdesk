@@ -93,7 +93,7 @@ Ssenariylarni «Muloqot va qõnğiroqlar» bõlimidan yoki eslatmalardan oçing.
 
 Qadamni tanlang. Mijozga aytiladigan ibora, maqsad va xodimga maslahatni uç tilda yozing. Javoblarga mos õtişlarni, qõllaniş şartlarini va tekşiruv qoidalarini belgilang. «Xatoga õtiş» kerakli qadamni oçadi. Saqlaganda yangi talqin yaratiladi.
 
-«Öquv suhbati»da har bir yõlni natijagaça bosing. Har bir õtiş bir marta hisoblanadi. Saqlangan qoralamani bir oynada sinab, tekşiruvga yuboring. Naşrni administrator huquqiga ega boşqa xodim tasdiqlaydi.
+«Õquv suhbati»da har bir yõlni natijagaça bosing. Har bir õtiş bir marta hisoblanadi. Saqlangan qoralamani bir oynada sinab, tekşiruvga yuboring. Naşrni administrator huquqiga ega boşqa xodim tasdiqlaydi.
 
 Qõnğiroqda javobni tanlang, keyingi qadamni tekşiring va saqlang. Yozişmada mijoz şaxsini tasdiqlagaç, iborani qoralamaga qõşing. Xodim maslahati mijozga berilmaydi. Yuborişdan oldin matnni tekşiring.
 
@@ -268,7 +268,7 @@ Murojaat kartasining õng tomonida AI-yordamçi bloki: topşiriş sababi, javobl
 
 Murojaatni odam olişi bilan yordamçi tõxtaydi: xodim yoki avtomatlaştiriş qoidasining oçiq javobi, xodimga biriktiriş, holatni õzgartiriş, hal qiliş yoki birlaştiriş. Murojaat «xodim javob berdi» sababi bilan odamlarga õtadi. AI javobi notõğri deb faqat bir marta belgilanadi, takroriy urinişda qõyilgan belgi kõrsatiladi. «AI javoblari tahlili» sukut bõyiça kõrib çiqilmagan javoblarni kõrsatadi, qator natijasi darhol saqlanadi. Yozişma xulosasi va xabar tarjimasi õzi paydo bõladi, sahifani yangilaş şart emas. Nomzodni yoki «Koddan bilimlar» yozuvini rad etiş, modul eslatmasini qõllaş va AI'ni õçiriş tasdiqlaşni sõraydi.
 
-**AI javoblari tahlili.** Tahlil natijasi õz qatorida saqlanadi; agar boşqa xodim natijani allaqaçon qõygan bõlsa, sahifani yangilaş sõraladi va uning natijasi ustidan yozilmaydi. **Erkin javoblar (soya).** Administrator AI sozlamalarining «Erkin javoblar» yorlığida rejimni, murojaatlar uluşini (sukut bõyiça 25%) va sutkalik umumiy çaqiruvlar çegarasini (sukut bõyiça 600) tanlaydi. Mijoz soyani kõrmaydi; soya javobiga qõyilgan «Tõğri» yoki «Notõğri» belgisini faqat uni qõygan odam õzgartira oladi.
+**AI javoblari tahlili.** Tahlil natijasi õz qatorida saqlanadi; agar boşqa xodim natijani allaqaçon qõygan bõlsa, sahifani yangilaş sõraladi va uning natijasi ustidan yozilmaydi. **Erkin javoblar (soya).** Administrator AI sozlamalarining «Erkin javoblar» yorliğida rejimni, murojaatlar uluşini (sukut bõyiça 25%) va sutkalik umumiy çaqiruvlar çegarasini (sukut bõyiça 600) tanlaydi. Mijoz soyani kõrmaydi; soya javobiga qõyilgan «Tõğri» yoki «Notõğri» belgisini faqat uni qõygan odam õzgartira oladi.
 
 ## 12. Ma'lum muammolar, e'lonlar va nomzodlar
 

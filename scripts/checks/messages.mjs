@@ -292,6 +292,9 @@ export function checkButtons(sources, { maxWords = BUTTON_MAX_WORDS, keys } = {}
   return problems;
 }
 
+/** Латинская буква вне узбекского алфавита проекта: a-z и õ, ğ, ş, ç. */
+const FOREIGN_UZ_LETTER = /(?![A-Za-zõÕğĞşŞçÇ])\p{Script=Latin}/gu;
+
 /**
  * Узбекские строки записаны в новой записи латиницы (õ, ğ, ş, ç): перевод строки в новую запись её не меняет. Так
  * строка новой вехи не вернёт o', g', sh и ch. Исправление: node scripts/i18n/uz-reform.mjs --write.
@@ -299,5 +302,13 @@ export function checkButtons(sources, { maxWords = BUTTON_MAX_WORDS, keys } = {}
  * @returns {Problem[]}
  */
 export function checkReform(sources) {
-  return notReformed(flatten(sources.uz ?? {}), flatten(sources.en ?? {})).map((key) => ({ locale: 'uz', key, problem: 'legacy-script: выполните node scripts/i18n/uz-reform.mjs --write' }));
+  const uz = flatten(sources.uz ?? {});
+  const problems = notReformed(uz, flatten(sources.en ?? {})).map((key) => ({ locale: 'uz', key, problem: 'legacy-script: выполните node scripts/i18n/uz-reform.mjs --write' }));
+  // Буквы чужих латинских алфавитов (ö вместо õ, ň вместо ng, турецкие İ и ı): перевод в новую запись их не меняет,
+  // поэтому проверка выше их не видит. В узбекской строке допустимы только буквы a-z и õ, ğ, ş, ç (решение 0295).
+  for (const [key, value] of uz) {
+    const foreign = [...new Set(value.match(FOREIGN_UZ_LETTER) ?? [])];
+    if (foreign.length > 0) problems.push({ locale: 'uz', key, problem: 'foreign-letter: ' + foreign.join(' ') });
+  }
+  return problems;
 }

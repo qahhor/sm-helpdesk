@@ -97,7 +97,7 @@ Panel oçilmasa, «Portalni oçiş» ni bosing: şu şakl portalda oçiladi.
 
 1. Ğoya taklif qiliş uçun «Ğoya» ni bosing, «Sarlavha» va «Tavsif» ni tõldiring, xohlasangiz «Modul» ni tanlang va «Ğoyani yuboriş» ni bosing. Yozayotganingizda portal õxşaş ğoyalarni kõrsatadi: sizniki allaqaçon bõlsa, unga ovoz bering.
 2. Yangi ğoyani avval Smartup jamoasi kõradi: «Tekşiruvda» holati. Tekşiruvdan keyin u doskada «Ovoz beriş» holati bilan çiqadi.
-3. «Ovoz beriş» tugmasi bilan ovoz bering. Doska yorliqlari: «Ommabop», «Yangi», «Işda», «Çiqarilgan»; «Meniki» yorlığida barça holatdagi ğoyalaringiz, tekşiruvdagilari ham.
+3. «Ovoz beriş» tugmasi bilan ovoz bering. Doska yorliqlari: «Ommabop», «Yangi», «Işda», «Çiqarilgan»; «Meniki» yorliğida barça holatdagi ğoyalaringiz, tekşiruvdagilari ham.
 4. Har oy Smartup jamoasi yetakçi beşlikdan oy ğoyasini tanlaydi: «Oy saralaşi» sahifasi. Ğoya holati õzgarişi haqida biliş uçun «Kuzatiş» ni bosing.
 
 Ğoyalarda telefon, STIR va boşqa ma'lumotlarni yozmang: ğoyani barça taşkilotlar mijozlari kõradi.

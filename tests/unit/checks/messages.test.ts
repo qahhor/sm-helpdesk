@@ -133,3 +133,20 @@ test('запись: узбекская строка в действующей з
     { locale: 'uz', key: 'd', problem },
   ]);
 });
+
+test('узбекский: буквы чужих латинских алфавитов не проходят (вычитка 25.12.2026)', () => {
+  // В 73 строках вместо õ стояла ö, вместо ng стояла ň, вместо I и i турецкие İ и ı: перевод в новую запись такие
+  // буквы не меняет, поэтому проверка записи их не видела.
+  expect(
+    checkReform({
+      ru: { a: 'Добавить шаг', b: 'Внутренние записи', c: 'Выберите звонок', d: 'Переписка', e: 'Удалить' },
+      uz: { a: 'Qadam qöşiş', b: 'İçki yozuvlar', c: 'Qõnğiroqni tanlaň', d: 'Yozışma', e: 'Õçiriş' },
+      en: { a: 'Add step', b: 'Internal notes', c: 'Choose a call', d: 'Conversation', e: 'Delete' },
+    }),
+  ).toEqual([
+    { locale: 'uz', key: 'a', problem: 'foreign-letter: ö' },
+    { locale: 'uz', key: 'b', problem: 'foreign-letter: İ' },
+    { locale: 'uz', key: 'c', problem: 'foreign-letter: ň' },
+    { locale: 'uz', key: 'd', problem: 'foreign-letter: ı' },
+  ]);
+});

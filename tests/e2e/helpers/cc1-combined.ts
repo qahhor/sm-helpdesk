@@ -73,7 +73,7 @@ export async function reviewFixture(page: Page, result: Result) {
   await expect(page.locator('[data-lab-summary]')).toContainText('совпадение 80%');
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 360, height: 844 });
-  for (const [locale, name] of [['en', 'Delete review'], ['uz', 'Tahlilni öçiriş'], ['ru', 'Удалить разбор']] as const) {
+  for (const [locale, name] of [['en', 'Delete review'], ['uz', 'Tahlilni õçiriş'], ['ru', 'Удалить разбор']] as const) {
     await page.goto('/' + locale + '/agent/contacts?id=' + result.contactId);
     const button = lab.getByRole('button', { name, exact: true });
     await expect(button).toBeVisible();

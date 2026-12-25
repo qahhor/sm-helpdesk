@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process';
 
 const PARTS = [
-  { title: 'Типы', command: 'pnpm', args: ['exec', 'tsc', '--noEmit'] },
+  { title: 'Типы', command: 'node', args: ['scripts/typecheck.mjs'] },
   { title: 'Линтер', command: 'pnpm', args: ['lint'] },
   { title: 'Правила ТЗ, переводы', command: 'node', args: ['scripts/checks/run-all.mjs'] },
 ];

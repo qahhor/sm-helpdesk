@@ -11,7 +11,7 @@
     "dev": "node scripts/next.mjs dev",
     "build": "node scripts/next.mjs build && node scripts/build-static.mjs && node scripts/build-cli.mjs",
     "start": "node scripts/start-standalone.mjs",
-    "typecheck": "node scripts/next.mjs typegen && tsc --noEmit",
+    "typecheck": "node scripts/next.mjs typegen && node scripts/typecheck.mjs",
     "lint": "eslint --cache --cache-location node_modules/.cache/eslint/ --cache-strategy content",
     "check": "node scripts/check.mjs",
     "test": "vitest run --project unit",

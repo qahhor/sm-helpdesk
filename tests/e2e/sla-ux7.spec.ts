@@ -68,7 +68,7 @@ test.describe('экран сроков', () => {
         where code = 'default'`,
       [`${PAST}-03-21`, `${PAST}-03-07`],
     );
-    await page.goto('/ru/agent/settings/sla');
+    await page.goto('/ru/agent/settings/sla?tab=calendar');
     const main = page.getByRole('main');
     const past = main.locator('details[data-past-years]');
     await expect(past.locator('summary')).toHaveText('Прошлые годы');

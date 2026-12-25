@@ -5,23 +5,27 @@ import type { Locale } from '@/i18n/locales';
 import { formatDateTime, formatWeekday } from '@/i18n/format';
 import type { SlaPreview } from '@/modules/hdt/api';
 import { Alert } from '@/ui/components/alert';
-
+import { FocusNotice } from '@/ui/components/FocusNotice';
+import { SaveBar } from '@/ui/components/SaveBar';
+import type { SaveBarLabels } from '@/ui/components/SaveBarState';
+import { useUnsavedGuard } from '@/ui/components/unsaved-guard';
 import type { SlaUi } from './editor';
 import { PriorityBadge } from '@/ui/components/PriorityBadge';
 import { Card } from '@/ui/components/card';
+import { FormField } from '@/ui/components/form-field';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
-import { type PoliciesFormState, type PolicyValues, previewSlaAction, saveSlaPoliciesAction } from './actions';
+import { type PoliciesFormState, type PolicyValues, previewSlaAction, saveSlaPoliciesAction, type TargetsValues } from './actions';
+import { PRIORITIES, type PriorityKey } from './editor';
+import { useFocusInvalid } from './focus-invalid';
+import { HoursMinutes } from './HoursMinutes';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { SectionTitle } from '@/ui/components/typography';
 
 // Сроки четырёх приоритетов одной формой с предпросмотром (аудит удобства 06.12.2026, С7; план UX3, решение 0316):
 // первый ответ часами и минутами, ошибка порядка сроков у поля приоритета, предпросмотр по несохранённым значениям,
 // предупреждение при уходе со страницы с несохранёнными правками. Права и проверку значений держат серверные действия.
-
-const PRIORITIES = ['p1', 'p2', 'p3', 'p4'] as const;
-type PriorityKey = (typeof PRIORITIES)[number];
 
 export type SlaPoliciesLabels = {
   form: string;
@@ -40,7 +44,6 @@ export type SlaPoliciesLabels = {
   clock24x7: string;
   save: string;
   saved: string;
-  unsaved: string;
   reauth: string;
   previewTitle: string;
   createdAt: string;
@@ -49,6 +52,13 @@ export type SlaPoliciesLabels = {
   previewOrder: string;
   previewUnavailable: string;
   priorities: Record<PriorityKey, string>;
+  targetsTitle: string;
+  targetsText: string;
+  targetFirst: string;
+  targetResolution: string;
+  previewCategory: string;
+  previewCommon: string;
+  categories: { value: string; label: string }[];
 };
 
 /** Задержка перед предпросмотром после правки, мс: не по запросу на каждую цифру. */
@@ -75,24 +85,33 @@ export function SlaPoliciesForm({
   ui,
   timeZone,
   defaults,
+  targets,
+  targetMin,
   defaultCreatedAt,
   locale,
   labels,
+  bar,
   reauthHref,
 }: {
   ui: SlaUi;
   timeZone: string;
   defaults: Record<PriorityKey, PolicyValues>;
+  /** Цели "в срок", процентов. */
+  targets: TargetsValues;
+  targetMin: number;
   /** Местные дата и время обращения для предпросмотра по умолчанию, 'YYYY-MM-DDTHH:mm'. */
   defaultCreatedAt: string;
   locale: Locale;
   labels: SlaPoliciesLabels;
+  bar: SaveBarLabels;
   reauthHref: string;
 }) {
   const [state, action, pending] = useActionState<PoliciesFormState, FormData>(saveSlaPoliciesAction, {});
   const values = state.values ?? defaults;
   const formRef = useRef<HTMLFormElement>(null);
+  useFocusInvalid(formRef, state);
   const [createdAt, setCreatedAt] = useState(defaultCreatedAt);
+  const [category, setCategory] = useState('');
   const [preview, setPreview] = useState<SlaPreview | null | undefined>(undefined);
   // Несохранённые правки: число правок и число правок на момент последней отправки. После удачного сохранения
   // правками считается только то, что введено после отправки; после ошибки все правки остаются несохранёнными.
@@ -104,13 +123,13 @@ export function SlaPoliciesForm({
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const refresh = useCallback(
-    (at: string) => {
+    (at: string, forCategory: string) => {
       clearTimeout(timer.current);
       const version = ++request.current;
       timer.current = setTimeout(() => {
         const form = formRef.current;
         if (!form) return;
-        const input = { createdAt: at, values: readValues(form) };
+        const input = { createdAt: at, values: readValues(form), category: forCategory };
         startPreview(async () => {
           const result = await previewSlaAction(input);
           if (version === request.current) setPreview(result);
@@ -122,18 +141,12 @@ export function SlaPoliciesForm({
 
   // Первый предпросмотр по сохранённым значениям и после каждого сохранения.
   useEffect(() => {
-    refresh(createdAt);
+    refresh(createdAt, category);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- только при открытии и после ответа сервера
   }, [state]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  // Несохранённые правки: браузер спрашивает перед уходом со страницы.
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  useUnsavedGuard(dirty);
 
   // День недели, дата и время в поясе календаря поддержки: "пятница, 27.11.2026, 19:00".
   const format = useCallback(
@@ -149,7 +162,7 @@ export function SlaPoliciesForm({
     <div className="flex flex-col gap-3">
       {/* Ключ по ответу сервера: после ошибки поля показывают введённые значения, после сохранения сохранённые. */}
       <form
-        key={JSON.stringify(state.values ?? null)}
+        key={state.saved ?? JSON.stringify(state)}
         ref={formRef}
         action={(data) => {
           setSubmitted(edits);
@@ -159,10 +172,15 @@ export function SlaPoliciesForm({
         className="flex flex-col gap-3"
         onChange={() => {
           setEdits((count) => count + 1);
-          refresh(createdAt);
+          refresh(createdAt, category);
+        }}
+        onReset={() => {
+          setEdits(0);
+          setSubmitted(0);
+          refresh(createdAt, category);
         }}
       >
-        {state.saved && !dirty && <Alert tone="success">{labels.saved}</Alert>}
+        {state.saved && !dirty && <FocusNotice trigger={state}><Alert tone="success">{labels.saved}</Alert></FocusNotice>}
         {state.error && (
           <Alert tone="danger">
             {state.error}
@@ -184,54 +202,15 @@ export function SlaPoliciesForm({
           {PRIORITIES.map((p) => {
             const v = values[p];
             const error = state.fieldErrors?.[p];
+            const resolutionError = state.resolutionErrors?.[p];
             const name = labels.priorities[p];
             return (
               <div key={p} className="grid min-w-0 items-start gap-3 p-3 @2xl:grid-cols-2 @4xl:grid-cols-12">
                 <div className="@2xl:col-span-2 @4xl:col-span-1 @4xl:pt-8"><PriorityBadge priority={p} /></div>
                 <fieldset className="flex min-w-0 flex-col gap-1 @4xl:col-span-4">
                   <legend className="mb-1 text-sm font-medium">{labels.firstResponse}</legend>
-                  {/* Поля часов и минут не сжимаются: на 600 px строка переносится (проверка раскладки agent-layout). */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <Input
-                        id={`fr-${p}`}
-                        name={`${p}.hours`}
-                        type="number"
-                        min={0}
-                        max={168}
-                        defaultValue={v.hours}
-                        aria-label={labels.hoursOf.replace('{priority}', name)}
-                        aria-invalid={error ? true : undefined}
-                        aria-describedby={error ? `fr-${p}-error` : undefined}
-                        className="w-24 shrink-0 scroll-mt-24 px-2"
-                      />
-                      <span className="text-sm text-secondary-foreground" aria-hidden="true">
-                        {labels.hours}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Input
-                        id={`frm-${p}`}
-                        name={`${p}.minutes`}
-                        type="number"
-                        min={0}
-                        max={59}
-                        defaultValue={v.minutes}
-                        aria-label={labels.minutesOf.replace('{priority}', name)}
-                        aria-invalid={error ? true : undefined}
-                        aria-describedby={error ? `fr-${p}-error` : undefined}
-                        className="w-24 shrink-0 scroll-mt-24 px-2"
-                      />
-                      <span className="text-sm text-secondary-foreground" aria-hidden="true">
-                        {labels.minutes}
-                      </span>
-                    </div>
-                  </div>
-                  {error && (
-                    <p id={`fr-${p}-error`} className="text-sm text-destructive-on-bg">
-                      {error}
-                    </p>
-                  )}
+                  <HoursMinutes id={{ hours: `fr-${p}`, minutes: `frm-${p}` }} name={p} hours={v.hours} minutes={v.minutes} error={error}
+                    labels={{ hours: labels.hours, minutes: labels.minutes, hoursOf: labels.hoursOf.replace('{priority}', name), minutesOf: labels.minutesOf.replace('{priority}', name) }} />
                 </fieldset>
                 <div className="flex min-w-0 flex-col gap-1 @4xl:col-span-4">
                   <Label htmlFor={`res-${p}`}>{labels.resolution}</Label>
@@ -245,6 +224,8 @@ export function SlaPoliciesForm({
                       defaultValue={v.resolution}
                       className="min-w-28 flex-1 px-2"
                       aria-label={labels.resolutionOf.replace('{priority}', name)}
+                      aria-invalid={resolutionError ? true : undefined}
+                      aria-describedby={resolutionError ? `res-${p}-error` : undefined}
                     />
                     {/* Список единицы занимает ширину своей самой длинной подписи, остальное место у числа. */}
                     <Select name={`${p}.kind`} defaultValue={v.kind} aria-label={labels.resolutionKindOf.replace('{priority}', name)} className="w-auto shrink-0">
@@ -252,6 +233,7 @@ export function SlaPoliciesForm({
                       <option value="days">{labels.unitDays}</option>
                     </Select>
                   </div>
+                  {resolutionError && <p id={`res-${p}-error`} className="text-sm text-destructive-on-bg">{resolutionError}</p>}
                 </div>
                 <div className="flex min-w-0 flex-col gap-1 @2xl:col-span-2 @4xl:col-span-3">
                   <Label htmlFor={`clock-${p}`}>{labels.clock}</Label>
@@ -264,12 +246,19 @@ export function SlaPoliciesForm({
           );
           })}
         </Card>
-        <div className="flex flex-wrap items-center gap-3">
-          <SubmitButton disabled={pending}>
-            {labels.save}
-          </SubmitButton>
-          {dirty && <span className="text-sm text-secondary-foreground">{labels.unsaved}</span>}
-        </div>
+        <Card className="flex min-w-0 flex-col gap-3 p-3" data-sla-targets="">
+          <SectionTitle as="h3" size="sub">{labels.targetsTitle}</SectionTitle>
+          <p className="max-w-prose text-sm text-secondary-foreground">{labels.targetsText}</p>
+          <div className="grid min-w-0 items-start gap-3 @2xl:grid-cols-2">
+            {(['firstResponse', 'resolution'] as const).map((key) => (
+              <FormField key={key} name={`targets.${key}`} label={key === 'firstResponse' ? labels.targetFirst : labels.targetResolution} type="number" min={targetMin} max={100} required
+                inputClassName="max-w-32 tabular-nums" defaultValue={state.targets?.[key] ?? targets[key]} error={state.targetErrors?.[key]} />
+            ))}
+          </div>
+        </Card>
+        <SaveBar labels={bar}>
+          <SubmitButton disabled={pending}>{labels.save}</SubmitButton>
+        </SaveBar>
       </form>
 
       <section aria-labelledby="sla-preview" className="flex flex-col gap-2 rounded-card border border-border bg-card p-4">
@@ -285,9 +274,17 @@ export function SlaPoliciesForm({
             value={createdAt}
             onChange={(event) => {
               setCreatedAt(event.target.value);
-              refresh(event.target.value);
+              refresh(event.target.value, category);
             }}
           />
+          <Label htmlFor="sla-preview-category" className="mt-2">{labels.previewCategory}</Label>
+          <Select id="sla-preview-category" value={category} onChange={(event) => {
+            setCategory(event.target.value);
+            refresh(createdAt, event.target.value);
+          }}>
+            <option value="">{labels.previewCommon}</option>
+            {labels.categories.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+          </Select>
         </div>
         <span role="status" className="text-sm text-secondary-foreground empty:hidden">{calculating && ui.checking}</span>
         {preview === null && <p className="text-sm text-secondary-foreground">{labels.previewUnavailable}</p>}

@@ -2,7 +2,7 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { Suspense } from 'react';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
-import { type Breakdown, canReviewCsat, canSeeBreakdown, CSAT_REVIEW_MAX, getMetricsBreakdown, getSlaBreakdown, type SlaBreakdown, LOW_RATINGS_LIMIT, METRICS_REPORTS, METRICS_ROW_CAP, type SlaByCategory, slaByCategory } from '@/modules/hdt/api';
+import { type Breakdown, canReviewCsat, canSeeBreakdown, CSAT_REVIEW_MAX, getMetricsBreakdown, getPickupBreakdown, getSlaBreakdown, type PickupBreakdown, type SlaBreakdown, LOW_RATINGS_LIMIT, METRICS_REPORTS, METRICS_ROW_CAP, type SlaByCategory, slaByCategory } from '@/modules/hdt/api';
 import type { StaffContext } from '@/modules/hdc/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -19,7 +19,7 @@ import { MetricsShell, PeriodBlock } from '../_view/MetricsShell';
 import { cell, Explain, numeric, Stat } from '../_view/parts';
 import { MetricsSkeleton } from '../MetricsSkeleton';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { Table, THead, Th, Tr } from '@/ui/components/DataTable';
+import { RowTh, Table, Td, THead, Th, Tr } from '@/ui/components/DataTable';
 
 export const generateMetadata = localizedTitle('agent.metrics.nav.lines');
 
@@ -55,7 +55,7 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
   const orgPages = pagesOf(firstParam(query.orgPages));
   const modulePages = pagesOf(firstParam(query.modulePages));
   const range = { period: period.preset, from: period.fromDay, to: period.toDay };
-  const [orgs, modules, slaLines, slaPeople, slaCategories] =
+  const [orgs, modules, slaLines, slaPeople, slaCategories, pickup] =
     canBreakdown && !empty
       ? await Promise.all([
           getMetricsBreakdown(staff, { ...range, by: 'org', pages: orgPages, locale }),
@@ -63,8 +63,9 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
           getSlaBreakdown(staff, { ...range, by: 'queue' }),
           getSlaBreakdown(staff, { ...range, by: 'assignee' }),
           slaByCategory(staff, range),
+          getPickupBreakdown(staff, range),
         ])
-      : [null, null, null, null, null];
+      : [null, null, null, null, null, null];
 
   // Соблюдение SLA по категориям клиентов (план ST1, Б5): первый ответ и решение вместе, цель стратегии больше 95%.
   const categoryTable = (data: SlaByCategory) => (
@@ -161,6 +162,36 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
       </Card>
     );
   };
+
+  // Внутренний срок "взять в работу" после передачи на линию (FR-LINE-06; план HDR2, 1.3).
+  const pickupTable = (data: PickupBreakdown) => (
+    <Card className="overflow-x-auto" role="region" aria-labelledby="metrics-pickup" data-block="pickup">
+      <CardHeader>
+        <h2 id="metrics-pickup" className="text-base font-semibold">{t('metrics.pickup.title')}</h2>
+        <Explain label={t('metrics.explain')}>{t('metrics.pickup.hint')}</Explain>
+      </CardHeader>
+      <Table>
+        <THead>
+          <tr>
+            <Th>{t('metrics.pickup.line')}</Th>
+            <Th numeric>{t('metrics.pickup.total')}</Th>
+            <Th numeric>{t('metrics.pickup.percent')}</Th>
+            <Th numeric>{t('metrics.pickup.missed')}</Th>
+          </tr>
+        </THead>
+        <tbody>
+          {data.items.map((item) => (
+            <Tr key={item.line} data-pickup={item.line}>
+              <RowTh>{t.has(`ticket.lines.${item.line}`) ? t(`ticket.lines.${item.line}`) : item.line}</RowTh>
+              <Td numeric>{format.number(item.total)}</Td>
+              <Td numeric>{share(item.percent)}</Td>
+              <Td numeric>{format.number(item.missed)}</Td>
+            </Tr>
+          ))}
+        </tbody>
+      </Table>
+    </Card>
+  );
 
   const breakdownTable = (data: Breakdown, kind: 'org' | 'module', pages: number) => (
     <Card className="overflow-x-auto" id={`metrics-${kind}`} data-breakdown={kind}>
@@ -294,6 +325,7 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
           </Card>
 
           {slaLines && slaTable(slaLines, 'queue')}
+          {pickup && pickup.items.length > 0 && pickupTable(pickup)}
           {slaPeople && slaTable(slaPeople, 'assignee')}
           {slaCategories && categoryTable(slaCategories)}
           {orgs && breakdownTable(orgs, 'org', orgPages)}

@@ -8,7 +8,7 @@ import { findPlaybookTx, listPlaybooksTx, type Playbook, PLAYBOOK_KEEPERS, saveP
 import { type KnownTag, tagsSinceTx, createTagTx, deleteTagTx, listTagsTx, type Tag, updateTagTx } from './core/tags';
 import { listAllTemplatesTx, listTemplatesTx, readTemplateTx, type ReplyTemplate, saveTemplateTx, templateWhere } from './core/templates';
 import { inModuleOrder, lockModulesTx, nextOrderTx } from './core/modules';
-import { loadSlaConfigTx, saveCalendarTx, saveHolidaysTx, saveSlaCategoryTx, saveSlaPoliciesTx, saveSlaPolicyTx, type SlaConfig, type SlaPolicy, type SlaTarget } from './core/sla-config';
+import { type ClientCategory, loadSlaConfigTx, saveCalendarTx, saveHolidaysTx, saveSlaCategoryTx, saveSlaPoliciesTx, saveSlaPolicyTx, type SlaConfig, type SlaPolicy, type SlaTarget } from './core/sla-config';
 import { HdrError } from './error';
 import { wrongVariable } from './util';
 import { calendarInput, holidaysInput, playbookInput, slaCategoryInput, slaPoliciesInput, slaPolicyInput, tagCreateInput, tagDeleteInput, tagNameInput, tagUpdateInput, templateIdInput, templateInput, templateQueryInput } from './input';
@@ -195,10 +195,16 @@ export async function saveSlaPolicies(ctx: StaffContext, input: unknown): Promis
  */
 export async function saveSlaCategory(ctx: StaffContext, input: unknown): Promise<void> {
   requireFreshAdmin(ctx);
+  const { category, targets } = parseSlaCategory(input);
+  await saveSlaCategoryTx(ctx.actor, category, targets);
+}
+
+/** Разбор сроков категории без записи: порядок сроков проверяет модуль hdt. */
+export function parseSlaCategory(input: unknown): { category: ClientCategory; targets: Record<'p1' | 'p2' | 'p3' | 'p4', SlaTarget | null> } {
   const data = parse(slaCategoryInput, input);
   const target = (value: (typeof data)['p1']): SlaTarget | null =>
     value === null ? null : { firstResponseMinutes: value.firstResponseMinutes, resolutionMinutes: value.resolutionMinutes ?? null, resolutionDays: value.resolutionDays ?? null };
-  await saveSlaCategoryTx(ctx.actor, data.category, { p1: target(data.p1), p2: target(data.p2), p3: target(data.p3), p4: target(data.p4) });
+  return { category: data.category, targets: { p1: target(data.p1), p2: target(data.p2), p3: target(data.p3), p4: target(data.p4) } };
 }
 
 /** Часовой пояс и график недели. */

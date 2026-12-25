@@ -516,7 +516,7 @@ export async function holidaysReminderTx(actor: SystemActor, now: Date): Promise
         channel: 'email',
         recipient: { kind: 'user', userId },
         template: 'holidays_reminder',
-        payload: { template: 'holidays_reminder', year: next, url: '/agent/settings/sla' },
+        payload: { template: 'holidays_reminder', year: next, url: '/agent/settings/sla?tab=calendar' },
         locale: 'ru',
       });
     }

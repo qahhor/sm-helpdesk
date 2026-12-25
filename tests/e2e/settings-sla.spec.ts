@@ -41,14 +41,22 @@ test('предпросмотр показывает сроки по несохр
   const error = form.locator('#fr-p3-error');
   await expect(error).toHaveText('Первый ответ не может быть позже срока решения.');
   await expect(form.getByLabel('P3: первый ответ, часов')).toHaveAttribute('aria-invalid', 'true');
-  // Введённые значения остаются в полях после ошибки.
+  // Отказ слышен программе экранного доступа, фокус стоит на поле с ошибкой, введённое на месте.
+  await expect(form.getByRole('alert')).toContainText('Ничего не сохранено');
+  await expect(form.getByLabel('P3: первый ответ, часов')).toBeFocused();
   await expect(form.getByLabel('P3: первый ответ, часов')).toHaveValue('15');
+  // Негодный срок решения отмечен у своего поля.
+  await form.getByLabel('P3: первый ответ, часов').fill('4');
+  await form.getByLabel('P3: срок решения').fill('61');
+  await form.getByRole('button', { name: 'Сохранить сроки' }).click();
+  await expect(form.locator('#res-p3-error')).toHaveText('Укажите целое число от 1 до 60.');
+  await expect(form.getByLabel('P3: срок решения')).toBeFocused();
   expect(await serious(page)).toEqual([]);
 });
 
 test('особый день и название праздника сохраняются строкой списка года', async ({ page }) => {
   await signInStaff(page, staffAccount('admin'));
-  await page.goto('/ru/agent/settings/sla');
+  await page.goto('/ru/agent/settings/sla?tab=calendar');
   const year = Number(await main(page).locator('textarea[name="dates"]').nth(1).getAttribute('data-year'));
   const field = main(page).getByLabel(`Праздники и особые дни ${year} года`);
   const before = await field.inputValue();
@@ -75,14 +83,14 @@ test('особый день и название праздника сохран�
 
 test('сроки напоминаний на экране сроков, из почты ведёт ссылка, раздел находится в палитре команд', async ({ page }) => {
   await signInStaff(page, staffAccount('admin'));
-  await page.goto('/ru/agent/settings/sla');
-  const timings = main(page).getByRole('region', { name: 'Сроки напоминаний и автозакрытия' });
+  await page.goto('/ru/agent/settings/sla?tab=reminders');
+  const timings = main(page).getByRole('form', { name: 'Напоминания и автозакрытие' });
   await expect(timings.getByLabel('Напомнить клиенту о нашем вопросе через')).toBeVisible();
-  await expect(timings.getByRole('button', { name: 'Сохранить сроки напоминаний' })).toBeVisible();
+  await expect(timings.getByRole('button', { name: 'Сохранить', exact: true })).toBeVisible();
   await page.goto('/ru/agent/settings/mail');
   await expect(main(page).getByRole('region', { name: 'Сроки напоминаний и автозакрытия' })).toHaveCount(0);
   await main(page).getByRole('link', { name: 'Сроки напоминаний и автозакрытия' }).click();
-  await expect(page).toHaveURL(/\/ru\/agent\/settings\/sla#sla-timings$/);
+  await expect(page).toHaveURL(/\/ru\/agent\/settings\/sla\?tab=reminders$/);
   // Палитра команд: раздел настроек по названию.
   await page.goto('/ru/agent');
   await expect(page.locator('html')).toHaveAttribute('data-hotkeys', 'ready');
@@ -95,7 +103,7 @@ test('сроки напоминаний на экране сроков, из п�
 
 test('график недели и добавление особого дня до сохранения', async ({ page }) => {
   await signInStaff(page, staffAccount('admin'));
-  await page.goto('/ru/agent/settings/sla');
+  await page.goto('/ru/agent/settings/sla?tab=calendar');
   const calendar = main(page).locator('[data-week-editor]');
   await expect(calendar.locator('[name=from0]')).toBeDisabled();
   await calendar.locator('[name=from1]').fill('11:30');
@@ -127,18 +135,19 @@ test('график недели и добавление особого дня д
 
 test('после сохранения сводка показывает новые сроки, а график сохраняется при перезагрузке', async ({ page }) => {
   await signInStaff(page, staffAccount('admin'));
-  await page.goto('/ru/agent/settings/sla');
+  await page.goto('/ru/agent/settings/sla?tab=calendar');
   const calendar = main(page).locator('[data-week-editor]');
   const monday = calendar.locator('[name=from1]');
   const start = await monday.inputValue();
   await monday.fill('08:15');
   await calendar.getByRole('button', { name: 'Сохранить график' }).click();
-  await expect(page).toHaveURL(/done=calendar/);
+  await expect(main(page).getByRole('status').filter({ hasText: 'Рабочее время сохранено' })).toBeVisible();
   await page.reload();
   await expect(monday).toHaveValue('08:15');
   await monday.fill(start);
   await calendar.getByRole('button', { name: 'Сохранить график' }).click();
   await expect(main(page).getByRole('status').filter({ hasText: 'Рабочее время сохранено' })).toBeVisible();
+  await page.goto('/ru/agent/settings/sla');
   const form = main(page).getByRole('form', { name: 'Сроки по приоритетам' });
   const minutes = form.locator('#frm-p1');
   const prior = await minutes.inputValue();
@@ -159,22 +168,28 @@ test('категория показывает собственный срок и
   await page.goto('/ru/agent/settings/sla');
   const section = main(page).locator('[data-sla-category="A"]');
   const summary = section.locator('summary');
-  const first = section.locator('[name="p1.first"]');
+  const first = section.locator('[name="p1.minutes"]');
   const resolve = section.locator('[name="p1.resolution"]');
   const save = section.getByRole('button', { name: 'Сохранить категорию A' });
   await expect(summary).toContainText('0 / 4');
   await summary.click();
   await expect(first).toHaveValue('');
   await expect(first).toHaveAttribute('placeholder', /\d+/);
+  // Только первый ответ: приоритет назван, введённое остаётся.
   await first.fill('10');
+  await save.click();
+  await expect(section.getByText('Заполните первый ответ и решение или оставьте оба пустыми.')).toBeVisible();
+  await expect(first).toHaveValue('10');
   await resolve.fill('90');
   await save.click();
   await expect(summary).toContainText('1 / 4');
   await page.reload();
   await summary.click();
+  await expect(section.locator('[name="p1.hours"]')).toHaveValue('0');
   await expect(first).toHaveValue('10');
   await expect(resolve).toHaveValue('90');
   await expect(section.getByText('Свой срок категории')).toHaveCount(1);
+  await section.locator('[name="p1.hours"]').clear();
   await first.clear();
   await resolve.clear();
   await save.click();
@@ -190,7 +205,7 @@ test('пересчёт сроков открытых обращений: чис�
   // Сам пересчёт держит tests/integration/sla-recalc.test.ts.
   await dbRows(`update hdt_tickets set resolution_due_on = resolution_due_on + interval '1 day' where number = $1`, [number]);
   await signInStaff(page, staffAccount('admin'));
-  await page.goto('/ru/agent/settings/sla');
+  await page.goto('/ru/agent/settings/sla?tab=calendar');
   const block = main(page).locator('[data-sla-recalc]');
   await expect(block.getByRole('button', { name: 'Пересчитать' })).toHaveCount(0);
   await block.getByRole('button', { name: 'Проверить обращения' }).click();
@@ -202,4 +217,35 @@ test('пересчёт сроков открытых обращений: чис�
   await dialog.getByRole('button', { name: 'Отмена' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(block).not.toContainText('Пересчёт запущен');
+});
+
+test('линии и каналы: одна кнопка, негодное значение названо у поля, введённое остаётся (план HDR2, 1.1 и 1.2)', async ({ page }) => {
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto('/ru/agent/settings/sla');
+  await main(page).getByRole('link', { name: 'Линии и каналы' }).click();
+  await expect(page).toHaveURL(/tab=lines$/);
+  const form = main(page).getByRole('form', { name: 'Линии и каналы' });
+  const live = form.getByRole('region', { name: 'Первый ответ в живом чате' }).getByLabel('Рабочих минут');
+  const unidentified = form.getByRole('region', { name: 'Обращения из "Неопознанных"' }).getByLabel('Рабочих часов');
+  const save = form.getByRole('button', { name: 'Сохранить', exact: true });
+  const before = await unidentified.inputValue();
+  await unidentified.fill(before === '6' ? '7' : '6');
+  // Предел поля держит и сервер: ограничение браузера снято, как у старого браузера.
+  await live.evaluate((input: HTMLInputElement) => input.removeAttribute('max'));
+  await live.fill('500');
+  await save.click();
+  await expect(live).toHaveAttribute('aria-invalid', 'true');
+  await expect(live).toBeFocused();
+  await expect(live).toHaveValue('500');
+  await expect(form.getByText('Укажите целое число от 1 до 120.')).toBeVisible();
+  await expect(unidentified).toHaveValue(before === '6' ? '7' : '6');
+  expect(await serious(page)).toEqual([]);
+  await live.fill('3');
+  await save.click();
+  await expect(form.getByRole('status').filter({ hasText: 'Изменения сохранены' })).toBeVisible();
+  await page.reload();
+  await expect(unidentified).toHaveValue(before === '6' ? '7' : '6');
+  await unidentified.fill(before);
+  await save.click();
+  await expect(form.getByRole('status').filter({ hasText: 'Изменения сохранены' })).toBeVisible();
 });

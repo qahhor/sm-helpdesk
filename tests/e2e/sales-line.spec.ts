@@ -50,9 +50,10 @@ test('первая линия не видит очередь "Продажи"; �
 
   const admin = await browser.newContext({ storageState: storageStateOf('admin') });
   const adminPage = await admin.newPage();
-  await adminPage.goto('/ru/agent/settings/sla');
-  const field = adminPage.getByLabel('Минут, от 1 до 480');
+  await adminPage.goto('/ru/agent/settings/sla?tab=lines');
+  const block = adminPage.locator('section[aria-labelledby="sla-sales"]');
+  const field = block.getByLabel('Рабочих минут');
   await expect(field).toHaveValue(/^\d+$/);
-  await expect(adminPage.getByRole('region', { name: 'Первый ответ продаж' }).or(adminPage.locator('section[aria-labelledby="sla-sales"]'))).toContainText('По умолчанию 15 мин.');
+  await expect(block).toContainText('От 1 до 480. По умолчанию 15.');
   await admin.close();
 });

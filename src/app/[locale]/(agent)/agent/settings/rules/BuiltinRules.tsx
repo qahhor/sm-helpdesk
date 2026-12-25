@@ -9,8 +9,7 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 // название, что делает, текущий срок из настроек и ссылка на экран, где срок меняется. Полей ввода и кнопок нет, чтобы
 // администратор не завёл второе, спорящее с ними правило, не зная о встроенном.
 
-const TIMINGS_HREF = '/agent/settings/sla#sla-timings';
-const SLA_HREF = '/agent/settings/sla';
+const TIMINGS_HREF = '/agent/settings/sla?tab=reminders';
 
 export async function BuiltinRules({ staff }: { staff: StaffContext }) {
   const t = await getTranslations('agent.settings.rules.builtinBlock');
@@ -20,7 +19,7 @@ export async function BuiltinRules({ staff }: { staff: StaffContext }) {
     { key: 'reminder', text: t('items.reminder.text', { days: days(block.waitingReminderDays) }), href: TIMINGS_HREF },
     { key: 'autocloseResolved', text: t('items.autocloseResolved.text', { days: days(block.autocloseResolvedDays) }), href: TIMINGS_HREF },
     { key: 'autocloseWaiting', text: t('items.autocloseWaiting.text', { days: days(block.autocloseWaitingDays) }), href: TIMINGS_HREF },
-    { key: 'slaSoon', text: t('items.slaSoon.text', { percent: block.soonPercent, notice: block.soonNotice ? 'on' : 'off' }), href: SLA_HREF },
+    { key: 'slaSoon', text: t('items.slaSoon.text', { percent: block.soonPercent, notice: block.soonNotice ? 'on' : 'off' }), href: TIMINGS_HREF },
   ] as const;
   return (
     <Card className="@container" data-builtin-block>

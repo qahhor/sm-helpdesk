@@ -497,16 +497,16 @@ export type PilotMetricKey = (typeof PILOT_METRICS)[number];
 /** Цель "решение в срок" (план ST1, Б4; решение 0570): стратегия Smartup требует больше 95% к концу 2027 года. */
 export const RESOLUTION_TARGET_SETTING = 'metrics.resolution_target';
 export const RESOLUTION_TARGET_DEFAULT = 90;
-export const RESOLUTION_TARGET_MIN = 80;
+/** Наименьшая цель "в срок", процентов. */
+export const SLA_TARGET_MIN = 80;
 
-/** Цель из настройки: целое от RESOLUTION_TARGET_MIN до 100, иначе значение по умолчанию. */
-export function resolutionTargetOf(value: unknown): number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= RESOLUTION_TARGET_MIN && value <= 100 ? value : RESOLUTION_TARGET_DEFAULT;
-}
+/** Цель "первый ответ в срок" (план HDR2, 1.2): рядом с целью решения на экране сроков. */
+export const FIRST_RESPONSE_TARGET_SETTING = 'metrics.first_response_target';
+export const FIRST_RESPONSE_TARGET_DEFAULT = 95;
 
 export const PILOT_TARGETS: Record<PilotMetricKey, { target: number | null; direction: 'min' | 'max' | null }> = {
   portal_share: { target: 90, direction: 'min' },
-  first_response: { target: 95, direction: 'min' },
+  first_response: { target: FIRST_RESPONSE_TARGET_DEFAULT, direction: 'min' },
   // Цель из настройки metrics.resolution_target (план ST1, Б4): по умолчанию 90%, с июля 2027 года администратор ставит 95%.
   resolution: { target: RESOLUTION_TARGET_DEFAULT, direction: 'min' },
   ai_resolved: { target: 15, direction: 'min' },

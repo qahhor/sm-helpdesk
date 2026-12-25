@@ -24,7 +24,7 @@ export function notificationHref(row: NoticeTarget, audience: NoticeAudience): s
     if (idea) return `/ideas/${idea}`;
     return ticket ? `/tickets/SUP-${ticket}` : '/notifications';
   }
-  if (kind === 'holidays_reminder') return '/agent/settings/sla';
+  if (kind === 'holidays_reminder') return '/agent/settings/sla?tab=calendar';
   if (kind === 'ai_budget') return '/agent/settings/ai';
   // Сбой вебхука (HDW1, Б3): на страницу адреса, где журнал доставок и повтор неуспешных.
   if (kind === 'webhook_failing') return typeof payload.endpoint === 'string' && UUID.test(payload.endpoint) ? `/agent/settings/webhooks/${payload.endpoint}` : '/agent/settings/webhooks';

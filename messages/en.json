@@ -4635,7 +4635,6 @@
         "intro": "First response and resolution targets by priority, support working hours and holidays. Targets count only working time unless round-the-clock counting is chosen for a priority.",
         "saveCalendar": "Save working hours",
         "saveHolidays": "Save {year}",
-        "savePickup": "Save pickup times",
         "editHolidays": "Enter holidays",
         "summaryDays": "{value, plural, one {# working day} other {# working days}}",
         "summaryMinutes": "{value} min",
@@ -4667,20 +4666,13 @@
         },
         "sales": {
           "title": "Sales first response",
-          "intro": "How many working minutes sales have for the first response to a ticket in the sales line. Live chat and callbacks keep their own deadlines.",
-          "field": "Minutes, 1 to 480",
-          "hint": "Default: {minutes} min.",
-          "save": "Save sales deadline"
+          "intro": "How many working minutes sales have for the first response to a ticket in the sales line. Live chat and callbacks keep their own deadlines."
         },
         "save": "Save",
         "done": {
           "policy": "Targets saved",
           "calendar": "Working hours saved",
           "holidays": "Holidays and special days saved",
-          "pickup": "The pick up time is saved",
-          "timings": "Reminder deadlines saved",
-          "sales": "Sales first response deadline saved",
-          "waitGame": "Mini game setting saved",
           "category": "Category targets saved"
         },
         "errors": {
@@ -4688,7 +4680,8 @@
           "invalid_input": "Check the values: minutes and days above zero, the end of a working day after its start, holiday dates of this year without repeats",
           "holidaysLine": "Line {line}: no date of this year, hours not in the HH:MM-HH:MM form, or the day is listed twice. Nothing was saved, fix the line.",
           "stale_session": "Changing settings needs a sign-in no older than 15 minutes.",
-          "sla_order": "The first response cannot be later than the resolution time."
+          "sla_order": "The first response cannot be later than the resolution time.",
+          "firstRange": "Enter from 1 minute to 168 hours."
         },
         "days7": {
           "0": "Sunday",
@@ -4708,7 +4701,6 @@
         "resolutionOf": "{priority}: resolution time",
         "resolutionKindOf": "{priority}: resolution time unit",
         "savePolicies": "Save deadlines",
-        "unsaved": "There are unsaved changes",
         "preview": {
           "title": "Deadline check",
           "intro": "The deadlines a ticket created at this time would get with the values above. Nothing is saved.",
@@ -4717,7 +4709,14 @@
           "first": "First response",
           "resolution": "Resolution",
           "order": "First response is later than resolution",
-          "unavailable": "Check the values in the fields: no deadline can be calculated from them."
+          "unavailable": "Check the values in the fields: no deadline can be calculated from them.",
+          "category": "Client",
+          "common": "No category targets"
+        },
+        "soon": {
+          "title": "Approaching deadline",
+          "intro": "A deadline is close when less than 20% of its working time is left. The ticket is highlighted in the queue.",
+          "enabled": "Notify the assignee in the portal when the deadline is close"
         },
         "timings": {
           "title": "Reminder and auto-close periods",
@@ -4726,8 +4725,7 @@
           "autocloseResolvedDays": "Close a resolved ticket without confirmation after",
           "autocloseWaitingDays": "Close a ticket waiting for the client after",
           "updateIntervalDays": "Update the client on \"In development\" at least every",
-          "default": "Default {days}",
-          "save": "Save reminder deadlines"
+          "default": "Default {days}"
         },
         "pastYears": "Past years",
         "waitGame": {
@@ -4735,31 +4733,20 @@
           "intro": "Offer seven mini-games while a client waits for a chat reply. Progress stays in the browser. Games send no data and do not change the ticket.",
           "enabled": "Offer the game to clients",
           "seconds": "Offer after this many seconds without a reply",
-          "secondsHint": "From {min} to {max} seconds. Default {value}.",
-          "save": "Save"
+          "secondsHint": "From {min} to {max} seconds. Default {value}."
         },
         "categories": {
           "title": "Targets by client category",
-          "hint": "Organizations of category A-D can have their own first response and resolution targets instead of the common ones. Empty fields of a priority mean the common target (shown in grey). The clock mode and working hours are common. New values apply to new calculations: an open ticket's due times change at its next event.",
           "category": "Category {category}",
-          "first": "First response, minutes",
-          "unit": "Resolution in",
           "own": "Own category target",
           "inherits": "Common target",
-          "save": "Save category {category}"
+          "save": "Save category {category}",
+          "both": "Fill in both the first response and the resolution, or leave both empty.",
+          "refused": "Category targets were not saved. Check the marked priorities."
         },
         "ui": {
-          "nav": "SLA settings sections",
-          "terms": "SLA targets",
-          "schedule": "Schedule",
-          "exceptions": "Holidays",
-          "categories": "Categories",
-          "processing": "Handling",
-          "chat": "Chat",
           "saved": "Saved targets",
           "edit": "Edit targets",
-          "sales": "Sales",
-          "reminders": "Reminders",
           "revert": "Discard changes",
           "checking": "Calculating deadlines",
           "previewHint": "Uses the targets above and the saved schedule. Time zone",
@@ -4810,6 +4797,40 @@
           "confirm": "Recalculate ticket deadlines?",
           "confirmText": "Deadlines will change on tickets: {count}. The previous deadlines cannot be restored with one button.",
           "close": "Close"
+        },
+        "tabs": {
+          "label": "Target sections",
+          "terms": "Targets",
+          "calendar": "Working hours",
+          "lines": "Lines and channels",
+          "reminders": "Reminders and auto-close"
+        },
+        "numbers": {
+          "minutes": "Working minutes",
+          "hours": "Working hours",
+          "hint": "From {min} to {max}. Default: {value}.",
+          "range": "Enter a whole number from {min} to {max}.",
+          "invalid": "Nothing was saved. Check the marked fields.",
+          "saved": "Changes saved"
+        },
+        "live": {
+          "title": "First response in live chat",
+          "intro": "How long an agent has for the first response after the chat is assigned. Once the chat becomes a regular ticket, the priority target applies."
+        },
+        "callback": {
+          "title": "Callback after a missed call",
+          "intro": "How long there is to call back. A call outside working hours waits for the start of the working day."
+        },
+        "unidentified": {
+          "title": "Tickets in “Unidentified”",
+          "intro": "How long there is to link such a ticket to an organization or close it. Customer targets start after it is linked."
+        },
+        "targets": {
+          "title": "On-time goals",
+          "text": "The share of tickets without a breach; the pilot summary compares with it. A whole number from {min} to 100.",
+          "first": "First response on time, %",
+          "resolution": "Resolution on time, %",
+          "error": "Enter a whole number from 80 to 100."
         }
       },
       "templates": {
@@ -10109,12 +10130,9 @@
           "stage2": "Outside the portal via Telegram {telegram}, questions with a ready answer {ready}: by the rule of decision 83, stage 2 first.",
           "owner": "The hint only names the result of the rule: the owner records the numbers and the choice in the decision log."
         },
-        "resolutionTarget": {
-          "label": "\"Resolved on time\" target, %",
-          "save": "Save target",
-          "hint": "A whole number from {min} to 100. Smartup strategy: 90% in the first half of 2027, 95% from the second half.",
-          "invalid": "The target was not saved: enter a whole number from {min} to 100.",
-          "saved": "Target saved. The summary compares resolved on time with the new target."
+        "targets": {
+          "text": "The goals for first response and resolution on time are set together with the targets:",
+          "link": "Targets and working hours"
         }
       },
       "explain": "How it is counted",
@@ -10162,6 +10180,14 @@
         "clients": "Clients",
         "staff": "Staff",
         "trend": "Trend"
+      },
+      "pickup": {
+        "title": "Picked up in time",
+        "hint": "Handovers of the period that the line picked up or failed to pick up. The deadline is set at handover; those still waiting are not counted.",
+        "line": "Line",
+        "total": "Handovers",
+        "percent": "Picked up in time",
+        "missed": "Not picked up in time"
       },
       "breaches": {
         "linesTitle": "Deadlines by line",

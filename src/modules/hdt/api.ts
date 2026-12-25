@@ -106,11 +106,9 @@ export {
   type PilotRow,
   type PilotSummary,
   pilotSummary,
-  resolutionTarget,
   type SlaByCategory,
   slaByCategory,
   saveCsatReview,
-  saveResolutionTarget,
   setPilotOrg,
   splitMinutes,
   TICKET_CHANNELS,
@@ -118,18 +116,10 @@ export {
 } from './api/metrics';
 export { templateValuesOf } from './template-values';
 export {
-  type PickupMinutes,
-  readPickup,
-  readSalesSla,
   readTimings,
-  readWaitGame,
-  savePickup,
-  saveSalesSla,
   saveTimings,
-  saveWaitGame,
   type Timings,
   TIMINGS_DEFAULT,
-  type WaitGame,
 } from './api/timings';
 export { canExportStaffKpi, canSeeStaffKpi, exportStaffKpi, getStaffKpi, KPI_MIN_SAMPLE, type KpiScope, STAFF_KPI_COLUMNS, STAFF_KPI_REPORT, type StaffKpiItem, type StaffKpiView } from './api/staff-kpi';
 export { previewSla, saveSlaSettings, type SlaPreview } from './api/sla-settings';
@@ -191,7 +181,7 @@ export {
 } from './api/agent';
 export { type AgentFileView, type AgentTimelineEntry, type AgentTicketView, getAgentTicket, markTicketRead } from './api/agent-ticket-view';
 export { type QueueView, getQueueView, saveQueueView, type QueueExportColumn, type QueueExport, canExportQueue, type QueueExportStream, openQueueExport, exportQueue, queueCsvStream } from './api/queue-export';
-export { SWEEP_BATCH, WAIT_GAME_DEFAULT, WAIT_GAME_SECONDS_MAX, WAIT_GAME_SECONDS_MIN, RESOLUTION_TARGET_MIN } from './pref';
+export { SWEEP_BATCH, WAIT_GAME_DEFAULT, WAIT_GAME_SECONDS_MAX, WAIT_GAME_SECONDS_MIN, SLA_TARGET_MIN } from './pref';
 // Расчёт момента "отложить до" для формы рабочего места (UX-A-11).
 export { type SnoozePreset, snoozeTarget, zonedToDate } from './sla';
 

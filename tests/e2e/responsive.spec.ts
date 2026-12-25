@@ -184,6 +184,8 @@ const targets = (): Target[] => [
   { who: 'admin', path: '/uz/agent/settings/channels', nav: 'staff' },
   { who: 'admin', path: '/ru/agent/settings', nav: 'staff' },
   { who: 'admin', path: '/ru/agent/settings/sla', nav: 'staff' },
+  { who: 'admin', path: '/ru/agent/settings/sla?tab=calendar', nav: 'staff' },
+  { who: 'admin', path: '/uz/agent/settings/sla?tab=lines', nav: 'staff' },
   { who: 'admin', path: '/uz/agent/settings/modules', nav: 'staff' },
   { who: 'admin', path: '/ru/agent/settings/modules/new', nav: 'staff' },
   { who: 'admin', path: '/ru/agent/settings/modules/import', nav: 'staff' },

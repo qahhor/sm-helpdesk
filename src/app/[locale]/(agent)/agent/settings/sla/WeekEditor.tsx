@@ -1,8 +1,9 @@
 'use client';
 
 import { Copy, RotateCcw } from 'lucide-react';
-import { useState } from 'react';
+import { useActionState, useState } from 'react';
 import { cn } from '@/ui/cn';
+import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { Checkbox } from '@/ui/components/checkbox';
@@ -10,24 +11,37 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { saveCalendarAction } from './actions';
+import { useUnsavedGuard } from '@/ui/components/unsaved-guard';
+import { FocusNotice } from '@/ui/components/FocusNotice';
+import { type CalendarFormState, saveCalendarAction } from './actions';
 import { copyWorkdays, duration, readWeek, type Shift, type SlaUi, type Week, weekSummary } from './editor';
 
 type Props = {
-  week: Week; timeZone: string; zones: string[]; ui: SlaUi;
-  labels: { title: string; zone: string; save: string; hours: string; minutes: string; days: Record<number, { day: string; from: string; to: string }> };
+  week: Week; timeZone: string; zones: string[]; ui: SlaUi; reauthHref: string;
+  labels: { reauth: string; title: string; zone: string; save: string; hours: string; minutes: string; days: Record<number, { day: string; from: string; to: string }> };
 };
 
-export function WeekEditor({ week, timeZone, zones, ui, labels }: Props) {
+export function WeekEditor({ week, timeZone, zones, ui, labels, reauthHref }: Props) {
+  const [state, action] = useActionState<CalendarFormState, FormData>(saveCalendarAction, {});
   const [rows, setRows] = useState(() => readWeek(week));
   const [zone, setZone] = useState(timeZone);
   const dirty = zone !== timeZone || JSON.stringify(rows) !== JSON.stringify(readWeek(week));
+  useUnsavedGuard(dirty);
   const update = (day: number, patch: Partial<Shift>) => setRows((current) => current.map((item) => item.day === day ? { ...item, ...patch } : item));
   const summary = weekSummary(rows);
   const format = (n: number) => Math.floor(n / 60) + ' ' + labels.hours + (n % 60 ? ' ' + n % 60 + ' ' + labels.minutes : '');
   return (
     <Card className="@container min-w-0 p-3 tablet:p-4">
-      <form action={saveCalendarAction} data-week-editor="" className="space-y-3">
+      {/* Часы хранит состояние редактора: сброс формы после ответа сервера их не трогает. */}
+      <form action={action} onReset={(event) => event.preventDefault()} data-week-editor="" className="space-y-3">
+        {state.error && (
+          <FocusNotice trigger={state}>
+            <Alert tone="danger">
+              {state.error}
+              {state.reauth && <a href={reauthHref} className="ms-2 font-semibold underline">{labels.reauth}</a>}
+            </Alert>
+          </FocusNotice>
+        )}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <div className="flex min-w-0 max-w-sm flex-1 basis-56 flex-col gap-1">
             <Label htmlFor="field-timeZone">{labels.zone}</Label>

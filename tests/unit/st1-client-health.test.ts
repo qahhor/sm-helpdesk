@@ -45,14 +45,3 @@ test('список слов конкурентов: обрезка, без по�
   expect(competitorWordsOf(null)).toEqual([]);
   expect(competitorWordsOf(Array.from({ length: 40 }, (_, i) => `слово${i}`))).toHaveLength(30);
 });
-
-test('Б4: цель "решение в срок" из настройки: целое от 80 до 100, иначе 90 по умолчанию', async () => {
-  const { RESOLUTION_TARGET_DEFAULT, resolutionTargetOf } = await import('@/modules/hdt/pref');
-  expect(RESOLUTION_TARGET_DEFAULT).toBe(90);
-  expect(resolutionTargetOf(95)).toBe(95);
-  expect(resolutionTargetOf(undefined)).toBe(90);
-  expect(resolutionTargetOf(79)).toBe(90);
-  expect(resolutionTargetOf(101)).toBe(90);
-  expect(resolutionTargetOf(92.5)).toBe(90);
-  expect(resolutionTargetOf('95')).toBe(90);
-});

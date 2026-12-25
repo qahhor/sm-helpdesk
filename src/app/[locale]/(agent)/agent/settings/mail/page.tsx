@@ -124,7 +124,7 @@ export default async function MailSettingsPage({ searchParams }: { searchParams:
         {oncall && <OncallForm key={JSON.stringify(oncall)} oncall={oncall} mainLabel={mainBot ? m('oncall.botMainName', { name: '@' + mainBot }) : m('oncall.botMain')}
           labels={m.raw('oncall')} reauth={m('reauth')} />}
         {tab === 'limits' && <><Suppressions rows={suppressed} /><BlockedSenders senders={senders} /></>}
-        <Link href="/agent/settings/sla#sla-timings" className="self-start text-sm font-medium text-link underline-offset-2 hover:underline">
+        <Link href="/agent/settings/sla?tab=reminders" className="self-start text-sm font-medium text-link underline-offset-2 hover:underline">
           {t('settings.sla.timings.title')}
         </Link>
       </SettingsLayout>

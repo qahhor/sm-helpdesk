@@ -70,10 +70,10 @@ test('список правил: три предустановленных пр�
   await expect(block.locator('input, select, textarea, button')).toHaveCount(0);
   expect(await seriousAxe(page)).toEqual([]);
   await block.getByRole('link', { name: 'Открыть «Сроки и рабочее время»: Подсветка перед сроком' }).click();
-  await expect(page).toHaveURL(/\/ru\/agent\/settings\/sla$/);
+  await expect(page).toHaveURL(/\/ru\/agent\/settings\/sla\?tab=reminders$/);
   await page.goBack();
   await main(page).locator('[data-builtin-block]').getByRole('link', { name: 'Изменить срок: Напоминание клиенту' }).click();
-  await expect(page).toHaveURL(/\/ru\/agent\/settings\/sla#sla-timings$/);
+  await expect(page).toHaveURL(/\/ru\/agent\/settings\/sla\?tab=reminders$/);
   await expect(main(page)).toContainText('Сроки напоминаний и автозакрытия');
 });
 

@@ -1,5 +1,11 @@
 import { parseHolidays, DAY_NAME_MAX } from '@/lib/sla-holidays';
 
+export const PRIORITIES = ['p1', 'p2', 'p3', 'p4'] as const;
+export type PriorityKey = (typeof PRIORITIES)[number];
+
+/** Срок в минутах полями формы: часы и остаток минут. */
+export const hoursAndMinutes = (total: number) => ({ hours: String(Math.floor(total / 60)), minutes: String(total % 60) });
+
 const order = [1, 2, 3, 4, 5, 6, 0] as const;
 type Day = typeof order[number];
 export type Week = Record<Day, [string, string] | null>;
@@ -63,17 +69,8 @@ export function removeException(text: string, year: number, date: string) {
 }
 
 export type SlaUi = {
-  nav: string;
-  terms: string;
-  schedule: string;
-  exceptions: string;
-  categories: string;
-  processing: string;
-  chat: string;
   saved: string;
   edit: string;
-  sales: string;
-  reminders: string;
   revert: string;
   checking: string;
   previewHint: string;

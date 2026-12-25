@@ -30,13 +30,11 @@ import {
   PILOT_ORGS_MAX,
   PILOT_ORGS_SETTING,
   PILOT_TARGETS,
-  RESOLUTION_TARGET_MIN,
-  RESOLUTION_TARGET_SETTING,
-  resolutionTargetOf,
   type PilotMetricKey,
   REPORT_REVIEW_ROLES,
 } from '../../pref';
 import { percent, type Period } from '../../metrics-util';
+import { slaTargets } from '../sla-settings';
 import { resolvePeriod } from './shared';
 
 /** Проверка администратора общая для всех модулей (решение 0656). */
@@ -185,6 +183,7 @@ export async function pilotSummary(
   const costTarget =
     Math.round(((PILOT_TARGETS.ai_cost.target ?? 0) * period.days * 100) / 30) /
     100;
+  const targets = await slaTargets();
   const values: Record<
     PilotMetricKey,
     { value: number | null; base: number | null; target?: number }
@@ -196,11 +195,12 @@ export async function pilotSummary(
     first_response: {
       value: percent(c.firstResponseOk, c.firstResponseTotal),
       base: c.firstResponseTotal,
+      target: targets.firstResponse,
     },
     resolution: {
       value: percent(c.resolutionOk, c.resolutionTotal),
       base: c.resolutionTotal,
-      target: await resolutionTarget(),
+      target: targets.resolution,
     },
     ai_resolved: {
       value: percent(c.aiResolved, c.aiHandled),
@@ -337,18 +337,4 @@ async function knowledgeShare(
     ).flat(),
   ];
   return countKnowledgeShare(tickets, facts);
-}
-
-/** Цель "решение в срок" из настройки (план ST1, Б4): читает система, таблицу настроек видят система и администратор. */
-export async function resolutionTarget(): Promise<number> {
-  return resolutionTargetOf(await readSetting(RESOLUTION_TARGET_SETTING));
-}
-
-const resolutionTargetInput = z.strictObject({ target: z.number().int().min(RESOLUTION_TARGET_MIN).max(100) });
-
-/** Цель "решение в срок" (план ST1, Б4): администратор со свежим входом, журнал settings.changed той же транзакцией. */
-export async function saveResolutionTarget(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<void> {
-  requireFreshAdmin(ctx, now);
-  const data = parseInput(resolutionTargetInput, input);
-  await withActor(ctx.actor, (tx) => writeSettingTx(tx, RESOLUTION_TARGET_SETTING, data.target));
 }

@@ -60,16 +60,16 @@ test('администратор добавляет два адреса подд
 
 test('срок "взять в работу" после передачи: администратор задаёт минуты, пустое поле возвращает срок первого ответа (FR-LINE-06)', async ({ page }) => {
   await signInStaff(page, staffAccount('admin'));
-  await page.goto('/ru/agent/settings/sla');
+  await page.goto('/ru/agent/settings/sla?tab=lines');
   const field = main(page).getByLabel('P1, минут');
   await field.fill('15');
-  await main(page).getByRole('region', { name: 'Взять в работу после передачи' }).getByRole('button', { name: 'Сохранить' }).click();
-  await expect(main(page).getByText('Срок "взять в работу" сохранён')).toBeVisible();
+  await main(page).getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(main(page).getByText('Изменения сохранены')).toBeVisible();
   await expect(main(page).getByLabel('P1, минут')).toHaveValue('15');
   expect((await new AxeBuilder({ page }).analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
   // Возврат к сроку первого ответа: поле пустое.
   await main(page).getByLabel('P1, минут').fill('');
-  await main(page).getByRole('region', { name: 'Взять в работу после передачи' }).getByRole('button', { name: 'Сохранить' }).click();
+  await main(page).getByRole('button', { name: 'Сохранить', exact: true }).click();
   await expect(main(page).getByLabel('P1, минут')).toHaveValue('');
 });
 

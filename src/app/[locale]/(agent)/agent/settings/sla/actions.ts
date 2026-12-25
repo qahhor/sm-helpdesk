@@ -1,43 +1,37 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { refresh, revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { isHdrError, parseHolidays, saveCalendar, saveHolidays, saveSlaCategory } from '@/modules/hdr/api';
-import { isHdtError, previewSla, savePickup, saveSalesSla, saveSlaSettings, saveTimings, saveWaitGame, type SlaPreview } from '@/modules/hdt/api';
+import { isHdrError, parseHolidays, saveCalendar, saveHolidays } from '@/modules/hdr/api';
+import { isHdtError, previewSla, saveSlaSettings, saveTimings, type SlaPreview } from '@/modules/hdt/api';
 import { previewSlaRecalc, requestSlaRecalc } from '@/modules/hdt/api/sla-recalc';
+import { saveCategorySettings } from '@/modules/hdt/api/sla-settings';
+import { saveLineTimings } from '@/modules/hdt/api/timings';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
+import { PRIORITIES, type PriorityKey } from './editor';
 
-// Действия раздела "Сроки и рабочее время" (FR-SLA-01, FR-SLA-12; план UX3, решение 0316). Права и значения проверяют
-// модули hdr и hdt. Сроки приоритетов возвращают ошибку у поля в форму, остальные формы показывают итог кодом в адресе.
-
-async function run(action: (staff: StaffContext) => Promise<void>, done: string): Promise<never> {
-  const staff = await requireStaffActor({ roles: ['admin'] });
-  const page = `/${await getLocale()}/agent/settings/sla`;
-  try {
-    await action(staff);
-  } catch (error) {
-    // Сроки "взять в работу" и напоминаний хранит модуль обращений: его ошибки показываются теми же кодами.
-    if (!isHdrError(error) && !isHdtError(error)) throw error;
-    redirect(`${page}?error=${error.code}`);
-  }
-  redirect(`${page}?done=${done}`);
-}
+// Действия раздела "Сроки и рабочее время" (FR-SLA-01, FR-SLA-12; план UX3, решение 0316; план HDR2, 1.1). Права и
+// значения проверяют модули hdr и hdt. Отказ всегда возвращается в форму: введённое остаётся, ошибка стоит у поля.
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
 
-const PRIORITIES = ['p1', 'p2', 'p3', 'p4'] as const;
-type PriorityKey = (typeof PRIORITIES)[number];
 
 /** Введённые значения одного приоритета: остаются в полях после ошибки. */
 export type PolicyValues = { hours: string; minutes: string; resolution: string; kind: 'minutes' | 'days'; clock: 'business' | '24x7' };
+export type TargetsValues = { firstResponse: string; resolution: string };
 export type PoliciesFormState = {
   values?: Record<PriorityKey, PolicyValues>;
   /** Ошибка у поля "Первый ответ" приоритета. */
   fieldErrors?: Partial<Record<PriorityKey, string>>;
+  /** Ошибка у срока решения приоритета. */
+  resolutionErrors?: Partial<Record<PriorityKey, string>>;
+  /** Цели "в срок": введённое и ошибка у поля. */
+  targets?: TargetsValues;
+  targetErrors?: Partial<Record<keyof TargetsValues, string>>;
   error?: string;
   reauth?: boolean;
-  saved?: boolean;
+  saved?: number;
 };
 
 function valuesOf(form: FormData): Record<PriorityKey, PolicyValues> {
@@ -68,45 +62,78 @@ function policiesInput(values: Record<PriorityKey, PolicyValues>): Record<Priori
   return { p1: policy(values.p1), p2: policy(values.p2), p3: policy(values.p3), p4: policy(values.p4) };
 }
 
+/** Пределы схемы срока приоритета (hdr, policyFields): какое из двух полей не принято. */
+const FIRST_MAX = 7 * 24 * 60;
+const RESOLUTION_MAX = { minutes: 60 * 24 * 60, days: 60 } as const;
+const between = (value: number, max: number) => Number.isInteger(value) && value >= 1 && value <= max;
+
 /** Сроки четырёх приоритетов одной кнопкой (аудит удобства, С7): ошибка порядка сроков у поля приоритета. */
 export async function saveSlaPoliciesAction(_previous: PoliciesFormState, form: FormData): Promise<PoliciesFormState> {
   const staff = await requireStaffActor({ roles: ['admin'] });
   const t = await getTranslations('agent.settings.sla');
   const values = valuesOf(form);
+  const targets: TargetsValues = { firstResponse: text(form, 'targets.firstResponse'), resolution: text(form, 'targets.resolution') };
   try {
-    await saveSlaSettings(staff, policiesInput(values));
+    await saveSlaSettings(staff, policiesInput(values), targets);
   } catch (error) {
     if (!isHdtError(error) && !isHdrError(error)) throw error;
     if (error.code === 'sla_order' && isHdtError(error)) {
       const fieldErrors = Object.fromEntries((error.fields ?? []).map((p) => [p, t('errors.sla_order')]));
-      return { values, fieldErrors };
+      return { values, targets, fieldErrors, error: t('numbers.invalid') };
     }
-    if (error.code === 'stale_session') return { values, error: t('errors.stale_session'), reauth: true };
-    return { values, error: t(error.code === 'forbidden' ? 'errors.forbidden' : 'errors.invalid_input') };
+    const wrong = isHdtError(error) ? (['firstResponse', 'resolution'] as const).filter((key) => error.fields?.includes(`targets.${key}`)) : [];
+    if (wrong.length > 0) return { values, targets, targetErrors: Object.fromEntries(wrong.map((key) => [key, t('targets.error')])), error: t('numbers.invalid') };
+    if (error.code === 'invalid_input' && isHdtError(error)) {
+      const named = PRIORITIES.filter((p) => error.fields?.includes(p));
+      const first = named.filter((p) => !between(whole(values[p].hours) * 60 + whole(values[p].minutes), FIRST_MAX));
+      const resolution = named.filter((p) => !between(whole(values[p].resolution), RESOLUTION_MAX[values[p].kind]));
+      if (first.length + resolution.length > 0)
+        return {
+          values,
+          targets,
+          error: t('numbers.invalid'),
+          fieldErrors: Object.fromEntries(first.map((p) => [p, t('errors.firstRange')])),
+          resolutionErrors: Object.fromEntries(resolution.map((p) => [p, t('numbers.range', { min: 1, max: RESOLUTION_MAX[values[p].kind] })])),
+        };
+    }
+    if (error.code === 'stale_session') return { values, targets, error: t('errors.stale_session'), reauth: true };
+    return { values, targets, error: t(error.code === 'forbidden' ? 'errors.forbidden' : 'errors.invalid_input') };
   }
   revalidatePath('/' + await getLocale() + '/agent/settings/sla');
-  return { values, saved: true };
+  return { values, targets, saved: Date.now() };
 }
 
 /** Предпросмотр сроков по введённым значениям: ничего не записывает. Неверные значения: пусто. */
-export async function previewSlaAction(input: { createdAt: string; values: Record<PriorityKey, PolicyValues> }): Promise<SlaPreview | null> {
+export async function previewSlaAction(input: { createdAt: string; values: Record<PriorityKey, PolicyValues>; category: string }): Promise<SlaPreview | null> {
   const staff = await requireStaffActor({ roles: ['admin'] });
   try {
-    return await previewSla(staff, { createdAt: input.createdAt, policies: policiesInput(input.values) });
+    return await previewSla(staff, { createdAt: input.createdAt, policies: policiesInput(input.values), category: input.category || null });
   } catch (error) {
     if (isHdtError(error)) return null;
     throw error;
   }
 }
 
+/** Ошибка сохранения графика: сами часы держит редактор недели, они остаются на экране. */
+export type CalendarFormState = { error?: string; reauth?: boolean };
+
 /** Часовой пояс и график недели: у рабочего дня отмечен флажок и заданы время начала и конца. */
-export async function saveCalendarAction(form: FormData): Promise<void> {
-  await run(async (staff) => {
-    const week = Object.fromEntries(
-      [0, 1, 2, 3, 4, 5, 6].map((day) => [day, form.get(`on${day}`) === 'on' ? [text(form, `from${day}`), text(form, `to${day}`)] : null]),
-    );
+export async function saveCalendarAction(_previous: CalendarFormState, form: FormData): Promise<CalendarFormState> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const week = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((day) => [day, form.get(`on${day}`) === 'on' ? [text(form, `from${day}`), text(form, `to${day}`)] : null]));
+  try {
     await saveCalendar(staff, { timeZone: text(form, 'timeZone'), week });
-  }, 'calendar');
+  } catch (error) {
+    if (!isHdrError(error)) throw error;
+    return refusal(error.code);
+  }
+  redirect(`/${await getLocale()}/agent/settings/sla?tab=calendar&done=calendar`);
+}
+
+/** Общий отказ словами: не хватает прав, вход устарел или значения негодны. */
+async function refusal(code: string): Promise<{ error: string; reauth?: boolean }> {
+  const t = await getTranslations('agent.settings.sla.errors');
+  return { error: t(code === 'stale_session' || code === 'forbidden' ? code : 'invalid_input'), ...(code === 'stale_session' ? { reauth: true } : {}) };
 }
 
 /** Форма праздников года: вставленный список и ошибка остаются в форме (план HDR1, Б). */
@@ -132,50 +159,84 @@ export async function saveHolidaysAction(_previous: HolidaysFormState, form: For
     if (error.code === 'stale_session') return { text: dates, error: t('stale_session'), reauth: true };
     return { text: dates, error: t(error.code === 'forbidden' ? 'forbidden' : 'invalid_input') };
   }
-  redirect(`/${await getLocale()}/agent/settings/sla?done=holidays`);
+  redirect(`/${await getLocale()}/agent/settings/sla?tab=calendar&done=holidays`);
 }
 
-/** Срок "взять в работу" после передачи на вторую линию, рабочих минут по приоритетам (FR-LINE-06). */
-export async function savePickupAction(form: FormData): Promise<void> {
-  await run((staff) => savePickup(staff, { p1: text(form, 'p1'), p2: text(form, 'p2'), p3: text(form, 'p3'), p4: text(form, 'p4') }), 'pickup');
+// --- Числовые сроки: вкладки "Линии и каналы" и "Напоминания и автозакрытие" ---
+
+export type NumbersFormState = { values?: Record<string, string>; fields?: string[]; error?: string; reauth?: boolean; saved?: number };
+
+async function saveNumbers(form: FormData, save: (staff: StaffContext) => Promise<void>): Promise<NumbersFormState> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  try {
+    await save(staff);
+  } catch (error) {
+    if (!isHdtError(error)) throw error;
+    const values = Object.fromEntries([...form].filter((entry): entry is [string, string] => typeof entry[1] === 'string' && !entry[0].startsWith('$')));
+    const t = await getTranslations('agent.settings.sla');
+    if (error.code === 'invalid_input') return { values, fields: [...(error.fields ?? [])], error: t('numbers.invalid') };
+    return { values, ...(await refusal(error.code)) };
+  }
+  refresh();
+  return { saved: Date.now() };
 }
 
-/** Срок первого ответа линии продаж (EXT1-5, решение 0348). */
-export async function saveSalesSlaAction(form: FormData): Promise<void> {
-  await run((staff) => saveSalesSla(staff, { minutes: text(form, 'minutes') }), 'sales');
-}
-
-/** Сроки напоминаний и автозакрытия (решение 24 вехи M4; с UX3 на этом экране, аудит удобства Н3). */
-export async function saveTimingsAction(form: FormData): Promise<void> {
-  await run(
-    (staff) =>
-      saveTimings(staff, {
-        waitingReminderDays: text(form, 'waitingReminderDays'),
-        autocloseResolvedDays: text(form, 'autocloseResolvedDays'),
-        autocloseWaitingDays: text(form, 'autocloseWaitingDays'),
-        updateIntervalDays: text(form, 'updateIntervalDays'),
-      }),
-    'timings',
+/** Сроки второй линии, продаж, живого чата, перезвона и "Неопознанных", мини-игра ожидания. */
+export async function saveLineTimingsAction(_previous: NumbersFormState, form: FormData): Promise<NumbersFormState> {
+  return saveNumbers(form, (staff) =>
+    saveLineTimings(staff, {
+      pickup: Object.fromEntries(PRIORITIES.map((p) => [p, text(form, `pickup.${p}`)])),
+      sales: text(form, 'sales'),
+      live: text(form, 'live'),
+      callback: text(form, 'callback'),
+      unidentified: text(form, 'unidentified'),
+      waitGame: { enabled: form.get('waitGame.enabled') === 'on', seconds: text(form, 'waitGame.seconds') },
+    }),
   );
 }
 
-/**
- * Сроки одной категории клиента (план SQ1, решение 0424). Пустые первый ответ и решение у приоритета: общий срок.
- * Заполнено только одно из двух: схема модуля отклонит строку, итог кодом в адресе.
- */
-export async function saveSlaCategoryAction(form: FormData): Promise<void> {
-  const target = (p: PriorityKey): Record<string, unknown> | null => {
-    const first = text(form, `${p}.first`);
-    const resolution = text(form, `${p}.resolution`);
-    if (first === '' && resolution === '') return null;
-    return { firstResponseMinutes: first === '' ? 'x' : first, ...(text(form, `${p}.kind`) === 'days' ? { resolutionDays: resolution } : { resolutionMinutes: resolution }) };
-  };
-  await run((staff) => saveSlaCategory(staff, { category: text(form, 'category'), p1: target('p1'), p2: target('p2'), p3: target('p3'), p4: target('p4') }), 'category');
+/** Сроки напоминаний и автозакрытия (решение 24 вехи M4). */
+export async function saveTimingsAction(_previous: NumbersFormState, form: FormData): Promise<NumbersFormState> {
+  return saveNumbers(form, (staff) =>
+    saveTimings(staff, {
+      ...Object.fromEntries((['waitingReminderDays', 'autocloseResolvedDays', 'autocloseWaitingDays', 'updateIntervalDays'] as const).map((key) => [key, text(form, key)])),
+      notifySoon: form.get('notifySoon') === 'on',
+    }),
+  );
 }
 
-/** Мини-игра при ожидании ответа в чате (план GAME1, решение 0460): включение и порог в секундах. */
-export async function saveWaitGameAction(form: FormData): Promise<void> {
-  await run((staff) => saveWaitGame(staff, { enabled: form.get('enabled') === 'on', seconds: text(form, 'seconds') }), 'waitGame');
+// --- Сроки по категории клиента (план SQ1, решение 0424) ---
+
+export type TargetValues = { hours: string; minutes: string; resolution: string; kind: 'minutes' | 'days' };
+export type CategoryValues = Record<PriorityKey, TargetValues>;
+export type CategoryFormState = { values?: CategoryValues; fieldErrors?: Partial<Record<PriorityKey, string>>; error?: string; reauth?: boolean; saved?: number };
+
+/** Пустой приоритет: общий срок. Заполнено только одно из двух: модуль отклонит и назовёт приоритет. */
+export async function saveSlaCategoryAction(_previous: CategoryFormState, form: FormData): Promise<CategoryFormState> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const values = Object.fromEntries(
+    PRIORITIES.map((p) => [p, { hours: text(form, `${p}.hours`), minutes: text(form, `${p}.minutes`), resolution: text(form, `${p}.resolution`), kind: text(form, `${p}.kind`) === 'days' ? 'days' : 'minutes' }]),
+  ) as CategoryValues;
+  const target = (v: TargetValues): Record<string, unknown> | null => {
+    const given = v.hours !== '' || v.minutes !== '';
+    if (!given && v.resolution === '') return null;
+    const first = whole(v.hours) * 60 + whole(v.minutes);
+    return { firstResponseMinutes: !given || Number.isNaN(first) ? 'x' : first, ...(v.resolution === '' ? {} : v.kind === 'days' ? { resolutionDays: v.resolution } : { resolutionMinutes: v.resolution }) };
+  };
+  try {
+    await saveCategorySettings(staff, { category: text(form, 'category'), ...Object.fromEntries(PRIORITIES.map((p) => [p, target(values[p])])) });
+  } catch (error) {
+    if (!isHdtError(error) && !isHdrError(error)) throw error;
+    const wrong = PRIORITIES.filter((p) => error.fields?.includes(p));
+    if (wrong.length > 0) {
+      const t = await getTranslations('agent.settings.sla');
+      const message = error.code === 'sla_order' ? t('errors.sla_order') : t('categories.both');
+      return { values, error: t('categories.refused'), fieldErrors: Object.fromEntries(wrong.map((p) => [p, message])) };
+    }
+    return { values, ...(await refusal(error.code)) };
+  }
+  refresh();
+  return { saved: Date.now() };
 }
 
 /** Итог проверки или запуска пересчёта строками на языке страницы. confirm: текст подтверждения, есть что пересчитывать. */

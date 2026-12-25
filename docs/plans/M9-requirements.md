@@ -356,7 +356,7 @@
 | FR-LINE-03 | сделано | `tests/integration/lines.test.ts`, `tests/integration/merge.test.ts` |  |
 | FR-LINE-04 | сделано | `tests/integration/lines.test.ts` |  |
 | FR-LINE-05 | сделано | `tests/integration/lines.test.ts` |  |
-| FR-LINE-06 | сделано | `tests/integration/lines.test.ts`, `tests/integration/pickup-setting.test.ts` |  |
+| FR-LINE-06 | сделано | `tests/integration/lines.test.ts`, `tests/integration/line-timings.test.ts` |  |
 | FR-LINE-07 | сделано | `tests/integration/agent-messages.test.ts` |  |
 | FR-LINE-08 | сделано | `tests/integration/ai-metrics.test.ts`, `tests/integration/metrics.test.ts` |  |
 | FR-LINE-09 | сделано | `tests/integration/merge.test.ts`, `tests/integration/email-reply.test.ts` |  |

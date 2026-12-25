@@ -4635,7 +4635,6 @@
         "intro": "Ustuvorlik bõyiça birinçi javob va hal qiliş muddatlari, qõllab-quvvatlaş iş jadvali va bayram kunlari. Ustuvorlik uçun keça-kunduz hisob tanlanmagan bõlsa, muddatlar faqat iş vaqtida hisoblanadi.",
         "saveCalendar": "Iş jadvalini saqlaş",
         "saveHolidays": "{year} yilni saqlaş",
-        "savePickup": "Işga oliş muddatlarini saqlaş",
         "editHolidays": "Bayramlarni kiritiş",
         "summaryDays": "{value} iş kuni",
         "summaryMinutes": "{value} daq",
@@ -4667,20 +4666,13 @@
         },
         "sales": {
           "title": "Sotuvning birinçi javobi",
-          "intro": "Sotuv liniyasidagi murojaatga birinçi javob uçun sotuvda neça iş daqiqasi bor. Jonli çat va qayta qõnğiroqning õz muddatlari bor.",
-          "field": "Daqiqa, 1 dan 480 gaça",
-          "hint": "Standart: {minutes} daq.",
-          "save": "Sotuv muddatini saqlaş"
+          "intro": "Sotuv liniyasidagi murojaatga birinçi javob uçun sotuvda neça iş daqiqasi bor. Jonli çat va qayta qõnğiroqning õz muddatlari bor."
         },
         "save": "Saqlaş",
         "done": {
           "policy": "Muddatlar saqlandi",
           "calendar": "Iş vaqti saqlandi",
           "holidays": "Bayramlar va alohida kunlar saqlandi",
-          "pickup": "\"Işga oliş\" muddati saqlandi",
-          "timings": "Eslatma muddatlari saqlandi",
-          "sales": "Sotuvning birinçi javob muddati saqlandi",
-          "waitGame": "Mini-õyin sozlamasi saqlandi",
           "category": "Toifa muddatlari saqlandi"
         },
         "errors": {
@@ -4688,7 +4680,8 @@
           "invalid_input": "Qiymatlarni tekşiring: daqiqa va kunlar noldan katta, iş kuni oxiri boşlanişidan keyin, bayram sanalari şu yilga tegişli va takrorlanmagan",
           "holidaysLine": "{line}-qator: şu yil sanasi yõq, soatlar SS:DD-SS:DD kõrinişida emas yoki kun ikki marta kõrsatilgan. Heç narsa saqlanmadi, qatorni tuzating.",
           "stale_session": "Sozlamalarni õzgartiriş uçun 15 daqiqadan eski bõlmagan kiriş kerak.",
-          "sla_order": "Birinçi javob hal qiliş muddatidan keyin bõla olmaydi."
+          "sla_order": "Birinçi javob hal qiliş muddatidan keyin bõla olmaydi.",
+          "firstRange": "1 daqiqadan 168 soatgaça kõrsating."
         },
         "days7": {
           "0": "Yakşanba",
@@ -4708,7 +4701,6 @@
         "resolutionOf": "{priority}: hal qiliş muddati",
         "resolutionKindOf": "{priority}: hal qiliş muddati birligi",
         "savePolicies": "Muddatlarni saqlaş",
-        "unsaved": "Saqlanmagan õzgarişlar bor",
         "preview": {
           "title": "Muddatlarni tekşiriş",
           "intro": "Şu vaqtda yaratilgan murojaat yuqoridagi qiymatlar bõyiça qanday muddat olişi. Heç narsa saqlanmaydi.",
@@ -4717,7 +4709,14 @@
           "first": "Birinçi javob",
           "resolution": "Hal qiliş",
           "order": "Birinçi javob hal qilişdan keyin",
-          "unavailable": "Maydonlardagi qiymatlarni tekşiring: ular bõyiça muddatni hisoblab bõlmaydi."
+          "unavailable": "Maydonlardagi qiymatlarni tekşiring: ular bõyiça muddatni hisoblab bõlmaydi.",
+          "category": "Mijoz",
+          "common": "Toifaning õz muddatlarisiz"
+        },
+        "soon": {
+          "title": "Yaqin muddat",
+          "intro": "Muddatning iş vaqtidan 20 foizdan kam qolganda, u yaqin hisoblanadi. Murojaat navbatda belgilanadi.",
+          "enabled": "Muddat yaqin bõlganda ijroçini portalda xabardor qiliş"
         },
         "timings": {
           "title": "Eslatma va avtomatik yopiş muddatlari",
@@ -4726,8 +4725,7 @@
           "autocloseResolvedDays": "Tasdiqlanmagan hal qilinganni yopiş muddati",
           "autocloseWaitingDays": "Mijoz javobini kutayotganni yopiş muddati",
           "updateIntervalDays": "\"Işlab çiqişda\" bõyiça mijozga yangilik kamida har",
-          "default": "Standart bõyiça {days}",
-          "save": "Eslatma muddatlarini saqlaş"
+          "default": "Standart bõyiça {days}"
         },
         "pastYears": "Õtgan yillar",
         "waitGame": {
@@ -4735,31 +4733,20 @@
           "intro": "Mijoz çatda javob kutayotganda yettita õyin taklif qiliş mumkin. Natijalar brauzerda saqlanadi. Õyinlar ma'lumot yubormaydi va murojaatni õzgartirmaydi.",
           "enabled": "Mijozlarga õyinni taklif qiliş",
           "seconds": "Javobsiz neça soniyadan keyin taklif qiliş",
-          "secondsHint": "{min} dan {max} soniyagaça. Odatiy qiymat {value}.",
-          "save": "Saqlaş"
+          "secondsHint": "{min} dan {max} soniyagaça. Odatiy qiymat {value}."
         },
         "categories": {
           "title": "Mijoz toifasi bõyiça muddatlar",
-          "hint": "A-D toifadagi taşkilotlar uçun umumiy muddatlar õrniga birinçi javob va hal qiliş muddatlarini alohida belgilaş mumkin. Ustuvorlikning bõş maydonlari umumiy muddatni bildiradi (u kulrang kõrsatilgan). Hisoblaş rejimi va iş vaqti umumiy. Yangi qiymatlar yangi hisoblarga ta'sir qiladi: oçiq murojaat muddatlari uning keyingi hodisasida õzgaradi.",
           "category": "{category} toifa",
-          "first": "Birinçi javob, daqiqa",
-          "unit": "Hal qiliş",
           "own": "Toifaning õz muddati",
           "inherits": "Umumiy muddat",
-          "save": "{category} toifani saqlaş"
+          "save": "{category} toifani saqlaş",
+          "both": "Birinçi javob va hal qilişni tõldiring yoki ikkalasini bõş qoldiring.",
+          "refused": "Toifa muddatlari saqlanmadi. Belgilangan ustuvorliklarni tekşiring."
         },
         "ui": {
-          "nav": "SLA sozlamalari bõlimlari",
-          "terms": "SLA muddatlari",
-          "schedule": "Jadval",
-          "exceptions": "Bayramlar",
-          "categories": "Toifalar",
-          "processing": "Işlov beriş",
-          "chat": "Çat",
           "saved": "Saqlangan muddatlar",
           "edit": "Muddatlarni sozlaş",
-          "sales": "Sotuv",
-          "reminders": "Eslatmalar",
           "revert": "Õzgarişlarni bekor qiliş",
           "checking": "Muddatlar hisoblanmoqda",
           "previewHint": "Kiritilgan muddatlar va saqlangan jadval bõyiça hisob. Vaqt mintaqasi",
@@ -4810,6 +4797,40 @@
           "confirm": "Murojaatlar muddati qayta hisoblansinmi?",
           "confirmText": "Muddati õzgaradigan murojaatlar: {count}. Avvalgi muddatlarni bitta tugma bilan qaytarib bõlmaydi.",
           "close": "Yopiş"
+        },
+        "tabs": {
+          "label": "Muddatlar bõlimlari",
+          "terms": "Muddatlar",
+          "calendar": "Iş vaqti",
+          "lines": "Liniyalar va kanallar",
+          "reminders": "Eslatma va avtomatik yopiş"
+        },
+        "numbers": {
+          "minutes": "Iş daqiqasi",
+          "hours": "Iş soati",
+          "hint": "{min} dan {max} gaça. Standart: {value}.",
+          "range": "{min} dan {max} gaça butun son kiriting.",
+          "invalid": "Heç narsa saqlanmadi. Belgilangan maydonlarni tekşiring.",
+          "saved": "Õzgarişlar saqlandi"
+        },
+        "live": {
+          "title": "Jonli çatda birinçi javob",
+          "intro": "Çat xodimga berilgandan keyin birinçi javob uçun qança vaqt bor. Çat oddiy murojaatga aylansa, ustuvorlik muddati amal qiladi."
+        },
+        "callback": {
+          "title": "Õtkazib yuborilgan qõnğiroqqa javob",
+          "intro": "Qayta qõnğiroq qiliş uçun qança vaqt bor. Iş vaqtidan taşqari qõnğiroq iş kuni boşlanişini kutadi."
+        },
+        "unidentified": {
+          "title": "\"Aniqlanmagan\" murojaatlar",
+          "intro": "Bunday murojaatni taşkilotga boğlaş yoki yopiş uçun qança vaqt bor. Mijoz oldidagi muddatlar boğlangandan keyin boşlanadi."
+        },
+        "targets": {
+          "title": "\"Muddatida\" maqsadlari",
+          "text": "Buzilişsiz murojaatlar ulişi, pilot xulosasi şu bilan soliştiradi. {min} dan 100 gaça butun son.",
+          "first": "Muddatida birinçi javob, %",
+          "resolution": "Muddatida hal qiliş, %",
+          "error": "80 dan 100 gaça butun son kiriting."
         }
       },
       "templates": {
@@ -10109,12 +10130,9 @@
           "stage2": "Portalni çetlab Telegram'ga {telegram}, tayyor javobli savollar {ready}: 83-qaror qoidasiga kõra avval 2-bosqiç.",
           "owner": "Maslahat faqat qoida natijasini aytadi: raqamlar va tanlovni egasi qarorlar jurnaliga yozadi."
         },
-        "resolutionTarget": {
-          "label": "\"Muddatida hal qiliş\" maqsadi, %",
-          "save": "Maqsadni saqlaş",
-          "hint": "{min} dan 100 gaça butun son. Smartup strategiyasi: 2027 yilning birinçi yarmida 90%, ikkinçi yarmidan 95%.",
-          "invalid": "Maqsad saqlanmadi: {min} dan 100 gaça butun son kiriting.",
-          "saved": "Maqsad saqlandi. Hisobot muddatida hal qilişni yangi maqsad bilan soliştiradi."
+        "targets": {
+          "text": "\"Muddatida birinçi javob\" va \"muddatida hal qiliş\" maqsadlari muddatlar bilan birga belgilanadi:",
+          "link": "Muddatlar va iş vaqti"
         }
       },
       "explain": "Qanday hisoblanadi",
@@ -10162,6 +10180,14 @@
         "clients": "Mijozlar",
         "staff": "Xodimlar",
         "trend": "Dinamika"
+      },
+      "pickup": {
+        "title": "Muddatida işga olingan",
+        "hint": "Davr içida liniya işga olgan yoki olişga ulgurmagan uzatişlar. Muddat uzatişda yoziladi; muddati hali kelmaganlar kirmaydi.",
+        "line": "Liniya",
+        "total": "Uzatişlar",
+        "percent": "Muddatida olingan",
+        "missed": "Muddatida olinmagan"
       },
       "breaches": {
         "linesTitle": "Liniyalar bõyiça muddatlar",

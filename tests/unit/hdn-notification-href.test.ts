@@ -26,7 +26,7 @@ describe('клиент', () => {
 
 describe('сотрудник', () => {
   test('настройки, идеи, проблемы', () => {
-    expect(notificationHref(row('holidays_reminder', { year: 2027 }), 'staff')).toBe('/agent/settings/sla');
+    expect(notificationHref(row('holidays_reminder', { year: 2027 }), 'staff')).toBe('/agent/settings/sla?tab=calendar');
     expect(notificationHref(row('ai_budget'), 'staff')).toBe('/agent/settings/ai');
     expect(notificationHref(row('idea_moderation_due', { count: 3 }), 'staff')).toBe('/agent/ideas?tab=moderation');
     expect(notificationHref(row('idea_cycle'), 'staff')).toBe('/agent/ideas/cycles');

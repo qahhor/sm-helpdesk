@@ -81,8 +81,6 @@ export {
 export {
   canSeePilot,
   isPilotOrg,
-  resolutionTarget,
-  saveResolutionTarget,
   setPilotOrg,
   type PilotRow,
   type Rule83,

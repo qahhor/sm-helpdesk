@@ -742,7 +742,7 @@ test.describe('Рабочее место администратора', () => {
   });
 
   test('p073. Часовой пояс из второй порции в редакторе рабочей недели', async ({ page }) => {
-    await page.goto('/ru/agent/settings/sla');
+    await page.goto('/ru/agent/settings/sla?tab=calendar');
     await keysReady(page);
     const field = page.locator('form[data-week-editor] #field-timeZone');
     const zone = 'Pacific/Tahiti';

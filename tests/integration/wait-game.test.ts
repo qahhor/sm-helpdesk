@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from 'vitest';
-import { getAgentTicket, postStaffMessage, readWaitGame, saveWaitGame } from '@/modules/hdt/api';
+import { getAgentTicket, postStaffMessage } from '@/modules/hdt/api';
+import { readLineTimings, saveLineTimings } from '@/modules/hdt/api/timings';
 import { chatView, sendChatMessage } from '@/modules/hdt/api/chat';
 import { clientCtx, staffCtx } from './helpers/auth';
 import { enableChat, pools } from './helpers/db';
@@ -8,6 +9,10 @@ import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 // Мини-игра, пока клиент ждёт ответа в живом чате (план GAME1, решение 0460): полоса чата получает время ожидания и
 // порог настройки; настройку меняет только администратор, с записью в журнал. Приглашение "Сотрудник скоро ответит"
 // только когда сотрудник в чате или на линии (решение 0462): иначе полоса обещает срок, и игру не предлагаем.
+
+const saveWaitGame = (ctx: ReturnType<typeof staffCtx>, waitGame: { enabled: boolean; seconds: number }) =>
+  saveLineTimings(ctx, { pickup: { p1: '', p2: '', p3: '', p4: '' }, sales: 15, live: 3, callback: 30, unidentified: 4, waitGame });
+const readWaitGame = async (ctx: ReturnType<typeof staffCtx>) => (await readLineTimings(ctx)).waitGame;
 
 let f: Fixture;
 beforeEach(async () => {

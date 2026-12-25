@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { withActor } from '@/db/with-actor';
 import { loadSlaConfig, readSlaConfig, saveCalendar, saveHolidays, saveSlaPolicies, saveSlaPolicy } from '@/modules/hdr/api';
 import { previewSla, saveSlaSettings } from '@/modules/hdt/api';
+import { saveCategorySettings } from '@/modules/hdt/api/sla-settings';
 import { captureQueries } from './helpers/bulk';
 import { asActor, pools } from './helpers/db';
 import { staffCtx } from './helpers/auth';
@@ -229,4 +230,29 @@ test('настройки сроков читаются один раз на тр
   });
   expect((await withActor(SYSTEM, (tx) => readSlaConfig(tx))).policies).toEqual(policies);
   await restoreDefaults();
+});
+
+test('сроки категории: порядок проверяется с общим режимом, неполный приоритет назван, предпросмотр берёт сроки категории (план HDR2, 1.1)', async () => {
+  const f = await seedTwoOrgs();
+  const admin = staffCtx(f.adminStaff);
+  await saveSlaSettings(admin, POLICIES);
+  const none = { p1: null, p2: null, p3: null, p4: null };
+  // Первый ответ 15 часов при решении за 1 рабочий день: в рабочем времени он позже решения.
+  await expect(saveCategorySettings(admin, { category: 'A', ...none, p3: { firstResponseMinutes: 900, resolutionDays: 1 } })).rejects.toMatchObject({ code: 'sla_order', fields: ['p3'] });
+  await expect(saveCategorySettings(admin, { category: 'A', ...none, p2: { firstResponseMinutes: 30 } })).rejects.toMatchObject({ code: 'invalid_input', fields: ['p2'] });
+  await expect(saveCategorySettings(staffCtx(f.care), { category: 'A', ...none })).rejects.toMatchObject({ code: 'forbidden' });
+  expect((await loadSlaConfig(admin.actor)).categories).toEqual({});
+  await saveCategorySettings(admin, { category: 'A', ...none, p2: { firstResponseMinutes: 30, resolutionMinutes: 240 } });
+  const at = { createdAt: '2026-11-24T10:00', policies: POLICIES };
+  const [common, own] = [await previewSla(admin, at), await previewSla(admin, { ...at, category: 'A' })];
+  expect(new Date(own.priorities.p2.firstResponse).toISOString()).toBe('2026-11-24T05:30:00.000Z');
+  expect(own.priorities.p2).not.toEqual(common.priorities.p2);
+  expect(own.priorities.p1).toEqual(common.priorities.p1);
+  await expect(previewSla(admin, { ...at, category: 'E' })).rejects.toMatchObject({ code: 'invalid_input' });
+});
+
+test('негодный срок приоритета: ошибка называет приоритет, чтобы форма отметила поле (план HDR2, 1.1)', async () => {
+  const f = await seedTwoOrgs();
+  const wrong = { ...POLICIES, p3: { firstResponseMinutes: 60, resolutionDays: 61, clock: 'business' } };
+  await expect(saveSlaSettings(staffCtx(f.adminStaff), wrong)).rejects.toMatchObject({ code: 'invalid_input', fields: ['p3'] });
 });

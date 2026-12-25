@@ -1,6 +1,9 @@
 import { beforeEach, expect, test } from 'vitest';
 import { createTicketForClient } from '@/modules/hdt/api';
-import { exportMetrics, isPilotOrg, pilotSummary, saveResolutionTarget, setPilotOrg } from '@/modules/hdt/api/metrics';
+import { loadSlaConfig } from '@/modules/hdr/api';
+import { saveSlaSettings } from '@/modules/hdt/api';
+import { slaTargets } from '@/modules/hdt/api/sla-settings';
+import { exportMetrics, isPilotOrg, pilotSummary, setPilotOrg } from '@/modules/hdt/api/metrics';
 import { staffCtx, staffWithRole } from './helpers/auth';
 import { pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -14,7 +17,7 @@ let f: Fixture;
 
 beforeEach(async () => {
   f = await seedTwoOrgs();
-  await pools.root.query(`delete from hdc_settings where code in ('pilot.org_ids', 'metrics.resolution_target')`);
+  await pools.root.query(`delete from hdc_settings where code in ('pilot.org_ids', 'metrics.resolution_target', 'metrics.first_response_target')`);
 });
 
 const staffTicket = async (orgId: string, authorId: string, intakeChannel: string) =>
@@ -152,13 +155,18 @@ test('одновременные отметки разных организац�
   if (service) await expect(setPilotOrg(staffCtx(f.adminStaff), { orgId: service, pilot: true })).rejects.toMatchObject({ code: 'not_found' });
 });
 
-test('цель "решение в срок" задаёт администратор (план ST1, Б4): сводка сравнивает с настройкой, журнал пишется', async () => {
-  await setPilotOrg(staffCtx(f.adminStaff), { orgId: f.orgA.orgId, pilot: true });
-  await expect(saveResolutionTarget(staffCtx(f.care), { target: 95 })).rejects.toMatchObject({ code: 'forbidden' });
-  await expect(saveResolutionTarget(staffCtx(f.adminStaff), { target: 70 })).rejects.toMatchObject({ code: 'invalid_input' });
-  await saveResolutionTarget(staffCtx(f.adminStaff), { target: 95 });
-  const audit = await pools.root.query(`select object_id from hdc_audit_log where action = 'settings.changed' and actor_id = $1 order by created_on desc limit 1`, [f.adminStaff.userId]);
-  expect(audit.rows[0]?.object_id).toBe('metrics.resolution_target');
+test('цели "в срок" задаёт администратор вместе со сроками (план HDR2, 1.2): сводка сравнивает с настройкой, журнал пишется', async () => {
+  const admin = staffCtx(f.adminStaff);
+  await setPilotOrg(admin, { orgId: f.orgA.orgId, pilot: true });
+  const { policies } = await loadSlaConfig(admin.actor);
+  const input = Object.fromEntries(Object.entries(policies).map(([key, p]) => [key, { firstResponseMinutes: p.firstResponseMinutes, clock: p.clock, ...(p.resolutionDays === null ? { resolutionMinutes: p.resolutionMinutes } : { resolutionDays: p.resolutionDays }) }]));
+  expect(await slaTargets()).toEqual({ firstResponse: 95, resolution: 90 });
+  await expect(saveSlaSettings(staffCtx(f.care), input, { firstResponse: 97, resolution: 95 })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(saveSlaSettings(admin, input, { firstResponse: 97, resolution: 70 })).rejects.toMatchObject({ code: 'invalid_input', fields: ['targets.resolution'] });
+  await saveSlaSettings(admin, input, { firstResponse: 97, resolution: 95 });
+  const audit = await pools.root.query(`select object_id from hdc_audit_log where action = 'settings.changed' and actor_id = $1 order by created_on desc, audit_id desc limit 2`, [f.adminStaff.userId]);
+  expect(audit.rows.map((row) => row.object_id).sort()).toEqual(['metrics.first_response_target', 'metrics.resolution_target']);
   const summary = await pilotSummary(staffCtx(f.care), { period: '7' }, NOW);
   expect(summary.rows.find((row) => row.key === 'resolution')?.target).toBe(95);
+  expect(summary.rows.find((row) => row.key === 'first_response')?.target).toBe(97);
 });

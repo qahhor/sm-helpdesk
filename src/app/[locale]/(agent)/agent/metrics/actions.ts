@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import { isHdtError, QA_CRITERIA, saveCsatReview, saveNpsReview, saveCompetitorWords, saveNpsSurvey, saveQaReview, saveResolutionTarget } from '@/modules/hdt/api';
+import { isHdtError, QA_CRITERIA, saveCsatReview, saveNpsReview, saveCompetitorWords, saveNpsSurvey, saveQaReview } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Заметка о разборе низкой оценки (FR-MET-07). Права и данные проверяет модуль hdt (Customer Care и администратор),
@@ -53,20 +53,6 @@ export async function saveNpsSurveyAction(form: FormData): Promise<void> {
     redirect(error.code === 'stale_session' ? `/${await getLocale()}/staff/login?reauth=1&next=${encodeURIComponent(page)}` : `${page}?error=${error.code}`);
   }
   redirect(page);
-}
-
-/** Цель "решение в срок" в сводке пилота (план ST1, Б4): администратор со свежим входом. */
-export async function saveResolutionTargetAction(form: FormData): Promise<void> {
-  const staff = await requireStaffActor();
-  const page = `/${await getLocale()}/agent/metrics/pilot`;
-  try {
-    await saveResolutionTarget(staff, { target: Number(form.get('target')) });
-  } catch (error) {
-    if (!isHdtError(error)) throw error;
-    redirect(error.code === 'stale_session' ? `/${await getLocale()}/staff/login?reauth=1&next=${encodeURIComponent(page)}` : `${page}?error=${error.code}#resolution-target`);
-  }
-  // Новый адрес, а не только якорь: иначе страница не перечитывается и поле показывает прежнюю цель.
-  redirect(`${page}?saved=target#resolution-target`);
 }
 
 /** Слова конкурентов для признака клиента (план ST1, Б2): администратор со свежим входом, по слову на строку. */

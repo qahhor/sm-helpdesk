@@ -211,7 +211,7 @@ The «Settings» gear on the right of the top bar (on a narrow screen, the «Set
 |---|---|
 | «Staff» | «Invite a staff member», role, line lead, blocking and access reset; «Send again» and «Revoke» on a pending invitation; the «What each role can do» section |
 | «Smartup servers» | Servers clients sign in through, and widget settings |
-| «Targets and working hours» | Deadlines by priority with one «Save deadlines» button and a deadline check before saving, the time zone and weekly schedule, holidays and special days, the second line pickup time, reminder and auto-close deadlines |
+| «Targets and working hours» | Four tabs. «Targets»: deadlines by priority with one «Save deadlines» button, a deadline check before saving, on-time goals and client categories. «Working hours»: the time zone, weekly schedule, holidays and special days. «Lines and channels»: second line pickup, sales, live chat, callback and unidentified tickets. «Reminders and auto-close», the assignee notification about a close deadline |
 | «Reply templates» | Templates in three languages: «Add template». «Insert variable» adds the client name, ticket number or subject, staff member name or organization |
 | «Tags» | Tag names and colors, a note on when to use a tag, new tags in 7 days, «Merge» |
 | «Notifications and email» | Support addresses, on-call staff, the on-call bot, spam |

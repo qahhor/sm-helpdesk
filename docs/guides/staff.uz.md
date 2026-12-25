@@ -213,7 +213,7 @@ Yuqori panelning õng tomonidagi «Sozlamalar» tişli belgisi (tor ekranda «B�
 |---|---|
 | «Xodimlar» | «Xodimni taklif qiliş», rol, liniya rahbari, bloklaş va kirişni tiklaş; kutilayotgan taklifda «Qayta yuboriş» va «Bekor qiliş»; «Har bir rol nima qila oladi» bõlimi |
 | «Smartup serverlari» | Mijozlar kiradigan serverlar va vidjet sozlamalari |
-| «Muddatlar va iş vaqti» | Ustuvorlik bõyiça muddatlar bitta «Muddatlarni saqlaş» tugmasi bilan va saqlaşdan oldin muddatlarni tekşiriş, vaqt mintaqasi va hafta jadvali, bayramlar va alohida kunlar, ikkinçi liniya muddati, eslatma va avtomatik yopiş muddatlari |
+| «Muddatlar va iş vaqti» | Tõrtta bõlim. «Muddatlar»: ustuvorlik bõyiça muddatlar bitta «Muddatlarni saqlaş» tugmasi bilan, saqlaşdan oldin tekşiriş, maqsadlar va mijoz toifalari. «Iş vaqti»: vaqt mintaqasi, hafta jadvali, bayramlar va alohida kunlar. «Liniyalar va kanallar»: ikkinçi liniya, sotuv, jonli çat, qayta qõnğiroq va aniqlanmagan murojaatlar. «Eslatma va avtomatik yopiş», ijroçiga yaqin muddat haqida bildirişnoma |
 | «Javob şablonlari» | Uç tildagi şablonlar: «Şablon qõşiş». «Õzgaruvçi qõşiş» mijoz ismi, murojaat raqami, mavzusi, xodim ismi yoki taşkilotni qõyadi |
 | «Teglar» | Teg nomlari va ranglari, qaçon qõyilişi haqida izoh, 7 kunlik yangilar, «Birlaştiriş» |
 | «Bildirişnomalar va poçta» | Qõllab-quvvatlaş manzillari, navbatçilar, navbatçilar boti, spam |

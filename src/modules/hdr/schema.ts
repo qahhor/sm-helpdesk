@@ -102,9 +102,9 @@ export const tags = pgTable('hdr_tags', {
     .default(sql`uuidv7()`),
   name: text('name').notNull(),
   color: text('color').$type<TagColor>().notNull().default('gray'),
-  /** Когда ставить тег (миграция 0614). */
-  description: text('description'),
   ...stampColumns,
+  /** Когда ставить тег (миграция 0614, колонка в конце таблицы: порядок как в базе). */
+  description: text('description'),
 });
 
 /** Сроки SLA по категории клиента вместо общих сроков приоритета (план SQ1, решение 0424; миграция 0371). */

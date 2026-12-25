@@ -118,8 +118,6 @@ export const tickets = pgTable('hdt_tickets', {
   // Миграция 0020 добавила колонки в конец таблицы.
   firstResponseBreachedOn: moment('first_response_breached_on'),
   resolutionBreachedOn: moment('resolution_breached_on'),
-  /** Просроченный срок "взять в работу" последней передачи (миграция 0611). */
-  pickupBreachedOn: moment('pickup_breached_on'),
   clientWaitingSince: moment('client_waiting_since'),
   resolvedVersion: text('resolved_version'),
   // Миграция 0033 (веха M4): напоминание клиенту в "Ждём вашего ответа".
@@ -169,6 +167,8 @@ export const tickets = pgTable('hdt_tickets', {
   waitingCustomerSince: moment('waiting_customer_since'),
   /** Миграция 0606 (план HDR2, 0.3): обещанные минуты и дни. Клиенту не отдаётся. */
   slaTerms: jsonb('sla_terms').$type<SlaTerms>(),
+  /** Просроченный срок "взять в работу" последней передачи (миграция 0611). */
+  pickupBreachedOn: moment('pickup_breached_on'),
 });
 
 export const ticketMessages = pgTable('hdt_ticket_messages', {

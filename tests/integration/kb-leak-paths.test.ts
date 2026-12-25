@@ -205,6 +205,9 @@ test('every read function of the public and help api has a row in the registry',
   // Домен базы (план HDK3, Д4): siteBaseUrl строит адрес; publicHost и publicSiteByHost отдают код, название, цвет и ссылки
   // подвала базы, открытой посетителю, статей не читают. Закрытая база по домену не находится: hdk3-site-domain.test.ts.
   for (const site of ['siteBaseUrl', 'publicHost', 'publicSiteByHost']) NOT_A_READ_PATH.add(site);
+  // Разрешение на сертификат домена базы (план HDK3, Д7, решение 0679): отдаёт только да или нет через publicSiteByHost, статей
+  // не читает. Отказ закрытой и архивной базе проверяет hdk3-domain-certs.test.ts.
+  NOT_A_READ_PATH.add('domainMayHaveCertificate');
   // Отбор релизов и список справок (план HDK3, Г1, Е3): чистые функции, названия модулей и открытых посетителю справок.
   for (const name of ['filterReleases', 'releaseFilterOf', 'publicReleaseModules', 'publicSites']) NOT_A_READ_PATH.add(name);
   // Будет ли ответ AI посетителю (решение 0470): отдаёт только да или нет по настройке kb.answer_enabled, статей не читает.

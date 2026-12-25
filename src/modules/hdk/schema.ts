@@ -1041,8 +1041,6 @@ export const kbExports = pgTable('hdk_exports', {
 export const kbImportRuns = pgTable('hdk_import_runs', {
   runId: uuid('run_id').primaryKey().default(sql`uuidv7()`),
   spaceId: uuid('space_id').notNull(),
-  /** План HDK3, А7 (миграция 0620): раздел той же базы для черновиков. */
-  sectionId: uuid('section_id'),
   source: text('source').$type<'notion' | 'markdown' | 'docx' | 'openapi' | 'site'>().notNull(),
   locale: text('locale').$type<Locale>().notNull(),
   startedBy: text('started_by').notNull().default(sql`app.user_id()`),
@@ -1055,6 +1053,8 @@ export const kbImportRuns = pgTable('hdk_import_runs', {
   leaseId: uuid('lease_id'),
   leaseUntil: timestamp('lease_until', { withTimezone: true }),
   createdOn: timestamp('created_on', { withTimezone: true }).notNull().defaultNow(),
+  /** План HDK3, А7 (миграция 0620, колонка в конце таблицы: порядок как в базе): раздел той же базы для черновиков. */
+  sectionId: uuid('section_id'),
 });
 
 /** Итог обработки материала, уникальный по исходному адресу в своём запуске. */

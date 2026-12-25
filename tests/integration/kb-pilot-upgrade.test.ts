@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
@@ -18,8 +18,9 @@ import { memoryMailerPerTest } from './helpers/mail';
 import { seedTwoOrgs } from './isolation/fixture';
 
 // Волна W15, B2.2 (долг задачи 9 вехи K2; решение 0227): миграции K1 и K2 (0148 и дальше) на базе пилотного вида.
-// База доводится до 0147 (конец этапа 1 и K0), в неё кладутся начальные данные командой hub seed:pilot (разделы, чьи
-// таблицы K1 и K2 не меняли) и решения этапа 1 в том виде, в каком их писал код этапа 1: опубликованное, опубликованное с
+// База доводится до 0147 (конец этапа 1 и K0), в неё прямыми запросами кладутся начальные данные пилота и решения этапа 1
+// в том виде, в каком их писал код этапа 1. Команда hub seed:pilot до миграций не запускается: нынешний код читает и
+// пишет колонки, которых в базе 0147 ещё нет (порядок модулей 0604, описание тега 0614). Решения: опубликованное, опубликованное с
 // черновиком поверх, внутреннее, черновик и архивное. Затем применяются остальные миграции. Данные этапа 1 остаются
 // как были, новые колонки получают значения по правилам миграций, новый код читает и правит старые статьи.
 //
@@ -28,7 +29,6 @@ import { seedTwoOrgs } from './isolation/fixture';
 
 memoryMailerPerTest();
 const ADMIN_EMAIL = 'pilot-admin@smartup.example';
-const dir = mkdtempSync(join(tmpdir(), 'hub-pilot-upgrade-'));
 
 beforeEach(() => setJobQueueForTests(new MemoryJobQueue()));
 afterEach(() => setJobQueueForTests(null));
@@ -40,19 +40,31 @@ const upTo = async (prefix: string): Promise<void> => {
 };
 const rows = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await pools.root.query(sql, params)).rows as T[];
 
-/**
- * Файл начальных данных из примера. Раздел решений пишет код вехи K1 в новые колонки: до миграций он не запускается.
- * Праздники тоже: календарь новый код читает и пишет вместе с особыми днями (миграция 0302, решение 0316).
- */
-function seedFile(withSolutions: boolean): string {
-  const file = JSON.parse(readFileSync('docs/pilot/seed.example.json', 'utf8')) as Record<string, unknown>;
-  if (!withSolutions) {
-    delete file.solutions;
-    delete file.holidays;
-  }
-  const path = join(dir, `seed-${withSolutions ? 'full' : 'base'}.json`);
-  writeFileSync(path, JSON.stringify(file));
-  return path;
+/** Начальные данные пилота из примера: их же после миграций дописывает hub seed:pilot. */
+const SEED_FILE = 'docs/pilot/seed.example.json';
+type PilotFile = {
+  modules: { code: string; name: unknown; screens: unknown }[];
+  templates: { shortcut: string; title: string; body: unknown; module: string | null; enabled: boolean }[];
+  playbooks: { module: string; type: string; body: string }[];
+  tags: { name: string; color: string }[];
+};
+
+/** Справочники пилота в колонках базы 0147, как их записал код этапа 1. */
+async function stageOneData(adminId: string): Promise<void> {
+  const file = JSON.parse(readFileSync(SEED_FILE, 'utf8')) as PilotFile;
+  for (const row of file.modules)
+    await rows(`insert into hdr_product_modules (code, name, screens, created_by, modified_by) values ($1, $2, $3, $4, $4)`, [row.code, JSON.stringify(row.name), JSON.stringify(row.screens), adminId]);
+  for (const row of file.templates)
+    await rows(
+      `insert into hdr_reply_templates (shortcut, title, body, module_id, is_enabled, created_by, modified_by) values ($1, $2, $3, (select module_id from hdr_product_modules where code = $4), $5, $6, $6)`,
+      [row.shortcut, row.title, JSON.stringify(row.body), row.module, row.enabled, adminId],
+    );
+  for (const row of file.playbooks)
+    await rows(
+      `insert into hdr_l1_playbooks (module_id, ticket_type, body, owner_id, created_by, modified_by) values ((select module_id from hdr_product_modules where code = $1), $2, $3, $4::uuid, $4::text, $4::text)`,
+      [row.module, row.type, row.body, adminId],
+    );
+  for (const row of file.tags) await rows(`insert into hdr_tags (name, color, created_by, modified_by) values ($1, $2, $3, $3)`, [row.name, row.color, adminId]);
 }
 async function seed(path: string) {
   const lines: string[] = [];
@@ -95,12 +107,10 @@ test('migrations after 0147 keep pilot data of stage 1; new code reads, edits an
   onTestFinished(async () => void (await migrate()));
   expect((await rows<{ last: string }>(`select max(name) as last from migrations.applied`))[0]!.last).toBe('0147_kb_review_fixes.sql');
 
-  // Начальные данные пилота: администратор и hub seed:pilot. Клиенты пилота: две организации с пользователями.
+  // Начальные данные пилота: администратор и справочники. Клиенты пилота: две организации с пользователями.
   const [admin] = await rows<{ id: string }>(`insert into auth."user" (name, email, "emailVerified") values ('Администратор', $1, true) returning id`, [ADMIN_EMAIL]);
   await pools.root.query(`insert into hdu_staff (user_id, role) values ($1, 'admin')`, [admin!.id]);
-  const seeded = await seed(seedFile(false));
-  expect(seeded.errors).toEqual([]);
-  expect(seeded.code).toBe(0);
+  await stageOneData(admin!.id);
   const orgs = await seedTwoOrgs();
   const author = await staffWithRole('agent_l1');
   const publisher = await staffWithRole('agent_l2');
@@ -147,6 +157,8 @@ test('migrations after 0147 keep pilot data of stage 1; new code reads, edits an
     before.set(table, await dump(table, columns.get(table)!));
   }
   expect(before.get('hdk_published')).toHaveLength(3);
+  // Справочники не пустые: иначе сверка после миграций ничего не проверяла бы.
+  for (const [table, count] of [['hdr_product_modules', 2], ['hdr_reply_templates', 3], ['hdr_l1_playbooks', 1], ['hdr_tags', 1]] as const) expect(before.get(table)!.length, table).toBeGreaterThanOrEqual(count);
   const applied = await migrate();
   expect(applied.applied).toBeGreaterThanOrEqual(18);
   for (const table of KEPT) expect(await dump(table, columns.get(table)!), table).toEqual(before.get(table));
@@ -194,11 +206,11 @@ test('migrations after 0147 keep pilot data of stage 1; new code reads, edits an
   expect((await rows<{ title: string }>(`select title from hdk_published where article_id = $1`, [plain.articleId]))[0]!.title).toBe('Остаток не списывается: шаги');
   expect(await clientSolutionPage(client, { ref: String(plain.number), locale: 'ru' })).toMatchObject({ kind: 'solution', solution: { title: 'Остаток не списывается: шаги' } });
 
-  // Повторный hub seed:pilot новым кодом, уже с разделом решений: дописывает черновик, второй запуск ничего не меняет.
-  const full = await seed(seedFile(true));
+  // hub seed:pilot новым кодом поверх данных этапа 1: дописывает черновик, второй запуск ничего не меняет.
+  const full = await seed(SEED_FILE);
   expect(full.errors).toEqual([]);
   expect(full.code).toBe(0);
-  const again = await seed(seedFile(true));
+  const again = await seed(SEED_FILE);
   expect(again.code).toBe(0);
   expect(again.lines.join('\n')).toContain('Изменений нет');
 }, 120_000);

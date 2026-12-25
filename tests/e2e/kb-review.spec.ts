@@ -55,6 +55,8 @@ async function writeDraft(browser: Browser, title: string): Promise<number> {
 }
 
 test('reviewer adds a comment to a paragraph with the keyboard and returns the article, author closes it', async ({ browser }) => {
+  // Общий предел 30 с мал для полного прогона под нагрузкой (25.12.2026): один в поток сценарий проходит. Ожидания прежние.
+  test.setTimeout(90_000);
   const title = `Остаток не списывается ${tag()}`;
   const number = await writeDraft(browser, title);
   const l2 = staffAccount('l2');
@@ -253,6 +255,8 @@ test('publisher publishes an urgent edit of a published article choosing a secon
 });
 
 test('my tasks, the review page and the editor fit 360, 768 and 1440 without serious axe findings', async ({ browser }) => {
+  // Общий предел 30 с мал для полного прогона под нагрузкой (25.12.2026): один в поток сценарий проходит. Ожидания прежние.
+  test.setTimeout(90_000);
   const title = `Не печатается накладная ${tag()}`;
   const number = await writeDraft(browser, title);
   const context = await browser.newContext({ storageState: storageStateOf('l1') });

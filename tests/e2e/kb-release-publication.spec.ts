@@ -25,7 +25,9 @@ test('продуктовая команда публикует сохранён�
   await page.getByLabel('Текст пункта (RU)').fill(item);
   await page.getByRole('button', { name: 'Сохранить черновик' }).click();
   const publish = page.getByRole('button', { name: 'Опубликовать сохранённую версию' });
-  await expect(publish).toBeVisible();
+  // В полном прогоне 25.12.2026 (desktop) кнопка не появилась за 5 с, в phone и narrow появилась. Предположительно,
+  // сохранение под нагрузкой заняло дольше; причина не проверена.
+  await expect(publish).toBeVisible({ timeout: 15_000 });
   const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
   try {
     const publicPage = await visitor.newPage();

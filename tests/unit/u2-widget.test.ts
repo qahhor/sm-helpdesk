@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
+import { SuggestionCard } from '@/ui/widget/SuggestionCard';
 
 // Веха U2, шаг U2-7 (docs/archive/plans/U2.md): панель виджета в Smartup по холсту "3 · Виджет" (Widget.dc.html, метки В1-В6).
 // Компоненты виджета живут в рамке с сеансом Smartup, поэтому здесь проверяется разметка исходника; поведение проверяют
@@ -27,10 +30,7 @@ test('вкладки: значок над подписью, состав и по
   expect(frame).toMatch(/active === id \? 'border-primary text-link'/);
 });
 
-test('"Похоже, это уже решали": одна карточка с полосой успеха, первое решение крупно, остальные строками (В2а)', async () => {
-  const { renderToStaticMarkup } = await import('react-dom/server');
-  const { createElement } = await import('react');
-  const { SuggestionCard } = await import('@/ui/widget/SuggestionCard');
+test('"Похоже, это уже решали": одна карточка с полосой успеха, первое решение крупно, остальные строками (В2а)', () => {
   const labels = { 'report.similar': 'Похоже, это уже решали', 'report.known': 'Мы знаем эту ошибку', 'report.orgCount': 'Встречалось у клиентов: {count}', 'report.openSolution': 'Открыть решение', 'report.notHelped': 'Не помогло' };
   const item = (number: number, orgCount: number | null) => ({ number, slug: `s${number}`, title: `Решение ${number}`, exact: false, orgCount });
   const out = renderToStaticMarkup(createElement(SuggestionCard, { items: [item(1, 12), item(2, null), item(3, null)], known: false, labels, onOpen: () => {}, onNotHelped: () => {} }));

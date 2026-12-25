@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { TezMark } from '@/ui/brand/TezMark';
+import { SectionChips } from '@/ui/kb/SearchResults';
+import { ArticleSummary } from '@/ui/reader/ArticleHeader';
 
 // HDK1 часть Е (Д4, Д5, Д10, Д12): Тез и метки в справке и виджете через общие компоненты.
 const read = (file: string) => readFileSync(file, 'utf8');
@@ -42,8 +44,7 @@ test('Д8: меню языка в шапке справки закрываетс
   expect(read('src/ui/components/DisclosureMenu.tsx')).toMatch(/export function useDetailsClose/);
 });
 
-test('Д9: чипы разделов поиска очерчены как FilterPill (border-input, контраст 3:1), без shadow-hairline', async () => {
-  const { SectionChips } = await import('@/ui/kb/SearchResults');
+test('Д9: чипы разделов поиска очерчены как FilterPill (border-input, контраст 3:1), без shadow-hairline', () => {
   const html = renderToStaticMarkup(<SectionChips sections={['А', 'Б']} selected="А" labels={{ label: 'Разделы', all: 'Все' }} onSelect={() => {}} />);
   expect(html).not.toContain('shadow-hairline');
   expect(html).toContain('border-input');
@@ -55,8 +56,7 @@ test('Д11: слои справки, поиска и виджета токена
   for (const file of ['src/ui/reader/ReaderShell.tsx', 'src/ui/kb/SearchBox.tsx', 'src/ui/widget/TicketView.tsx', 'src/ui/site-chat/SiteChat.tsx']) expect(read(file), file).not.toMatch(/\bz-\d+\b/);
 });
 
-test('Д2: один вид "Коротко" в открытой справке, кабинете и виджете (общий ArticleSummary)', async () => {
-  const { ArticleSummary } = await import('@/ui/reader/ArticleHeader');
+test('Д2: один вид "Коротко" в открытой справке, кабинете и виджете (общий ArticleSummary)', () => {
   const html = renderToStaticMarkup(<ArticleSummary id="x-summary" testId="x" label="Коротко" summary="Ответ." locale="ru" />);
   expect(html).toMatch(/<section[^>]*class="[^"]*rounded-card bg-card-soft[^"]*"/);
   expect(html).not.toContain('border');

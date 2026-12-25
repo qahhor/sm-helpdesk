@@ -85,10 +85,10 @@ test('справочник пилота отклоняет отсутствую�
 test('документ решения проверяется схемой редактора, даты праздников настоящие', () => {
   const file = example();
   file.solutions[0].doc = { version: 1, blocks: [{ type: 'script', attrs: { id: 'seedex-x1' } }] };
-  file.holidays[0].dates.push('2027-02-30');
+  const badDate = file.holidays[0].dates.push('2027-02-30') - 1;
   const found = problems(file);
   expect(found).toContainEqual(expect.stringMatching(/^solutions, запись 1 \(.+\): doc: документ решения/));
-  expect(found).toContainEqual(expect.stringMatching(/^holidays, запись 1 \(2027\): dates\.7: такой даты нет/));
+  expect(found).toContainEqual(expect.stringMatching(new RegExp(`^holidays, запись 1 \\(2027\\): dates\\.${badDate}: такой даты нет`)));
 });
 
 test('не JSON и версия файла', () => {

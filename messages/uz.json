@@ -335,6 +335,7 @@
         "sla_breach": "SUP-{number} murojaati bõyiça muddat õtib ketdi",
         "sla_soon": "SUP-{number} murojaati muddati tez orada tugaydi",
         "pickup_overdue": "SUP-{number} murojaati muddatida işga olinmadi",
+        "ticket_assigned": "SUP-{number} murojaati sizga tayinlandi",
         "snooze_returned": "Keçiktirilgan SUP-{number} murojaati qaytdi",
         "update_due": "Ertaga SUP-{number} murojaati bõyiça mijozga xabar beriş muddati",
         "holidays_reminder": "{year} yil bayram kunlarini tõldiring",

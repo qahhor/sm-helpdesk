@@ -38,6 +38,7 @@ export type TicketNotice = {
     | 'pickup_overdue'
     | 'snooze_returned'
     | 'update_due'
+    | 'ticket_assigned'
     | 'dev_task_closed'
     | 'csat_low'
     | 'ai_answer'
@@ -456,6 +457,9 @@ export async function notifyTicketTx(tx: Tx, e: TicketNotice): Promise<void> {
       // Переданное обращение не взяли в срок (FR-LINE-06): руководителям линии, письмо по той же настройке, что нарушение.
       return tellStaff(tx, e.ticketId, ticket, e.leads ?? [], 'pickup_overdue', { template: 'staff_breach', ...staffRef, kind: 'pickup' }, 'staff_breach');
     case 'snooze_returned':
+    case 'ticket_assigned':
+      // Обращение назначили сотруднику (HDT2, часть Ж, вопрос 5): ему уведомление в портале, без письма. Себе не сообщаем.
+      return tellStaff(tx, e.ticketId, ticket, (e.leads ?? []).filter((id) => id !== e.actorUserId), 'ticket_assigned', null, null);
       // Отложенное вернулось (решение 13 вехи M3): исполнителю уведомление в портале.
       return ticket.assigneeId ? tellStaff(tx, e.ticketId, ticket, [ticket.assigneeId], 'snooze_returned', null, null) : undefined;
     case 'update_due':

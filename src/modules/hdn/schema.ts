@@ -107,6 +107,8 @@ export const NOTIFICATION_KINDS = [
   // План HDR2, 1.3: исполнителю о близком сроке, руководителю линии о просрочке "взять в работу".
   'sla_soon',
   'pickup_overdue',
+  // План HDT2, часть Ж, вопрос 5: сотруднику о назначенном ему обращении.
+  'ticket_assigned',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

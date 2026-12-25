@@ -171,6 +171,8 @@ export async function changeAssigneeTx(tx: Tx, actor: StaffActor, ticket: Locked
   await recordChange(tx, actor, ticket, { kind: 'assignee', payload: { from: ticket.assigneeId, to: assigneeId, toName: assigneeName }, audit: 'ticket.assigned' });
   ticket.assigneeId = assigneeId;
   if (assigneeId) await stopAssistantByStaffTx(tx, actor, ticket);
+  // Исполнитель узнаёт, что обращение теперь его; взял сам: уведомления нет (HDT2, часть Ж, вопрос 5).
+  if (assigneeId && assigneeId !== actor.userId) await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'ticket_assigned', actorUserId: actor.userId, leads: [assigneeId] });
 }
 
 /**

@@ -122,6 +122,7 @@ export async function ruleAssignTx(tx: Tx, ticket: LockedTicket, assignee: { id:
   await tx.update(tickets).set({ assigneeId: assignee.id }).where(eq(tickets.ticketId, ticket.ticketId));
   await record(tx, ticket, { kind: 'assignee', payload: { from, to: assignee.id, toName: assignee.name }, audit: 'ticket.assigned' });
   ticket.assigneeId = assignee.id;
+  await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'ticket_assigned', actorUserId: null, leads: [assignee.id] });
   return done(from, assignee.name);
 }
 

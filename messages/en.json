@@ -335,6 +335,7 @@
         "sla_breach": "Deadline missed on request SUP-{number}",
         "sla_soon": "Deadline is close on request SUP-{number}",
         "pickup_overdue": "Request SUP-{number} was not picked up in time",
+        "ticket_assigned": "Request SUP-{number} is assigned to you",
         "snooze_returned": "Snoozed request SUP-{number} is back",
         "update_due": "Client update due tomorrow on request SUP-{number}",
         "holidays_reminder": "Fill in the holidays for {year}",

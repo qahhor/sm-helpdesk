@@ -335,6 +335,7 @@
         "sla_breach": "Нарушен срок по обращению SUP-{number}",
         "sla_soon": "Скоро истечёт срок по обращению SUP-{number}",
         "pickup_overdue": "Обращение SUP-{number} не взяли в работу в срок",
+        "ticket_assigned": "Вам назначено обращение SUP-{number}",
         "snooze_returned": "Отложенное обращение SUP-{number} вернулось",
         "update_due": "Завтра срок обновления клиента по обращению SUP-{number}",
         "holidays_reminder": "Заполните праздничные дни на {year} год",

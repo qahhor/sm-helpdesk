@@ -14,16 +14,17 @@ test('Решения администратора: настройки, новы�
   await page.goto(path);
   const root = page.getByRole('main');
   const domains = root.locator('#allowed-domains');
-  const version = root.locator('#product-version');
-  await version.fill('12.45');
+  // Соседняя карточка, которая есть всегда: "Текущая версия" скрыта, если в базе есть опубликованный релиз (HDK3, У13).
+  const limit = root.locator('#ai-limit');
+  await limit.fill('4321');
   await domains.fill('bad_domain!');
   await root.getByRole('button', { name: 'Сохранить домены' }).click();
   await expect(domains).toHaveAttribute('aria-invalid', 'true');
   await expect(domains).toHaveValue('bad_domain!');
-  await expect(version).toHaveValue('12.45');
+  await expect(limit).toHaveValue('4321');
   expect(page.url()).not.toContain('bad_domain');
   await root.locator('#links').getByRole('button', { name: 'Отменить изменения' }).click();
-  await expect(version).toHaveValue('12.45');
+  await expect(limit).toHaveValue('4321');
   const title = 'Проверка возврата ' + Math.random().toString(36).slice(2, 7).replace(/\d/g, 'x');
   await dbRows(`insert into hdr_product_modules (code, name) values ($1, '{"ru":"Склад администратора","en":"Warehouse","uz":"Ombor"}') on conflict (code) do nothing`, ['e2e-kb-admin-solution']);
   await root.getByRole('link', { name: 'Новое решение', exact: true }).click();
@@ -69,4 +70,34 @@ test('Решения администратора: настройки, новы�
   await page.goto(path + '?state=changes&q=%23' + number);
   await expect(result).toContainText(title);
   await expect(result).toContainText('Опубликовано');
+});
+
+// План HDK3, У13: версию Smartup вводят вручную, пока нет ни одного выпуска; после первого её ведёт релиз, и карточка скрыта.
+test('Текущая версия: поле есть, пока выпусков нет, и скрыто после первого', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'рабочее место администратора');
+  await signInStaff(page, staffAccount('admin'));
+  const root = page.getByRole('main');
+  const version = root.locator('#product-version');
+  const released = async () => (await dbRows(`select 1 from hdk_releases where status = 'published' limit 1`)).length > 0;
+  const open = async () => {
+    await page.goto('/ru/agent/settings/knowledge');
+    await expect(root.locator('#ai-limit')).toBeVisible();
+  };
+  // База у набора общая, чужие выпуски не трогаем: экран сверяется с тем, что в ней есть, и до, и после показа одинаково.
+  await expect(async () => {
+    const before = await released();
+    await open();
+    expect(await released()).toBe(before);
+    await expect(version).toHaveCount(before ? 0 : 1, { timeout: 2_000 });
+  }).toPass({ timeout: 60_000 });
+  // Свой выпуск: внутренний и с наименьшей версией, читателям и другим тестам он не виден.
+  const [own] = await dbRows<{ release_id: string }>(
+    `insert into hdk_releases (version, released_at, audience, status) values ($1, '2020-01-01', 'internal', 'published') returning release_id`, [`0.${Math.floor(Math.random() * 900) + 100}`]);
+  try {
+    await open();
+    await expect(version).toHaveCount(0);
+    await expect(root.locator('#allowed-domains')).toBeVisible();
+  } finally {
+    await dbRows(`delete from hdk_releases where release_id = $1`, [own!.release_id]);
+  }
 });

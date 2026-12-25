@@ -24,7 +24,7 @@ import { isUniqueViolation } from '../util';
 export async function isLoginLinkRecipient(email: string): Promise<boolean> {
   // Настройка читается до транзакции: её читает другое подключение.
   const secondFactorRequired = await staffSecondFactorRequired();
-  return withIdentity({ type: 'system', job: 'identity.login-link' }, async (tx) => {
+  return withIdentity({ type: 'system', job: 'identity.login-link', wide: 'entry' }, async (tx) => {
     const account = (
       await tx
         .select({ id: authUser.id })
@@ -81,7 +81,7 @@ export type ConfirmResult = 'ok' | 'link_invalid' | 'email_taken' | 'wrong_accou
  */
 export async function confirmEmailToken(tokenHash: string, userId: string, ip?: string | null): Promise<ConfirmResult> {
   try {
-    return await withIdentity({ type: 'system', job: 'identity.email', ip }, async (tx) => {
+    return await withIdentity({ type: 'system', job: 'identity.email', ip, wide: 'entry' }, async (tx) => {
       const row = (
         await tx
           .select({ tokenId: emailTokens.tokenId, userId: emailTokens.userId, email: emailTokens.email })
@@ -119,14 +119,14 @@ export async function confirmEmailToken(tokenHash: string, userId: string, ip?: 
 
 /** Отмечает шаг первого входа пройденным (FR-ID-07). Повторный вызов время не меняет. */
 export async function markOnboarded(userId: string): Promise<void> {
-  await withIdentity({ type: 'system', job: 'identity.onboarding' }, (tx) =>
+  await withIdentity({ type: 'system', job: 'identity.onboarding', wide: 'self' }, (tx) =>
     tx.update(authUser).set({ onboardedAt: sql`now()` }).where(and(eq(authUser.id, userId), isNull(authUser.onboardedAt))),
   );
 }
 
 /** Нужно ли показать подсказки первого входа (UX-C-14): шаг первого входа пройден, подсказки ещё не скрыты. */
 export async function hintsPendingFor(userId: string): Promise<boolean> {
-  const [row] = await withIdentity({ type: 'system', job: 'identity.hints' }, (tx) =>
+  const [row] = await withIdentity({ type: 'system', job: 'identity.hints', wide: 'self' }, (tx) =>
     tx.select({ onboardedAt: authUser.onboardedAt, hintsSeenAt: authUser.hintsSeenAt }).from(authUser).where(eq(authUser.id, userId)),
   );
   return row !== undefined && row.onboardedAt !== null && row.hintsSeenAt === null;
@@ -134,7 +134,7 @@ export async function hintsPendingFor(userId: string): Promise<boolean> {
 
 /** Скрывает подсказки первого входа навсегда. Повторный вызов время не меняет. */
 export async function markHintsSeen(userId: string): Promise<void> {
-  await withIdentity({ type: 'system', job: 'identity.hints' }, (tx) =>
+  await withIdentity({ type: 'system', job: 'identity.hints', wide: 'self' }, (tx) =>
     tx.update(authUser).set({ hintsSeenAt: sql`now()` }).where(and(eq(authUser.id, userId), isNull(authUser.hintsSeenAt))),
   );
 }
@@ -145,7 +145,7 @@ export async function markHintsSeen(userId: string): Promise<void> {
  * Та же версия повторно ничего не пишет.
  */
 export async function setPolicyVersion(userId: string, version: string, ip?: string | null): Promise<void> {
-  await withIdentity({ type: 'system', job: 'identity.policy', ip }, async (tx) => {
+  await withIdentity({ type: 'system', job: 'identity.policy', ip, wide: 'self' }, async (tx) => {
     const changed = await tx
       .update(authUser)
       .set({ policyVersion: version, updatedAt: sql`now()` })

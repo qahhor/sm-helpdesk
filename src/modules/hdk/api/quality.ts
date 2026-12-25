@@ -37,7 +37,7 @@ import { appliedBlockHash, QUALITY_HOURLY_RULE, QUALITY_PENDING_STALE_MIN, quali
 export type { QualityFindingView, QualityReportView } from '../core/quality';
 
 /** Брошенный ждущий отчёт и итог отчёта, задачу которого не удалось поставить, закрывает система (решение 0244, I2). */
-const SYSTEM: SystemActor = { type: 'system', job: 'kb.quality' };
+const SYSTEM: SystemActor = { type: 'system', job: 'kb.quality', wide: 'portal' };
 
 /** Только сотрудник; отказ базы (политика или триггер) это "нет прав", гонка за ждущий отчёт это конфликт. */
 async function run<T>(ctx: StaffContext, fn: (tx: Tx) => Promise<T>): Promise<T> {

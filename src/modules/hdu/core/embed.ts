@@ -18,7 +18,7 @@ const SYSTEM = { type: 'system', job: 'embed.session' } as const;
  * до срока токена с допуском часов, потом её удаляет ночная очистка (cleanupAuthRows).
  */
 export async function rememberContextToken(serverId: string, jti: string, expiresOn: Date): Promise<boolean> {
-  const rows = await withIdentity(SYSTEM, (tx) =>
+  const rows = await withIdentity({ ...SYSTEM, wide: 'entry' }, (tx) =>
     tx.insert(contextTokenUses).values({ serverId, jti, expiresOn }).onConflictDoNothing().returning({ jti: contextTokenUses.jti }),
   );
   return rows.length > 0;
@@ -34,7 +34,7 @@ const cleanName = (value: string): string => Array.from(value.trim()).slice(0, 2
  */
 export async function findOrCreateSmartupUser(serverCode: string, sub: string, name: string): Promise<{ userId: string; isStaff: boolean }> {
   const find = () =>
-    withIdentity(SYSTEM, async (tx) => {
+    withIdentity({ ...SYSTEM, wide: 'entry' }, async (tx) => {
       const rows = await tx
         .select({ userId: authAccount.userId, staffId: staff.userId })
         .from(authAccount)
@@ -46,7 +46,7 @@ export async function findOrCreateSmartupUser(serverCode: string, sub: string, n
   const existing = await find();
   if (existing) return existing;
   try {
-    return await withIdentity(SYSTEM, async (tx) => {
+    return await withIdentity({ ...SYSTEM, wide: 'entry' }, async (tx) => {
       const now = new Date();
       const [user] = await tx
         .insert(authUser)
@@ -70,7 +70,7 @@ export async function findOrCreateSmartupUser(serverCode: string, sub: string, n
  * действует сразу (решение 16).
  */
 export async function embedMembership(userId: string, orgId: string, serverId: string): Promise<{ role: ClientRole; serverCode: string; chatEnabled: boolean } | null> {
-  return withIdentity(SYSTEM, async (tx) => {
+  return withIdentity({ ...SYSTEM, orgId }, async (tx) => {
     const isStaff = await tx.select({ userId: staff.userId }).from(staff).where(eq(staff.userId, userId)).limit(1);
     if (isStaff.length > 0) return null;
     const rows = await tx
@@ -98,7 +98,7 @@ export async function embedMembership(userId: string, orgId: string, serverId: s
 
 /** Новая сессия виджета в журнале аудита, как вход клиента (решение 15): сервер и платформа, без токена. */
 export async function noteEmbedSession(input: { userId: string; orgId: string; serverCode: string; platform: ContextPlatform; ip: string | null }): Promise<void> {
-  await withIdentity(SYSTEM, (tx) =>
+  await withIdentity({ ...SYSTEM, wide: 'self' }, (tx) =>
     writeAudit(tx, {
       action: 'client.embed_session',
       objectType: 'user',

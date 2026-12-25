@@ -21,7 +21,7 @@ import { publicViewArticleId } from './public';
 // статьи посетителю проверяет public.ts. Запись вспомогательная: сбой не мешает чтению статьи, функции не бросают.
 // Журналом аудита не дублируется (решение 14 плана). Кеша нет.
 
-const SYSTEM: SystemActor = { type: 'system', job: 'kb.article_views' };
+const SYSTEM: SystemActor = { type: 'system', job: 'kb.article_views', wide: 'cross' };
 /** Статей, открытых из подсказки за сессию, не больше этого (ограничение hdk_deflection_events_c6). */
 export const OPENED_PER_SESSION_MAX = 50;
 /**

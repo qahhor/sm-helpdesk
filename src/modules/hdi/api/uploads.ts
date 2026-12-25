@@ -55,7 +55,7 @@ export async function completeIdeaUpload(ctx: Pick<ClientContext, 'actor'>, inpu
   const stored = await storage.head(ideaQuarantineKey(attachmentId));
   if (!stored || stored.size !== upload.size) {
     await storage.remove(ideaQuarantineKey(attachmentId));
-    await rejectUpload({ type: 'system', job: 'ideas.upload' }, attachmentId);
+    await rejectUpload({ type: 'system', job: 'ideas.upload', wide: 'self' }, attachmentId);
     return { status: 'rejected' };
   }
   await enqueue('ideas.scan', { attachmentId });

@@ -81,10 +81,10 @@ export async function clientTextSearch(actor: ClientActor, text: string): Promis
 export async function noteClientDrops(actor: ClientActor, ids: readonly string[], visible: ReadonlySet<string>): Promise<number> {
   const dropped = ids.filter((id) => !visible.has(id));
   if (dropped.length === 0) return 0;
-  const rows = await withActor(SYSTEM, (tx) => tx.select({ id: tickets.ticketId, orgId: tickets.orgId }).from(tickets).where(inArray(tickets.ticketId, dropped)));
+  const rows = await withActor({ ...SYSTEM, wide: 'cross' }, (tx) => tx.select({ id: tickets.ticketId, orgId: tickets.orgId }).from(tickets).where(inArray(tickets.ticketId, dropped)));
   const foreignIds = rows.filter((row) => row.orgId !== actor.orgId).map((row) => row.id);
   // Обращение перенесли в другую организацию секунды назад, строка очереди индекса ещё ждёт: это задержка, не утечка.
-  const pending = await pendingEntities(SYSTEM, 'ticket', foreignIds);
+  const pending = await pendingEntities({ ...SYSTEM, wide: 'cross' }, 'ticket', foreignIds);
   const foreign = foreignIds.filter((id) => !pending.has(id)).length;
   await noteIsolationDrop('tickets', foreign);
   return foreign;

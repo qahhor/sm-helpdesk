@@ -15,7 +15,7 @@ import { LINK_CODE_TTL_SEC } from './telegram';
 // сотрудника (политика кодов пускает клиента только к своему коду). По привязанному аккаунту бот узнаёт сотрудника
 // и предлагает, от чьего имени создать обращение: клиенты по аккаунту Telegram отправителя или по поиску.
 
-const SYSTEM = { type: 'system', job: 'identity.forward' } as const;
+const SYSTEM = { type: 'system', job: 'identity.forward', wide: 'self' } as const;
 
 /** Код привязки Telegram для сотрудника. Прежние неиспользованные коды отменяются. */
 export async function createStaffLinkCodeTx(userId: string): Promise<string> {

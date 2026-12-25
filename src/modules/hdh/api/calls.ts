@@ -374,7 +374,7 @@ export async function callFromTicket(ctx: StaffContext, input: unknown): Promise
   if (!ticket) throw new HdhError('not_found');
   const clientNumber = (await lastCallNumberOf(actor, ticket.ticketId)) ?? (await memberPhoneForCall(ctx, ticket.authorId));
   if (!clientNumber) throw new HdhError('no_number');
-  const callId = await startOriginated(SYSTEM, { accountId: account.accountId, staffUserId: actor.userId, extension, number: clientNumber, ticketId: ticket.ticketId });
+  const callId = await startOriginated({ ...SYSTEM, wide: 'cross' }, { accountId: account.accountId, staffUserId: actor.userId, extension, number: clientNumber, ticketId: ticket.ticketId });
   if (!callId) throw new HdhError('call_in_progress');
   await withActor(actor, (tx) => writeAudit(tx, { action: 'call.originated', objectType: 'call', objectId: callId, diff: { ticketId: ticket.ticketId } }));
   let result: Awaited<ReturnType<typeof api.originate>>;
@@ -384,7 +384,7 @@ export async function callFromTicket(ctx: StaffContext, input: unknown): Promise
     result = { ok: false, reason: 'failed' };
   }
   if (!result.ok) {
-    await failOriginated(SYSTEM, callId);
+    await failOriginated({ ...SYSTEM, wide: 'cross' }, callId);
     throw new HdhError(result.reason === 'unsupported' ? 'call_unavailable' : 'call_failed');
   }
 }

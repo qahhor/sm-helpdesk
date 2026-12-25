@@ -138,7 +138,7 @@ export async function updateWebhookTx(actor: StaffActor, input: WebhookInput & {
 
 /** Ждущие доставки выключенного адреса получают failed с кодом endpoint_disabled. Пишет система. */
 export async function cancelQueuedTx(endpointId: string): Promise<number> {
-  const rows = await withActor({ type: 'system', job: 'settings.webhooks' }, (tx) =>
+  const rows = await withActor({ type: 'system', job: 'settings.webhooks', wide: 'portal' }, (tx) =>
     tx
       .update(webhookDeliveries)
       .set({ status: 'failed', lastError: 'endpoint_disabled' })
@@ -156,7 +156,7 @@ export async function rotateWebhookSecretTx(actor: StaffActor, endpointId: strin
   requireAdminActor(actor);
   const secret = newSecret();
   const sealed = getSecretBox().seal(secret, secretContext(endpointId));
-  await withActor({ type: 'system', job: 'settings.webhooks', ip: actor.ip ?? null }, async (tx) => {
+  await withActor({ type: 'system', job: 'settings.webhooks', ip: actor.ip ?? null, wide: 'portal' }, async (tx) => {
     const [endpoint] = await tx.select({ name: webhookEndpoints.name }).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, endpointId)).limit(1);
     if (!endpoint) throw new HdwError('not_found');
     await tx.insert(webhookSecrets).values({ endpointId, sealed }).onConflictDoUpdate({ target: webhookSecrets.endpointId, set: { sealed } });
@@ -189,7 +189,7 @@ export const sampleBody = (now: Date): WebhookBody => ({
  */
 export async function sendTestTx(actor: StaffActor, endpointId: string, now: Date): Promise<{ deliveryId: string }> {
   requireAdminActor(actor);
-  return withActor({ type: 'system', job: 'settings.webhooks', ip: actor.ip ?? null }, async (tx) => {
+  return withActor({ type: 'system', job: 'settings.webhooks', ip: actor.ip ?? null, wide: 'portal' }, async (tx) => {
     const [endpoint] = await tx.select({ name: webhookEndpoints.name, isEnabled: webhookEndpoints.isEnabled }).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, endpointId)).limit(1);
     if (!endpoint) throw new HdwError('not_found');
     if (!endpoint.isEnabled) throw new HdwError('endpoint_disabled');
@@ -208,7 +208,7 @@ export async function sendTestTx(actor: StaffActor, endpointId: string, now: Dat
  */
 export async function retryDeliveryTx(actor: StaffActor, endpointId: string, deliveryId: string, now: Date): Promise<void> {
   requireAdminActor(actor);
-  await withActor({ type: 'system', job: 'settings.webhooks', ip: actor.ip ?? null }, async (tx) => {
+  await withActor({ type: 'system', job: 'settings.webhooks', ip: actor.ip ?? null, wide: 'portal' }, async (tx) => {
     const [endpoint] = await tx.select({ name: webhookEndpoints.name, isEnabled: webhookEndpoints.isEnabled }).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, endpointId)).limit(1);
     if (!endpoint) throw new HdwError('not_found');
     if (!endpoint.isEnabled) throw new HdwError('endpoint_disabled');
@@ -230,7 +230,7 @@ export async function retryDeliveryTx(actor: StaffActor, endpointId: string, del
  */
 export async function retryFailedTx(actor: StaffActor, endpointId: string, now: Date): Promise<{ queued: number }> {
   requireAdminActor(actor);
-  return withActor({ type: 'system', job: 'settings.webhooks', ip: actor.ip ?? null }, async (tx) => {
+  return withActor({ type: 'system', job: 'settings.webhooks', ip: actor.ip ?? null, wide: 'portal' }, async (tx) => {
     const [endpoint] = await tx.select({ name: webhookEndpoints.name, isEnabled: webhookEndpoints.isEnabled }).from(webhookEndpoints).where(eq(webhookEndpoints.endpointId, endpointId)).limit(1);
     if (!endpoint) throw new HdwError('not_found');
     if (!endpoint.isEnabled) throw new HdwError('endpoint_disabled');

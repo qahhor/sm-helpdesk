@@ -408,7 +408,7 @@ export type ReaderMoved = { kind: 'moved'; to: string };
  * строку перенаправления и файл после проверки видимой копии. Признак архивной статьи читает api/reader-pages.ts.
  * Порядок "Популярного" главной (план KB1, решение 7): только идентификаторы статей с копией для всех.
  */
-const SYSTEM: SystemActor = { type: 'system', job: 'kb.public' };
+const SYSTEM: SystemActor = { type: 'system', job: 'kb.public', wide: 'portal' };
 
 /**
  * Открытая зона: читает посетитель, адреса /{locale}/kb/..., архивной признаётся только статья, бывшая публичной

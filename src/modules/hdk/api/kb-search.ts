@@ -40,7 +40,7 @@ export const KB_SUGGEST_LIMIT = 6;
 export const KB_SEARCH_RATE = { limit: 30, windowSec: 60 } as const;
 export const KB_SUGGEST_RATE = { limit: 60, windowSec: 60 } as const;
 
-const SYSTEM: SystemActor = { type: 'system', job: 'kb.search' };
+const SYSTEM: SystemActor = { type: 'system', job: 'kb.search', wide: 'portal' };
 
 export type KbSearchInput = {
   text: string;

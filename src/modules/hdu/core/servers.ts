@@ -14,7 +14,7 @@ import { type OidcEndpoints, serverChecks, servers } from '../schema';
 
 // Модуль hdu, слой core: реестр серверов Smartup. Операции с данными под ролью hub_auth.
 
-const SYSTEM = { type: 'system', job: 'identity.servers' } as const;
+const SYSTEM = { type: 'system', job: 'identity.servers', wide: 'portal' } as const;
 
 /** Адрес Smartup или сервера входа уже у другого сервера: уникальность в базе (hdu_servers_u2, u3). */
 const uniqueAddresses = <T>(work: Promise<T>): Promise<T> => mapUniqueViolation(() => work, 'server_taken');

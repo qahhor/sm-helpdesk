@@ -61,7 +61,7 @@ export async function requestReleaseItems(ctx: StaffContext, input: unknown) {
   return row;
 }
 
-const RELEASE_SYSTEM: SystemActor = { type: 'system', job: 'kb.release_draft' };
+const RELEASE_SYSTEM: SystemActor = { type: 'system', job: 'kb.release_draft', wide: 'portal' };
 
 export async function runReleaseItemsJob(actor: SystemActor, input: unknown, lastAttempt = true): Promise<void> {
   const parsed = jobInput.safeParse(input);

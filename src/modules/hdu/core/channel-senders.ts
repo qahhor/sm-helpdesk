@@ -31,7 +31,7 @@ const cleanName = (value: string | undefined, fallback: string) =>
     .slice(0, NAME_MAX) || fallback;
 
 export async function resolveChannelSenderTx(input: { kind: IdentityKind; externalId: string; displayName?: string }): Promise<ChannelSender> {
-  const known = await withIdentity(SYSTEM, (tx) =>
+  const known = await withIdentity({ ...SYSTEM, wide: 'entry' }, (tx) =>
     tx
       .select({ userId: contactIdentities.userId, verified: contactIdentities.verified, lastOrgId: authUser.lastOrgId, locale: authUser.locale })
       .from(contactIdentities)
@@ -54,7 +54,7 @@ export async function resolveChannelSenderTx(input: { kind: IdentityKind; extern
 
 async function ensureGuestMembership(userId: string): Promise<void> {
   await ensureServiceOrgTx();
-  await withIdentity(SYSTEM, async (tx) => {
+  await withIdentity({ ...SYSTEM, orgId: SERVICE_ORG_ID }, async (tx) => {
     const joined = await tx
       .insert(memberships)
       .values({ orgId: SERVICE_ORG_ID, userId, role: 'client_user', source: 'guest' })
@@ -68,7 +68,7 @@ async function ensureGuestMembership(userId: string): Promise<void> {
 /** Новый гость из канала. Один гость на аккаунт канала: параллельные события одного человека ждут друг друга. */
 async function createChannelGuest(input: { kind: IdentityKind; externalId: string; displayName?: string }): Promise<ChannelSender> {
   await ensureServiceOrgTx();
-  return withIdentity(SYSTEM, async (tx) => {
+  return withIdentity({ ...SYSTEM, orgId: SERVICE_ORG_ID }, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`channel-guest:${input.kind}:${input.externalId}`}))`);
     const again = await tx
       .select({ userId: contactIdentities.userId })

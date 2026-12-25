@@ -43,6 +43,10 @@ import { type SummaryLine, summaryText, visitorName, visitorTitle } from '../vis
 // привязали к организации или закрыли: сессия больше ничего не читает ("разговор завершён").
 
 const SYSTEM: SystemActor = { type: 'system', job: 'channel.visitor' };
+/** Сессии посетителей, виджеты и адреса: организаций в этих строках нет. */
+const SESSIONS: SystemActor = { ...SYSTEM, wide: 'portal' };
+/** Обращения посетителей лежат в служебной организации. */
+const GUESTS: SystemActor = { ...SYSTEM, orgId: SERVICE_ORG_ID };
 
 const phone = z
   .string()
@@ -89,19 +93,19 @@ export const VISITOR_NO_IP_KEY = 'visitor-session:no-ip';
 export async function startVisitorSession(input: unknown, guard: { ip: string | null; ipHash: string | null; rateKey: string }, now: Date = new Date()): Promise<{ token: string }> {
   const data = parse(startInput, input);
   const accountId = await widgetAccount(data.widget ?? null);
-  if (!(await siteChatActiveTx(SYSTEM, accountId))) throw new HdhError('site_chat_off');
+  if (!(await siteChatActiveTx(SESSIONS, accountId))) throw new HdhError('site_chat_off');
   // Адрес посетителя неизвестен (прокси не передал заголовок): предел адреса и "Спам" не применяются, остаются
   // проверка "не робот", пределы вопросов (проверка C4) и общий предел сессий без адреса (план MR4, решение 0500):
   // он не закрывает чат посетителям с адресом, но не даёт боту без заголовка открывать сессии без счёта.
   if (guard.ipHash) {
-    if (await ipBlockedTx(SYSTEM, guard.ipHash, now)) throw new HdhError('visitor_blocked');
+    if (await ipBlockedTx(SESSIONS, guard.ipHash, now)) throw new HdhError('visitor_blocked');
     if (!(await consumeRateLimit(guard.rateKey, RATE_RULES.visitorSessionPerIp)).allowed) throw new HdhError('rate_limited');
   } else {
     console.warn('Чат на сайте: адрес посетителя неизвестен, действует общий предел сессий без адреса (проверьте CLIENT_IP_HEADER)');
     if (!(await consumeRateLimit(VISITOR_NO_IP_KEY, RATE_RULES.visitorSessionNoIp)).allowed) throw new HdhError('rate_limited');
   }
   if ((await getBotCheck().verify(data.botToken ?? null, guard.ip)) !== 'passed') throw new HdhError('bot_check');
-  const { token } = await createSessionTx(SYSTEM, { name: data.name, phone: data.phone, locale: data.locale, ipHash: guard.ipHash, page: cleanPage(data.page), accountId }, now);
+  const { token } = await createSessionTx(SESSIONS, { name: data.name, phone: data.phone, locale: data.locale, ipHash: guard.ipHash, page: cleanPage(data.page), accountId }, now);
   return { token };
 }
 
@@ -111,14 +115,14 @@ export async function startVisitorSession(input: unknown, guard: { ip: string | 
  */
 async function widgetAccount(key: string | null): Promise<string | null> {
   if (key === null) return null;
-  const widget = await siteWidgetByKey(SYSTEM, key);
+  const widget = await siteWidgetByKey(SESSIONS, key);
   if (!widget) throw new HdhError('site_chat_off');
   return widget.accountId;
 }
 
 /** Профиль чата сайта сессии: виджет сессии или основной чат сайта. */
 async function sessionProfile(session: VisitorSessionRow) {
-  return profileOf(SYSTEM, session.accountId ?? (await primarySiteChatTx(SYSTEM)));
+  return profileOf(SESSIONS, session.accountId ?? (await primarySiteChatTx(SESSIONS)));
 }
 
 /**
@@ -128,15 +132,15 @@ async function sessionProfile(session: VisitorSessionRow) {
 export async function visitorWidget(input: unknown): Promise<{ purpose: AccountPurpose; replyMinutes: number | null }> {
   const data = parse(z.strictObject({ key: z.string().regex(/^[0-9a-f]{32}$/).nullable() }), input);
   const accountId = await widgetAccount(data.key);
-  if (!(await siteChatActiveTx(SYSTEM, accountId))) throw new HdhError('site_chat_off');
-  const profile = await profileOf(SYSTEM, accountId ?? (await primarySiteChatTx(SYSTEM)));
+  if (!(await siteChatActiveTx(SESSIONS, accountId))) throw new HdhError('site_chat_off');
+  const profile = await profileOf(SESSIONS, accountId ?? (await primarySiteChatTx(SESSIONS)));
   // Срок ответа для шапки чата сайта (CR-1, решение 0389 п.14), вне рабочего времени null.
   return { purpose: profile.purpose, replyMinutes: await chatReplyMinutes() };
 }
 
 /** Сессия по токену или "не найдено" без различия причин (C-I2). */
 async function sessionOf(token: string, now: Date): Promise<VisitorSessionRow> {
-  const session = await sessionByTokenTx(SYSTEM, token, now);
+  const session = await sessionByTokenTx(SESSIONS, token, now);
   if (!session) throw new HdhError('not_found');
   return session;
 }
@@ -167,13 +171,13 @@ export async function visitorMessage(token: string, input: unknown, guard: { rat
   if (session.handedOffOn) {
     if (!session.guestUserId || !session.ticketId) throw new HdhError('session_closed');
     try {
-      await visitorChatMessage(SYSTEM, { ticketId: session.ticketId, guestUserId: session.guestUserId, body: data.text, ...(data.clientKey ? { clientKey: data.clientKey } : {}) });
+      await visitorChatMessage(GUESTS, { ticketId: session.ticketId, guestUserId: session.guestUserId, body: data.text, ...(data.clientKey ? { clientKey: data.clientKey } : {}) });
     } catch (error) {
       if (isHdtError(error) && error.code === 'not_found') throw new HdhError('session_closed');
       if (isHdtError(error) && error.code === 'rate_limited') throw new HdhError('rate_limited');
       throw error;
     }
-    await touchSessionTx(SYSTEM, session.sessionId, now);
+    await touchSessionTx(SESSIONS, session.sessionId, now);
     await wakeAutomation();
     return { bot: null };
   }
@@ -184,7 +188,7 @@ export async function visitorMessage(token: string, input: unknown, guard: { rat
     const answer = session.turns.slice(asked + 1).find((t): t is VisitorBotTurn => t.kind === 'bot');
     return { bot: answer ?? null };
   }
-  if (!(await siteChatActiveTx(SYSTEM, session.accountId))) throw new HdhError('site_chat_off');
+  if (!(await siteChatActiveTx(SESSIONS, session.accountId))) throw new HdhError('site_chat_off');
   if (session.turns.length + 2 > VISITOR_TURNS_MAX) throw new HdhError('turns_full');
   // Ответ AI выключен в профиле чата сайта (план EXT1-3): чат-бот только находит статьи, ответ модели не просится.
   // Справка чата сайта (EXT1-4d, решение 0347): поиск и ответ только в ней; справку убрали, значит общая справка.
@@ -198,7 +202,7 @@ export async function visitorMessage(token: string, input: unknown, guard: { rat
     reply.status === 'pending'
       ? { kind: 'bot', at, status: 'pending', answerId: reply.answerId, pollToken: reply.pollToken, articles: [] }
       : { kind: 'bot', at, status: reply.status === 'no_answer' ? 'no_answer' : 'limited', articles: reply.articles.slice(0, VISITOR_PICKS_MAX).map(article) };
-  const written = await appendTurnsTx(SYSTEM, session.sessionId, [{ kind: 'visitor', at, text: data.text, ...(data.clientKey ? { key: data.clientKey } : {}) }, bot], now);
+  const written = await appendTurnsTx(SESSIONS, session.sessionId, [{ kind: 'visitor', at, text: data.text, ...(data.clientKey ? { key: data.clientKey } : {}) }, bot], now);
   // Одновременный повтор с тем же ключом (HDH1, Б12): в ленте остаётся первая пара, посетитель получает её ответ.
   if (typeof written === 'object') return { bot: written.repeated };
   if (!written) throw new HdhError('turns_full');
@@ -221,13 +225,13 @@ export async function visitorVoice(token: string, input: { mime: string; data: U
   if (!session.guestUserId || !session.ticketId) throw new HdhError('session_closed');
   const fileName = `voice-${now.toISOString().replace(/[^0-9]/g, '').slice(0, 14)}.${type.ext}`;
   try {
-    await visitorChatMessage(SYSTEM, { ticketId: session.ticketId, guestUserId: session.guestUserId, body: fileName, files: [{ fileName, mime, data: input.data }] });
+    await visitorChatMessage(GUESTS, { ticketId: session.ticketId, guestUserId: session.guestUserId, body: fileName, files: [{ fileName, mime, data: input.data }] });
   } catch (error) {
     if (isHdtError(error) && error.code === 'not_found') throw new HdhError('session_closed');
     if (isHdtError(error) && error.code === 'rate_limited') throw new HdhError('rate_limited');
     throw error;
   }
-  await touchSessionTx(SYSTEM, session.sessionId, now);
+  await touchSessionTx(SESSIONS, session.sessionId, now);
   await wakeAutomation();
 }
 
@@ -245,7 +249,7 @@ export async function visitorRate(token: string, input: unknown, now: Date = new
   const bot = session.turns.find((t): t is VisitorBotTurn => t.kind === 'bot' && t.answerId === data.answerId);
   if (!bot?.pollToken || session.turns.some((t) => t.kind === 'rating' && t.answerId === data.answerId)) return;
   await publicRateFromChat({ answerId: data.answerId, pollToken: bot.pollToken, helpful: data.helped });
-  await appendTurnsTx(SYSTEM, session.sessionId, [{ kind: 'rating', at: now.toISOString(), answerId: data.answerId, helped: data.helped }], now);
+  await appendTurnsTx(SESSIONS, session.sessionId, [{ kind: 'rating', at: now.toISOString(), answerId: data.answerId, helped: data.helped }], now);
 }
 
 /** Резюме для сотрудника: кто, откуда, вопросы, что ответил бот, оценки, причина (решение 5 плана C4). */
@@ -281,16 +285,16 @@ async function summary(session: VisitorSessionRow): Promise<{ lines: SummaryLine
 export async function visitorHandoff(token: string, now: Date = new Date()): Promise<{ number: number }> {
   const session = await sessionOf(token, now);
   if (session.handedOffOn) return { number: await numberOf(session.ticketId) };
-  if (!(await siteChatActiveTx(SYSTEM, session.accountId))) throw new HdhError('site_chat_off');
+  if (!(await siteChatActiveTx(SESSIONS, session.accountId))) throw new HdhError('site_chat_off');
   // Адрес отмечен "Спам" после начала этой сессии (вторая вкладка, вопрос в пути продлил срок): обращения не будет.
-  if (session.ipHash && (await ipBlockedTx(SYSTEM, session.ipHash, now))) throw new HdhError('visitor_blocked');
+  if (session.ipHash && (await ipBlockedTx(SESSIONS, session.ipHash, now))) throw new HdhError('visitor_blocked');
   const guest = await resolveChannelSender({ kind: 'webchat', externalId: session.sessionId, displayName: session.name });
   if (guest.state !== 'guest') throw new HdhError('session_closed');
   const profile = await sessionProfile(session);
   const { lines, questions } = await summary(session);
   // Виджет и его назначение второй строкой резюме: сотрудник видит, с какого сайта и для чего пришёл посетитель.
   if (session.accountId) {
-    const name = await siteChatNameTx(SYSTEM, session.accountId);
+    const name = await siteChatNameTx(SESSIONS, session.accountId);
     if (name) lines.splice(1, 0, { kind: 'widget', name, purpose: profile.purpose });
   }
   const locale: Locale = session.locale;
@@ -298,7 +302,7 @@ export async function visitorHandoff(token: string, now: Date = new Date()): Pro
   const title = (first ? first.slice(0, 120) : visitorTitle(locale, session.name)).slice(0, 200);
   const body = questions.length > 0 ? questions.join('\n\n').slice(0, 20_000) : visitorTitle(locale, session.name);
   const created = await newVisitorChat(
-    SYSTEM,
+    GUESTS,
     { authorId: guest.userId, locale, title, body, note: summaryText(locale, lines).slice(0, 20_000), queue: profile.queue },
     {
       claim: (tx) => claimHandoffTx(tx, session.sessionId),
@@ -309,13 +313,13 @@ export async function visitorHandoff(token: string, now: Date = new Date()): Pro
     const again = await sessionOf(token, now);
     return { number: await numberOf(again.ticketId) };
   }
-  await startVisitorChat(SYSTEM, created.ticketId);
+  await startVisitorChat({ ...SYSTEM, wide: 'cross' }, created.ticketId);
   return { number: created.number };
 }
 
 async function numberOf(ticketId: string | null): Promise<number> {
   if (!ticketId) throw new HdhError('session_closed');
-  const [brief] = await ticketBriefs(SYSTEM, [ticketId]);
+  const [brief] = await ticketBriefs({ ...SYSTEM, wide: 'entry' }, [ticketId]);
   if (!brief) throw new HdhError('session_closed');
   return brief.number;
 }
@@ -349,7 +353,7 @@ export async function visitorView(token: string, input: unknown, now: Date = new
 
 /** "Посетитель печатает" после передачи (CH-41): тот же сигнал, что у клиента. До передачи сигнала нет. */
 export async function visitorTyping(token: string, now: Date = new Date()): Promise<void> {
-  const session = await sessionByTokenTx(SYSTEM, token, now);
+  const session = await sessionByTokenTx(SESSIONS, token, now);
   const actor = session ? guestActor(session) : null;
   if (actor) await chatTyping({ actor });
 }
@@ -359,6 +363,6 @@ export async function visitorTyping(token: string, now: Date = new Date()): Prom
  * при неверном токене: null. Поток сам перепроверяет видимость обращения раз в минуту: после привязки он закроется.
  */
 export async function visitorStreamActor(token: string, now: Date = new Date()): Promise<ClientActor | null> {
-  const session = await sessionByTokenTx(SYSTEM, token, now);
+  const session = await sessionByTokenTx(SESSIONS, token, now);
   return session ? guestActor(session) : null;
 }

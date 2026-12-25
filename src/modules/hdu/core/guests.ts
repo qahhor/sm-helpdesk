@@ -22,7 +22,7 @@ const NAME_MAX = 100;
 
 /** Служебная организация есть всегда, когда она нужна. Повтор ничего не меняет. */
 export async function ensureServiceOrgTx(): Promise<void> {
-  await withIdentity(SYSTEM, (tx) =>
+  await withIdentity({ ...SYSTEM, orgId: SERVICE_ORG_ID }, (tx) =>
     tx.insert(organizations).values({ orgId: SERVICE_ORG_ID, name: SERVICE_ORG_NAME, kind: 'service' }).onConflictDoNothing({ target: organizations.orgId }),
   );
 }
@@ -67,7 +67,7 @@ export async function ensureGuestTx(address: string, displayName: string | null,
 
 /** Подтверждённый пользователь по адресу (FR-EM-03): для опознания отправителя письма. */
 export async function findVerifiedUserTx(address: string): Promise<{ userId: string; lastOrgId: string | null } | null> {
-  const rows = await withIdentity(SYSTEM, (tx) =>
+  const rows = await withIdentity({ ...SYSTEM, wide: 'entry' }, (tx) =>
     tx
       .select({ userId: authUser.id, lastOrgId: authUser.lastOrgId })
       .from(authUser)
@@ -82,7 +82,7 @@ export async function findVerifiedUserTx(address: string): Promise<{ userId: str
  * там даёт вход; иначе самая ранняя такая. Нет членства, дающего вход (сотрудник, отключённый сервер): null.
  */
 export async function senderOrgTx(userId: string, lastOrgId: string | null): Promise<string | null> {
-  const rows = await withIdentity(SYSTEM, (tx) => signInMemberships(tx, eq(memberships.userId, userId)).orderBy(asc(memberships.createdOn)));
+  const rows = await withIdentity({ ...SYSTEM, wide: 'entry' }, (tx) => signInMemberships(tx, eq(memberships.userId, userId)).orderBy(asc(memberships.createdOn)));
   return rows.find((row) => row.orgId === lastOrgId)?.orgId ?? rows[0]?.orgId ?? null;
 }
 
@@ -102,7 +102,7 @@ export async function orgByEmailDomainTx(domain: string): Promise<string | null>
 /** Гости среди пользователей: адрес из письма и имя (очередь "Неопознанные", решение 12). Не гость: нет в ответе. */
 export async function guestSendersTx(userIds: string[]): Promise<Map<string, { address: string; name: string }>> {
   if (userIds.length === 0) return new Map();
-  const rows = await withIdentity(SYSTEM, (tx) =>
+  const rows = await withIdentity({ ...SYSTEM, wide: 'self' }, (tx) =>
     tx
       .selectDistinct({ userId: authUser.id, address: authUser.claimedEmail, name: authUser.name })
       .from(authUser)
@@ -114,7 +114,7 @@ export async function guestSendersTx(userIds: string[]): Promise<Map<string, { a
 
 /** Членство guest в организации клиента при привязке обращения (решение 13). Только у гостя, повтор ничего не меняет. */
 export async function addGuestMembershipTx(guestUserId: string, orgId: string): Promise<void> {
-  await withIdentity(SYSTEM, async (tx) => {
+  await withIdentity({ ...SYSTEM, orgId }, async (tx) => {
     const guest = await tx.select({ id: authUser.id }).from(authUser).where(and(eq(authUser.id, guestUserId), eq(authUser.emailVerified, false))).limit(1);
     if (guest.length === 0) return;
     const joined = await tx
@@ -129,7 +129,7 @@ export async function addGuestMembershipTx(guestUserId: string, orgId: string): 
 
 /** Подсказка организации по домену адреса (FR-EM-06): при привязке сотрудник видит, чей это домен. */
 export async function domainHintTx(domain: string): Promise<{ orgId: string; name: string } | null> {
-  const rows = await withIdentity(SYSTEM, (tx) =>
+  const rows = await withIdentity({ ...SYSTEM, wide: 'entry' }, (tx) =>
     tx
       .select({ orgId: organizations.orgId, name: organizations.name })
       .from(orgEmailDomains)

@@ -124,7 +124,7 @@ async function clarifyEnabled(): Promise<boolean> {
 /** AI-обработка организации клиента включена (14.3: "никогда не уходит" данные организации с выключенной обработкой). */
 async function orgAllowsAi(reader: AnswerReader): Promise<boolean> {
   if (reader.type !== 'client') return true;
-  return (await orgAiProfile(SYSTEM, { orgId: reader.orgId, userIds: [] }))?.isAiEnabled === true;
+  return (await orgAiProfile({ ...SYSTEM, orgId: reader.orgId }, { orgId: reader.orgId, userIds: [] }))?.isAiEnabled === true;
 }
 
 /**
@@ -167,7 +167,7 @@ export async function askAs(reader: AnswerReader, input: AskInput, deps: AnswerD
     if (cached) {
       const pollToken = randomBytes(32).toString('base64url');
       const offered: AnswerOfferedRef[] = cached.picks.slice(0, ANSWER_PARTS_MAX).map((pick) => ({ ...pick, part: 0 }));
-      const [saved] = await withActor(SYSTEM, (tx) =>
+      const [saved] = await withActor({ ...SYSTEM, wide: 'self' }, (tx) =>
         tx
           .insert(kbAnswers)
           .values({
@@ -196,7 +196,7 @@ export async function askAs(reader: AnswerReader, input: AskInput, deps: AnswerD
   const row = { pollTokenHash: tokenHash(pollToken), questionClean: question, locale: input.locale, actorKind: kindOf(reader), offered: refsOf(clarify ? candidates : offered), searchLogId: logId, mode: clarify ? ('clarify' as const) : ('answer' as const) };
   // Уточнение не сохраняется в ответах посетителям: сохранённый ответ бывает только ответом блоками статей.
   const shared = sharedHelp && !clarify;
-  const [saved] = await withActor(SYSTEM, (tx) => tx.insert(kbAnswers).values(row).returning({ answerId: kbAnswers.answerId }));
+  const [saved] = await withActor({ ...SYSTEM, wide: 'self' }, (tx) => tx.insert(kbAnswers).values(row).returning({ answerId: kbAnswers.answerId }));
   const answerId = saved!.answerId;
   // Идентификаторы клиента живут только в данных задачи (решение 11 плана K4): в строке ответа их нет.
   // cache: ответ пишется в кеш общей справки только по вопросу из общей справки (Б3 решения 0513).
@@ -209,7 +209,7 @@ export async function askAs(reader: AnswerReader, input: AskInput, deps: AnswerD
 
 /** Идентификатор строки журнала поиска, если строка есть (читает система: у читателя чтения журнала нет). */
 async function existingLogId(logId: string): Promise<string | null> {
-  const [row] = await withActor(SYSTEM, (tx) => tx.select({ logId: kbSearchLog.logId }).from(kbSearchLog).where(eq(kbSearchLog.logId, logId)).limit(1));
+  const [row] = await withActor({ ...SYSTEM, wide: 'portal' }, (tx) => tx.select({ logId: kbSearchLog.logId }).from(kbSearchLog).where(eq(kbSearchLog.logId, logId)).limit(1));
   return row?.logId ?? null;
 }
 
@@ -219,7 +219,7 @@ async function existingLogId(logId: string): Promise<string | null> {
  */
 async function cachedAnswer(reader: AnswerReader, question: string, locale: Locale, except: readonly string[]): Promise<{ leadId: AnswerLeadId; picks: AnswerPick[] } | null> {
   const questionHash = answerCacheKey(question, locale);
-  const [entry] = await withActor(SYSTEM, (tx) =>
+  const [entry] = await withActor({ ...SYSTEM, wide: 'portal' }, (tx) =>
     tx
       .select({ cacheId: kbAnswerCache.cacheId, leadId: kbAnswerCache.leadId, picks: kbAnswerCache.blockRefs })
       .from(kbAnswerCache)
@@ -238,7 +238,7 @@ async function cachedAnswer(reader: AnswerReader, question: string, locale: Loca
       : [],
   ] as const);
   if (blocks.length > 0 && foreign.length === 0) return { leadId: entry.leadId, picks: entry.picks };
-  await withActor(SYSTEM, (tx) => tx.delete(kbAnswerCache).where(eq(kbAnswerCache.cacheId, entry.cacheId)));
+  await withActor({ ...SYSTEM, wide: 'portal' }, (tx) => tx.delete(kbAnswerCache).where(eq(kbAnswerCache.cacheId, entry.cacheId)));
   return null;
 }
 
@@ -382,7 +382,7 @@ const timeoutMs = AI_FIRST_LINE_TIMEOUT_MS;
 export async function readAs(reader: AnswerReader, input: unknown): Promise<AnswerView> {
   const parsed = readInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
-  const row = await withActor(SYSTEM, (tx) =>
+  const row = await withActor({ ...SYSTEM, wide: 'self' }, (tx) =>
     answerByTokenTx(tx, { answerId: parsed.data.answerId, tokenHash: tokenHash(parsed.data.pollToken), actorKind: kindOf(reader), windowHours: ANSWER_POLL_HOURS }),
   );
   if (!row) throw new HdkError('not_found');
@@ -421,7 +421,7 @@ export async function rateAnswer(input: unknown): Promise<void> {
   const parsed = rateInput.safeParse(input);
   if (!parsed.success) return;
   const { answerId, pollToken, helpful } = parsed.data;
-  const [rated] = await withActor(SYSTEM, (tx) =>
+  const [rated] = await withActor({ ...SYSTEM, wide: 'self' }, (tx) =>
     tx
       .update(kbAnswers)
       .set({ rating: helpful })

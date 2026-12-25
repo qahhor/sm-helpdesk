@@ -20,7 +20,7 @@ import { maskQuery } from './misses';
 // или отметки не ломает поиск, функции отвечают пусто. Журналом аудита не дублируется (общие ограничения плана).
 // Кеша нет.
 
-const SYSTEM: SystemActor = { type: 'system', job: 'kb.search_log' };
+const SYSTEM: SystemActor = { type: 'system', job: 'kb.search_log', wide: 'portal' };
 /** Срок хранения строк журнала, как у исходов подсказки (решение 7 плана K4). */
 export const SEARCH_LOG_KEEP_MONTHS = 13;
 /** Выбранная статья отмечается в течение суток после поиска: позже это уже не переход из выдачи. */

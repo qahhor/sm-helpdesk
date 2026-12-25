@@ -9,7 +9,7 @@ import { HdhError } from '../error';
 // страница берутся из сессии посетителя (таблицу читает только система, поэтому сначала проверяется сотрудник).
 // Совпадение телефона с пользователем портала - только подсказка "Возможно: ..." с пометкой "личность не подтверждена".
 
-const SYSTEM: SystemActor = { type: 'system', job: 'channel.visitor' };
+const SYSTEM: SystemActor = { type: 'system', job: 'channel.visitor', wide: 'portal' };
 
 export type SiteVisitor = { name: string; phone: string; page: string | null; hint: { name: string; orgName: string } | null };
 

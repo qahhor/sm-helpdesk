@@ -257,8 +257,8 @@ export async function appendChannelMessage(actor: SystemActor, input: ChannelRep
   await afterCommit(result ? queued : []);
   // Ответ клиента в личном канале будит помощника, как ответ в портале (HDA2, Б1, FR-AI-09): иначе сторож через 60 с
   // передавал обращение с причиной ai_failure.
-  if (result && input.assistant !== false) await assistantOnClientReply(input.ticketId);
-  if (result) await thanksOnClientReply(input.ticketId);
+  if (result && input.assistant !== false) await assistantOnClientReply({ ticketId: input.ticketId, orgId: input.orgId });
+  if (result) await thanksOnClientReply({ ticketId: input.ticketId, orgId: input.orgId });
   return result;
 }
 

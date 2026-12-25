@@ -94,7 +94,7 @@ export async function provisionFromSmartup(
     // AI-обработка новой организации (план M9, решение 10): только при ai.new_org_default = true. Существующую
     // организацию вход не меняет: колонка в обновлении при конфликте не участвует.
     const aiByDefault = (await readSetting(AI_NEW_ORG_DEFAULT_SETTING)) === true;
-    return await withIdentity(SYSTEM, async (tx) => {
+    return await withIdentity({ ...SYSTEM, wide: 'entry' }, async (tx) => {
       const server = (
         // Только действующий сервер: экземпляр библиотеки сверяет реестр раз в 15 секунд, и вход, начатый до
         // отключения сервера, организацию уже не создаёт (план HDU1, А4).

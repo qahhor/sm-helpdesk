@@ -50,7 +50,7 @@ export async function addComment(ctx: Pick<ClientContext, 'actor' | 'user'>, inp
   if (!limit.allowed) throw new HdkError('rate_limited', { retryAfterSec: limit.retryAfterSec });
   const added = await withActor(ctx.actor, (tx) => addCommentTx(tx, { articleNumber: data.number, locale: data.locale, body: data.body, authorName: ctx.user.name }));
   // Клиент не знает, кто модерирует, и уведомлений сотрудникам не пишет: это делает система.
-  await withActor(SYSTEM, (tx) => notifyPendingCommentTx(tx, added.commentId));
+  await withActor({ ...SYSTEM, wide: 'portal' }, (tx) => notifyPendingCommentTx(tx, added.commentId));
   return added;
 }
 
@@ -112,7 +112,7 @@ export async function anonymizeCommentAuthor(ctx: StaffContext, input: unknown):
   if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdkError('forbidden');
   const { userId } = parseOrThrow(anonymizeInput, input);
   if ((await anonymizedAccountName(userId)) === null) return { comments: 0 };
-  return withActor(ANONYMIZE, async (tx) => {
+  return withActor({ ...ANONYMIZE, wide: 'self' }, async (tx) => {
     const comments = await clearCommentAuthorNameTx(tx, userId);
     if (comments > 0) await writeAudit(tx, { action: 'user.comments_anonymized', objectType: 'user', objectId: userId, diff: { comments } });
     return { comments };

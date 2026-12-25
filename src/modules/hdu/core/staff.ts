@@ -26,7 +26,7 @@ export type StaffInfo = { role: StaffRole; state: RecordState; isLead: boolean }
  * значение куки случайное, и без шага пароля его не получить. Пусто, если шаг устарел или это не сотрудник.
  */
 export async function findPendingStaffUserId(identifier: string): Promise<string | null> {
-  return withIdentity(SYSTEM, async (tx) => {
+  return withIdentity({ ...SYSTEM, wide: 'self' }, async (tx) => {
     const row = (
       await tx
         .select({ userId: authVerification.value })
@@ -44,14 +44,14 @@ export async function findPendingStaffUserId(identifier: string): Promise<string
  * не оставляет действующего шага кода.
  */
 export async function dropPendingTwoFactor(identifier: string): Promise<void> {
-  await withIdentity(SYSTEM, (tx) =>
+  await withIdentity({ ...SYSTEM, wide: 'self' }, (tx) =>
     tx.delete(authVerification).where(sql`${authVerification.identifier} in (${identifier}, ${`2fa-attempts-${identifier}`})`),
   );
 }
 
 /** Строка сотрудника по идентификатору пользователя. Пусто, если пользователь не сотрудник. */
 export async function findStaff(userId: string): Promise<StaffInfo | null> {
-  const rows = await withIdentity(SYSTEM, (tx) =>
+  const rows = await withIdentity({ ...SYSTEM, wide: 'self' }, (tx) =>
     tx
       .select({ role: staff.role, state: staff.state, isLead: staff.isLead })
       .from(staff)
@@ -136,7 +136,7 @@ export async function createStaffInvitation(
 
 /** Действующее приглашение сотрудника по хешу токена. */
 export async function findStaffInvitation(tokenHash: string): Promise<{ email: string; name: string | null } | null> {
-  const rows = await withIdentity(SYSTEM, (tx) =>
+  const rows = await withIdentity({ ...SYSTEM, wide: 'entry' }, (tx) =>
     tx
       .select({ email: invitations.email, name: invitations.name })
       .from(invitations)
@@ -163,7 +163,7 @@ export async function acceptStaffInvitationTx(input: {
   name: string;
   passwordHash: string;
 }): Promise<{ userId: string }> {
-  return withIdentity({ type: 'system', job: 'identity.staff.accept' }, async (tx) => {
+  return withIdentity({ type: 'system', job: 'identity.staff.accept', wide: 'entry' }, async (tx) => {
     const found = await tx
       .select()
       .from(invitations)
@@ -239,7 +239,7 @@ export async function acceptStaffInvitationTx(input: {
 
 /** Сотрудник по адресу email. */
 export async function findStaffByEmail(email: string): Promise<({ userId: string; name: string } & StaffInfo) | null> {
-  const rows = await withIdentity(SYSTEM, (tx) =>
+  const rows = await withIdentity({ ...SYSTEM, wide: 'self' }, (tx) =>
     tx
       .select({ userId: staff.userId, name: authUser.name, role: staff.role, state: staff.state, isLead: staff.isLead })
       .from(staff)

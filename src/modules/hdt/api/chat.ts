@@ -89,11 +89,12 @@ async function keyedSend(ctx: ClientActorContext, key: string): Promise<ChatSend
 }
 
 /** После ответа клиента в чат: живой режим, сроки, помощник, благодарность, правила. */
-async function afterChatReply(ticketId: string): Promise<void> {
-  if (await returnChatToLive(SYSTEM, ticketId)) await recheckLiveAssignee(SYSTEM, ticketId);
-  await refreshSlaAfterClient(ticketId);
-  await assistantOnClientReply(ticketId);
-  await thanksOnClientReply(ticketId);
+async function afterChatReply(own: { ticketId: string; orgId: string }): Promise<void> {
+  const { ticketId } = own;
+  if (await returnChatToLive({ ...SYSTEM, wide: 'cross' }, ticketId)) await recheckLiveAssignee({ ...SYSTEM, wide: 'cross' }, ticketId);
+  await refreshSlaAfterClient(own);
+  await assistantOnClientReply(own);
+  await thanksOnClientReply(own);
   await wakeAutomation();
 }
 
@@ -111,7 +112,7 @@ async function writeChatMessage(
   // обращение из чата: ответ в обычное обращение идёт своим путём с пределом ticket-reply (проверка C7, С1).
   if (data.number !== undefined) {
     const reply = await replyTx(ctx.actor, data.number, data.body, ids, { source: opts.place ?? 'portal', onlyChat: true, ...clientKey });
-    if (!reply.duplicate) await afterChatReply(reply.ticketId);
+    if (!reply.duplicate) await afterChatReply({ ticketId: reply.ticketId, orgId: ctx.actor.orgId });
     return { ticketId: reply.ticketId, number: reply.number, created: false, duplicate: reply.duplicate, messageId: reply.messageId };
   }
 
@@ -129,7 +130,7 @@ async function writeChatMessage(
     const reply = await replyTx(ctx.actor, open.number, data.body, ids, { source: opts.place ?? 'portal', ...clientKey });
     // Повтор первого сообщения, пока первая попытка создавала обращение: ключ уже у обращения, второго нет.
     if (reply.duplicate) return { ticketId: reply.ticketId, number: reply.number, created: false, duplicate: true, messageId: reply.messageId };
-    await afterChatReply(open.ticketId);
+    await afterChatReply({ ticketId: open.ticketId, orgId: ctx.actor.orgId });
     return { ...open, created: false, duplicate: false, messageId: reply.messageId };
   }
 
@@ -149,9 +150,9 @@ async function writeChatMessage(
     ...(opts.platform ? { context: { ...stripUndefined(data.context ?? {}), platform: opts.platform } } : {}),
     ...clientKey,
   });
-  await refreshSlaAfterClient(ticketId);
+  await refreshSlaAfterClient({ ticketId, orgId: ctx.actor.orgId });
   // Помощник не включён (AI-обработка организации выключена, C-I10): модель не вызывается, чат сразу сотруднику.
-  if (!(await startAssistant({ ticketId, orgId: ctx.actor.orgId }))) await tryAssignLiveChat(SYSTEM, ticketId);
+  if (!(await startAssistant({ ticketId, orgId: ctx.actor.orgId }))) await tryAssignLiveChat({ ...SYSTEM, wide: 'cross' }, ticketId);
   await wakeOutbox();
   await wakeAutomation();
   return { ticketId, number, created: true, duplicate: false, messageId: null };
@@ -163,7 +164,7 @@ async function writeChatMessage(
  */
 export async function startVisitorChat(system: SystemActor, ticketId: string): Promise<void> {
   if (system?.type !== 'system') throw new Error('Чат посетителя распределяет только система');
-  await tryAssignLiveChat(SYSTEM, ticketId);
+  await tryAssignLiveChat({ ...SYSTEM, wide: 'cross' }, ticketId);
 }
 
 /**
@@ -177,14 +178,15 @@ export async function visitorChatMessage(system: SystemActor, input: { ticketId:
   // Повтор отправки посетителя с тем же ключом (C7, поток Д): уже записанное, пределы частоты не расходуются. Автор
   // ключа - гость сессии посетителя (из сессии по токену, не из запроса).
   const key = data.clientKey;
-  if (key && (await withActor(SYSTEM, (tx) => sentWithKeyTx(tx, input.guestUserId, key)))) return;
+  // Обращение могли уже привязать к организации клиента: свой ключ ищется во всех.
+  if (key && (await withActor({ ...SYSTEM, wide: 'self' }, (tx) => sentWithKeyTx(tx, input.guestUserId, key)))) return;
   const limit = await consumeRateLimit(rateKey('chat-message:user', input.guestUserId), RATE_RULES.chatMessagePerUser);
   if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
   let duplicate = false;
   // Проверка в транзакции записи под блокировкой строки обращения: закрытие ("Спам", "не клиент") или привязка,
   // зафиксированные между отдельной проверкой и записью, иначе дали бы сообщению переоткрыть закрытое обращение.
   const written = await appendChannelMessage(
-    SYSTEM,
+    { ...SYSTEM, orgId: SERVICE_ORG_ID },
     { ticketId: input.ticketId, orgId: SERVICE_ORG_ID, authorId: input.guestUserId, body: data.body, source: 'chat', files: input.files ?? [], ...(key ? { clientKey: key } : {}) },
     {
       claim: async (tx) => {
@@ -201,8 +203,8 @@ export async function visitorChatMessage(system: SystemActor, input: { ticketId:
   );
   if (duplicate) return;
   if (!written) throw new HdtError('not_found');
-  if (await returnChatToLive(SYSTEM, input.ticketId)) await recheckLiveAssignee(SYSTEM, input.ticketId);
-  await refreshSlaAfterClient(input.ticketId);
+  if (await returnChatToLive({ ...SYSTEM, wide: 'cross' }, input.ticketId)) await recheckLiveAssignee({ ...SYSTEM, wide: 'cross' }, input.ticketId);
+  await refreshSlaAfterClient({ ticketId: input.ticketId, orgId: SERVICE_ORG_ID });
 }
 
 /**
@@ -299,16 +301,16 @@ export async function chatView(ctx: ClientActorContext, input: unknown): Promise
  * под его актором не виден. Данных клиентов и сотрудников в ответе нет.
  */
 export async function chatReplyMinutes(now: Date = new Date()): Promise<number | null> {
-  const config = await loadSlaConfig(SYSTEM);
+  const config = await loadSlaConfig({ ...SYSTEM, wide: 'portal' });
   if (nextWorkStart(now, config.calendar) !== null) return null;
-  return withActor(SYSTEM, (tx) => liveSlaMinutes(tx));
+  return withActor({ ...SYSTEM, wide: 'portal' }, (tx) => liveSlaMinutes(tx));
 }
 
 async function anyoneOnline(queue: Queue): Promise<boolean> {
   const ids = liveCandidates(await staffRoster(), queue).map((m) => m.userId);
   if (ids.length === 0) return false;
   const border = new Date(Date.now() - LIVE_SEEN_TIMEOUT_MIN * 60_000);
-  const rows = await withActor(SYSTEM, (tx) =>
+  const rows = await withActor({ ...SYSTEM, wide: 'portal' }, (tx) =>
     tx
       .select({ userId: agentAvailability.userId })
       .from(agentAvailability)

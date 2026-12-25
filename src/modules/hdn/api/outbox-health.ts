@@ -9,5 +9,5 @@ const { requireAdmin } = adminGuards(HdnError);
 
 export async function outboxHealth(ctx: StaffContext, now: Date = new Date()): Promise<{ queued: number; failed: number; lagSec: number }> {
   requireAdmin(ctx);
-  return outboxState({ type: 'system', job: 'ops.status' }, now);
+  return outboxState({ type: 'system', job: 'ops.status', wide: 'portal' }, now);
 }

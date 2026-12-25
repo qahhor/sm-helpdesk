@@ -21,7 +21,7 @@ import { hashToken, ipAllowed, parseBearer } from './auth';
 // Токен в памяти процесса не хранится: отзыв действует со следующего запроса. Причина отказа идёт только в журнал
 // работы; агенту отказ по адресу и неверный токен отвечаются одинаковым 401 (долг M8b M9, план M9, решение 22).
 
-const SYSTEM = { type: 'system', job: 'mcp.entry' } as const;
+const SYSTEM = { type: 'system', job: 'mcp.entry', wide: 'entry' } as const;
 
 /** dailyTokenId: чей суточный счётчик расходует вызов; у токена запуска это родитель (долг M8b M1). */
 export type AgentAuth = { actor: AgentActor; dailyLimit: number; isRun: boolean; dailyTokenId: string };

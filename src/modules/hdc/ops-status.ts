@@ -20,7 +20,7 @@ const WORKER = 'worker';
 const READ_TIMEOUT_MS = 2000;
 // Адрес /api/ready/worker открыт без входа и сессии не читает: отметку он видит под этим системным актором модуля,
 // как настройки портала (settings.ts). Читается одна строка без параметров запроса.
-const READ_HEARTBEAT = { type: 'system', job: 'ops.ready-worker' } as const;
+const READ_HEARTBEAT = { type: 'system', job: 'ops.ready-worker', wide: 'portal' } as const;
 
 /** Фоновый процесс отмечается: при запуске и задачей ops.heartbeat раз в минуту. */
 export async function beatWorker(actor: SystemActor, now: Date = new Date()): Promise<void> {

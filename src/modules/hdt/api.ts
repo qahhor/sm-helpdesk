@@ -278,7 +278,7 @@ async function afterClientTicket(
   errorContext: { errorCode?: string; errorText?: string } | null,
   opts: ServerTicketOptions,
 ): Promise<void> {
-  await refreshSlaAfterClient(ticketId);
+  await refreshSlaAfterClient({ ticketId, orgId: ctx.actor.orgId });
   await recordTicketSignature({
     ticketId,
     orgId: ctx.actor.orgId,
@@ -661,13 +661,14 @@ export async function replyToTicket(ctx: ClientActorContext, input: unknown): Pr
   const ticketId = reply.ticketId;
   // Ответ в обращении из чата (страница чата в портале или виджете): клиент вернулся в чат, режим снова живой (C3, CH-40).
   // Чат организации выключен (решение 0304): ответ остаётся ответом в обычном обращении, живой режим не возвращается.
-  if ((await clientChatEnabled(ctx.actor)) && (await returnChatToLive({ type: 'system', job: 'chat.mode' }, ticketId)))
-    await recheckLiveAssignee({ type: 'system', job: 'chat.mode' }, ticketId);
-  await refreshSlaAfterClient(ticketId);
+  if ((await clientChatEnabled(ctx.actor)) && (await returnChatToLive({ type: 'system', job: 'chat.mode', wide: 'cross' }, ticketId)))
+    await recheckLiveAssignee({ type: 'system', job: 'chat.mode', wide: 'cross' }, ticketId);
+  const own = { ticketId, orgId: ctx.actor.orgId };
+  await refreshSlaAfterClient(own);
   // Помощник включён: отвечает снова, не больше трёх ответов на обращение (план M5b, задача 4; FR-AI-09).
-  await assistantOnClientReply(ticketId);
+  await assistantOnClientReply(own);
   // Благодарность на решённое уточняется у модели, если AI-обработка организации включена (FR-TK-14, решение 24).
-  await thanksOnClientReply(ticketId);
+  await thanksOnClientReply(own);
   await wakeAutomation();
 }
 
@@ -699,7 +700,8 @@ export async function requestClose(ctx: ClientActorContext, input: unknown): Pro
 export async function reopenTicket(ctx: ClientActorContext, input: unknown): Promise<void> {
   const data = parseInput(reopenInput, input);
   await consumeAction(ctx);
-  await refreshSlaAfterClient(await reopenTx(ctx.actor, data.number, await reopenDays(), data.body));
+  const ticketId = await reopenTx(ctx.actor, data.number, await reopenDays(), data.body);
+  await refreshSlaAfterClient({ ticketId, orgId: ctx.actor.orgId });
   await wakeAutomation();
 }
 

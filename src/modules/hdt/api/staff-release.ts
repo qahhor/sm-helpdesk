@@ -49,7 +49,7 @@ export async function releaseStaffTickets(ctx: Pick<StaffContext, 'actor'>, inpu
   const { userId } = parseInput(releaseInput, input);
   const member = (await staffRoster(userId))[0];
   const done = await release(ctx.actor, { userIds: [userId], queues: lostQueues(member?.role ?? null), reason: member ? 'staff_role' : 'staff_blocked' });
-  if (done.live) await distributeWaitingChats({ type: 'system', job: 'chat.assign' }).catch(logFailure('chat.distribute_failed', 0));
+  if (done.live) await distributeWaitingChats({ type: 'system', job: 'chat.assign', wide: 'cross' }).catch(logFailure('chat.distribute_failed', 0));
   return done.released;
 }
 

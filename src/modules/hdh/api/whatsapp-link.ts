@@ -17,7 +17,7 @@ const SYSTEM: SystemActor = { type: 'system', job: 'channel.whatsapp' };
 /** Номер поддержки WhatsApp для ссылки, если канал подключён, включён и настроен. */
 export async function whatsappSupportNumber(): Promise<string | null> {
   // Основной номер (решение 0340): привязка из профиля идёт на него.
-  const account = await primaryAccount(SYSTEM, 'whatsapp_number');
+  const account = await primaryAccount({ ...SYSTEM, wide: 'portal' }, 'whatsapp_number');
   if (!account || !(await whatsappFor(account)).enabled) return null;
   const phone = account.config.displayPhone;
   return account.status === 'active' && typeof phone === 'string' && /^[0-9]{8,15}$/.test(phone) ? phone : null;
@@ -39,7 +39,7 @@ export async function startWhatsAppLink(ctx: ClientContext): Promise<{ url: stri
 export async function unlinkOwnWhatsAppEverywhere(ctx: ClientContext): Promise<boolean> {
   if (!(await unlinkWhatsApp(ctx))) return false;
   const userId = ctx.actor.userId;
-  await withActor(SYSTEM, async (tx) => {
+  await withActor({ ...SYSTEM, wide: 'self' }, async (tx) => {
     const accounts = tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(eq(channelAccounts.kind, 'whatsapp_number'));
     const threads = await tx
       .update(channelThreads)

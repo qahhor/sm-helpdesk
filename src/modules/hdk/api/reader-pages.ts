@@ -16,7 +16,7 @@ import { archivedArticleTx } from '../core/redirects';
 // Признак архивной статьи и её замену читает система (клиент и посетитель не читают hdk_articles), а саму замену
 // читает актор читателя: замена ему не видна, значит её нет.
 
-const SYSTEM: SystemActor = { type: 'system', job: 'kb.reader' };
+const SYSTEM: SystemActor = { type: 'system', job: 'kb.reader', wide: 'portal' };
 
 /** Зона чтения: кто читает и как строятся её адреса. */
 export type ReaderZone = {

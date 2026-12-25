@@ -10,7 +10,7 @@ import { rateLimits } from './schema';
 // Ограничение частоты (ТЗ 14.5). Счётчики хранятся в PostgreSQL и работают одинаково
 // для всех экземпляров приложения. Библиотека входа свои вызовы не считает (решение 0012): считает портал.
 
-const SYSTEM = { type: 'system', job: 'rate-limit' } as const;
+const SYSTEM = { type: 'system', job: 'rate-limit', wide: 'portal' } as const;
 
 /**
  * Ключ счётчика: вид действия и хеш того, кого считаем. Адрес, учётная запись и IP

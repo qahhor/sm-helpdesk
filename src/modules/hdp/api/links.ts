@@ -119,18 +119,18 @@ export const knownProblemLinker: KnownProblemLinker = {
   async linkBySignature(input) {
     if (!input.signature || input.orgId === SERVICE_ORG_ID) return null;
     const signature = input.signature;
-    return withActor(SYSTEM, async (tx) => {
+    return withActor({ ...SYSTEM, wide: 'cross' }, async (tx) => {
       const found = await activeProblemBySignatureTx(tx, signature);
       if (!found) return null;
       const ticket = await lockProblemTicketTx(tx, { ticketId: input.ticketId });
       if (ticket.knownProblemId || ticket.orgId === SERVICE_ORG_ID || ticket.status === 'closed' || ticket.mergedIntoId) return null;
       const problem = await requireProblemTx(tx, { problemId: found.problemId }, { lock: true });
-      return (await linkLockedTicketTx(tx, SYSTEM, ticket, problem, 'signature')) === 'linked' ? { problemNumber: problem.number } : null;
+      return (await linkLockedTicketTx(tx, { ...SYSTEM, wide: 'cross' }, ticket, problem, 'signature')) === 'linked' ? { problemNumber: problem.number } : null;
     });
   },
   async linkAffected(input) {
     try {
-      const { result, problem } = await withActor(SYSTEM, (tx) => linkTicketTx(tx, SYSTEM, { ticket: { ticketId: input.ticketId }, problem: { problemId: input.problemId }, via: 'affected' }));
+      const { result, problem } = await withActor({ ...SYSTEM, wide: 'cross' }, (tx) => linkTicketTx(tx, { ...SYSTEM, wide: 'cross' }, { ticket: { ticketId: input.ticketId }, problem: { problemId: input.problemId }, via: 'affected' }));
       return result === 'linked' ? { problemNumber: problem.number } : null;
     } catch (error) {
       if (isHdpError(error)) return null;

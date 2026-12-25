@@ -18,7 +18,7 @@ import { exportCopiesTx, readerLinkTargetsTx } from '../core/reader';
 
 export type ExportReader = ClientActor | StaffActor;
 export type ExportTarget = { target: 'section' | 'article'; targetNumber: number; locale: Locale };
-const system = { type: 'system', job: 'kb.export' } as const;
+const system = { type: 'system', job: 'kb.export', wide: 'self' } as const;
 
 function articleUrl(actor: ExportReader, locale: Locale, number: number, slug: string, isPublic = false) {
   if (isPublic) return absoluteUrl(env.HUB_URL, publicArticlePath(locale, number, slug));

@@ -65,7 +65,7 @@ export async function channelAccounts(ctx: StaffContext): Promise<ChannelAccount
     const api = await pbxApiFor(account);
     return api.enabled && api.canOriginate;
   };
-  const accounts = await listAccounts(ctx.actor, SYSTEM, now, canOriginate, (await recordingConfig()).recording);
+  const accounts = await listAccounts(ctx.actor, { ...SYSTEM, wide: 'cross' }, now, canOriginate, (await recordingConfig()).recording);
   return {
     accounts,
     groups: await groupSummaryTx(ctx.actor, monthStartOf(now)),
@@ -154,7 +154,7 @@ export async function connectTelegram(ctx: StaffContext, input: unknown = {}): P
       },
     );
   } else if (data.accountId) {
-    const account = await accountById(SYSTEM, data.accountId);
+    const account = await accountById({ ...SYSTEM, wide: 'portal' }, data.accountId);
     if (!account || account.kind !== 'telegram_bot') throw new HdhError('not_found');
     const accountId = account.accountId;
     saved = await pointTelegram(await telegramBotFor(account), (i) => saveTelegramAccountTx(ctx.actor, { ...i, accountId }), refuse({ accountId }));
@@ -185,7 +185,7 @@ export async function checkTelegram(ctx: StaffContext, input: unknown = {}): Pro
   requireAdmin(ctx);
   const data = parse(z.object({ accountId: z.uuid().optional() }).strict(), input);
   // Без accountId: основной бот (решение 0340).
-  const account = data.accountId ? await accountById(SYSTEM, data.accountId) : await telegramAccount(ctx.actor);
+  const account = data.accountId ? await accountById({ ...SYSTEM, wide: 'portal' }, data.accountId) : await telegramAccount(ctx.actor);
   if (!account || account.kind !== 'telegram_bot') throw new HdhError('not_found');
   const bot = await telegramBotFor(account);
   if (!bot.enabled) throw new HdhError('telegram_off');
@@ -289,7 +289,7 @@ export async function renameChannel(ctx: StaffContext, input: unknown): Promise<
 export async function deleteChannel(ctx: StaffContext, input: unknown): Promise<boolean> {
   requireFreshAdmin(ctx);
   const data = parse(z.object({ accountId: z.uuid() }).strict(), input);
-  const result = await deleteUnusedAccountTx(ctx.actor, SYSTEM, data.accountId);
+  const result = await deleteUnusedAccountTx(ctx.actor, { ...SYSTEM, wide: 'cross' }, data.accountId);
   if (result === 'not_found') throw new HdhError('not_found');
   if (result === 'in_use') throw new HdhError('channel_in_use');
   return true;

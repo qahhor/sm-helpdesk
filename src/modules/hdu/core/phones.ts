@@ -13,7 +13,7 @@ import { senderOrgTx } from './guests';
 // сотрудник в карточке (source staff). Номер, которым поделился неопознанный отправитель, совпал с номером ровно
 // одного действующего клиента: привязка канала phone_match. Сам номер в журнал аудита не пишется.
 
-const SYSTEM = { type: 'system', job: 'identity.phone' } as const;
+const SYSTEM = { type: 'system', job: 'identity.phone', wide: 'self' } as const;
 
 /** Номера пользователей для карточки организации у сотрудника. */
 export async function phonesOfTx(userIds: string[]): Promise<Map<string, string>> {

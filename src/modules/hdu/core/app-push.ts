@@ -22,7 +22,7 @@ const pushServerOf = (orgId: string) =>
 /** У кого из пользователей есть учётная запись на сервере организации с настроенным push: одним запросом на всех. */
 export async function appPushLinkedManyTx(userIds: string[], orgId: string): Promise<Set<string>> {
   if (userIds.length === 0) return new Set();
-  const rows = await withIdentity(SYSTEM, (tx) =>
+  const rows = await withIdentity({ ...SYSTEM, orgId }, (tx) =>
     tx
       .select({ userId: authAccount.userId })
       .from(organizations)

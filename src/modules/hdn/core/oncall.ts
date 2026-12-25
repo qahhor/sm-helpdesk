@@ -18,7 +18,7 @@ export const ONCALL_CHAT_SETTING = 'notify.oncall_chat_id';
 export const ONCALL_BOT_SETTING = 'notify.oncall_bot';
 const SECRET_CODE = 'oncall_telegram_bot';
 const SECRET_CONTEXT = 'oncall-telegram';
-const SYSTEM = { type: 'system', job: 'outbox.dispatch' } as const;
+const SYSTEM = { type: 'system', job: 'outbox.dispatch', wide: 'portal' } as const;
 
 /** Номер чата Telegram: группа или канал (-100...), личный чат (число) или @имя канала. */
 export const ONCALL_CHAT = z.string().trim().regex(/^(?:-?\d{1,20}|@[A-Za-z0-9_]{5,32})$/);
@@ -54,7 +54,7 @@ export async function oncallTelegram(): Promise<{ token: string; chatId: string 
 export async function saveOncallBotToken(staff: StaffActor, token: string): Promise<void> {
   if (staff.type !== 'staff' || staff.staffRole !== 'admin') throw new Error('бот дежурных: токен задаёт только администратор');
   const sealed = getSecretBox().seal(BOT_TOKEN.parse(token), SECRET_CONTEXT);
-  await withActor({ type: 'system', job: 'settings.oncall-bot' }, async (tx) => {
+  await withActor({ type: 'system', job: 'settings.oncall-bot', wide: 'portal' }, async (tx) => {
     await tx
       .insert(channelSecrets)
       .values({ code: SECRET_CODE, sealed })

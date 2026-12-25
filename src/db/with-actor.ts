@@ -35,7 +35,13 @@ export type StaffActor = {
  * этой организации в 15 таблицах (миграция 0622, решение 0671). Не задана: видны все организации, как нужно фоновым
  * задачам и расчётам по всем обращениям (нагрузка сотрудников, распределение чатов).
  */
-export type SystemActor = { type: 'system'; job: string; ip?: string | null; orgId?: string };
+export type SystemActor = { type: 'system'; job: string; ip?: string | null; orgId?: string; wide?: SystemWide };
+/**
+ * Почему система на запросе человека работает без одной организации (план HDC2-system-ban): portal строки без
+ * организации, self строки одного человека во всех его организациях, cross нужны несколько организаций, entry
+ * организация ещё не известна (вход, вебхук, ссылка из письма). Организация известна: передаётся orgId, а не вид.
+ */
+export type SystemWide = 'portal' | 'self' | 'cross' | 'entry';
 /**
  * AI-сотрудник, который работает через сервер MCP (веха M8b, решение 5). Строится только из токена, проверенного в базе
  * на входе сервера MCP. userId: учётная запись agent_bot токена (автор записей агента в служебных колонках и журнале
@@ -90,7 +96,7 @@ export type NestedTx = { outer: TxPool; inner: TxPool; actor: Actor['type']; job
 // hub_app и ждёт свободное соединение второго пула: под нагрузкой это очередь и взаимная блокировка пулов.
 type AfterCommit = (actor: Actor) => void | Promise<void>;
 const txScope = new AsyncLocalStorage<{ pool: TxPool; after: AfterCommit[] }>();
-const nested = globalThis as typeof globalThis & { __hubNestedTxHook?: ((found: NestedTx) => void) | null; __hubTxOpenHook?: ((pool: TxPool) => void) | null };
+const nested = globalThis as typeof globalThis & { __hubNestedTxHook?: ((found: NestedTx) => void) | null; __hubTxOpenHook?: ((pool: TxPool, actor: Actor) => void) | null };
 
 /** Тесты получают каждую вложенную транзакцию с местом вызова (tests/integration/setup/each.ts). null убирает. */
 export function setNestedTxHookForTests(hook: ((found: NestedTx) => void) | null): void {
@@ -98,7 +104,7 @@ export function setNestedTxHookForTests(hook: ((found: NestedTx) => void) | null
 }
 
 /** Тесты считают открытые транзакции: одна настройка не должна стоить одной транзакции (проверка качества, Q3). null убирает. */
-export function setTxOpenHookForTests(hook: ((pool: TxPool) => void) | null): void {
+export function setTxOpenHookForTests(hook: ((pool: TxPool, actor: Actor) => void) | null): void {
   nested.__hubTxOpenHook = hook;
 }
 
@@ -137,7 +143,7 @@ export function createWithActor(db: AppDb, pool: TxPool = 'app'): WithActor {
     if (pool === 'auth' && actor.type === 'public') throw new Error('withIdentity: актор public не принимается');
     const outer = txScope.getStore();
     if (outer) noteNestedTx(outer.pool, pool, actor);
-    nested.__hubTxOpenHook?.(pool);
+    nested.__hubTxOpenHook?.(pool, actor);
     // Отсчёт с начала транзакции, а не с ожидания свободного соединения: иначе при занятом пуле каждая транзакция
     // выглядела бы медленной (итоговая проверка W0, M11).
     let startedAt: number | null = null;

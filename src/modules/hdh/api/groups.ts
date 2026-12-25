@@ -44,7 +44,7 @@ async function botIsAdmin(group: { threadId: string; externalId: string; account
     if (me.id === undefined) return group.botAdmin;
     const { status } = await bot.getChatMember(group.externalId, me.id);
     const admin = status === 'administrator' || status === 'creator';
-    if (!admin && group.botAdmin) await setGroupBotAdminTx(SYSTEM, [{ threadId: group.threadId, botAdmin: false }]);
+    if (!admin && group.botAdmin) await setGroupBotAdminTx({ ...SYSTEM, wide: 'cross' }, [{ threadId: group.threadId, botAdmin: false }]);
     return admin;
   } catch (error) {
     if (!(error instanceof TelegramError)) throw error;
@@ -69,7 +69,7 @@ export async function bindGroup(ctx: StaffContext, input: unknown): Promise<void
     await refuseGroupBindTx(ctx.actor, { threadId: data.threadId, orgId: data.orgId });
     throw new HdhError('group_bot_admin');
   }
-  if (!(await setGroupOrgTx(ctx.actor, SYSTEM, { threadId: data.threadId, orgId: data.orgId, orgName }))) throw new HdhError('group_unavailable');
+  if (!(await setGroupOrgTx(ctx.actor, { ...SYSTEM, wide: 'cross' }, { threadId: data.threadId, orgId: data.orgId, orgName }))) throw new HdhError('group_unavailable');
 }
 
 /**
@@ -88,7 +88,7 @@ export async function telegramPrivacyState(ctx: StaffContext): Promise<{ privacy
 export async function unbindGroup(ctx: StaffContext, input: unknown): Promise<void> {
   requireCare(ctx);
   const data = parse(z.object({ threadId: z.uuid() }).strict(), input);
-  if (!(await setGroupOrgTx(ctx.actor, SYSTEM, { threadId: data.threadId, orgId: null, orgName: null }))) throw new HdhError('group_unavailable');
+  if (!(await setGroupOrgTx(ctx.actor, { ...SYSTEM, wide: 'cross' }, { threadId: data.threadId, orgId: null, orgName: null }))) throw new HdhError('group_unavailable');
 }
 
 export async function setGroupLang(ctx: StaffContext, input: unknown): Promise<void> {

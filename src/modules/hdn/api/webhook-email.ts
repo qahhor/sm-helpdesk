@@ -10,7 +10,7 @@ import { getEmailProvider, WebhookSignatureError } from '../provider';
 
 /** Предел тела запроса: в вебхуке только сведения о письме, текст и вложения забираются отдельно. */
 const MAX_BODY_BYTES = 256 * 1024;
-const SYSTEM = { type: 'system', job: 'email.webhook' } as const;
+const SYSTEM = { type: 'system', job: 'email.webhook', wide: 'entry' } as const;
 
 export async function handleEmailWebhook(request: Request): Promise<Response> {
   const body = await readLimited(request, MAX_BODY_BYTES);

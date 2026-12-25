@@ -12,7 +12,7 @@ import { adminGuards, type StaffContext } from './staff-session';
 // Экран "Состояние системы" (план HDC2, 1.5; решение 0658): те же отметки и очереди, по которым ops.watch шлёт сигналы
 // дежурным. Только чтение и только администратору. Данных клиентов, адресов и ключей здесь нет.
 
-const SYSTEM = { type: 'system', job: 'ops.status' } as const;
+const SYSTEM = { type: 'system', job: 'ops.status', wide: 'portal' } as const;
 const { requireAdmin } = adminGuards(HdcError);
 const DAY_MS = 86_400_000;
 /** Сигналы старше недели на экране не показываются. */

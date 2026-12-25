@@ -117,7 +117,7 @@ export async function changeMemberState(actor: ClientActor | StaffActor, orgId: 
  */
 export async function findVerifiedEmails(userIds: string[]): Promise<Map<string, string>> {
   if (userIds.length === 0) return new Map();
-  const rows = await withIdentity({ type: 'system', job: 'identity.staff-view' }, (tx) =>
+  const rows = await withIdentity({ type: 'system', job: 'identity.staff-view', wide: 'portal' }, (tx) =>
     tx
       .select({ id: authUser.id, email: authUser.email })
       .from(authUser)

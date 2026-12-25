@@ -34,7 +34,7 @@ export const assistantMetrics = defineTool({
   }),
   // Показатели считает система до транзакции агента (находка I3): вызов не держит два соединения.
   prepare: (args) =>
-    assistantMetricsForAgent(SYSTEM, args).catch(() => {
+    assistantMetricsForAgent({ ...SYSTEM, wide: 'cross' }, args).catch(() => {
       throw new HdaAgentError('invalid_arguments');
     }),
   async run(_tx, _actor, _args, stats) {

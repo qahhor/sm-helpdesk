@@ -11,7 +11,7 @@ import { syntheticEmail } from '../util';
 // он (политика hdu_staff_system_all). Учётная запись без пароля, второго фактора и способа входа: вход роли agent_bot
 // закрыт и проверками входа (auth/hooks.ts, api/session.ts). Имя "AI-сотрудник: <имя токена>", одна на имя.
 
-const SYSTEM = { type: 'system', job: 'identity.agent_bot' } as const;
+const SYSTEM = { type: 'system', job: 'identity.agent_bot', wide: 'portal' } as const;
 export const AGENT_BOT_PREFIX = 'AI-сотрудник: ';
 
 /** Учётная запись agent_bot для имени токена: существующая или новая. Два одновременных выпуска не создают двух. */

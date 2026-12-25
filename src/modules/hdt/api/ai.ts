@@ -33,12 +33,13 @@ const SYSTEM: SystemActor = { type: 'system', job: 'ai.start' };
  * отменяет: оно остаётся у сотрудников, как без помощника.
  */
 export async function startAssistant(input: { ticketId: string; orgId: string }): Promise<boolean> {
+  const system: SystemActor = { ...SYSTEM, orgId: input.orgId };
   try {
-    if (!(await assistantEligible(SYSTEM, { orgId: input.orgId }))) {
+    if (!(await assistantEligible(system, { orgId: input.orgId }))) {
       await startTriage(input);
       return false;
     }
-    if (!(await withActor(SYSTEM, (tx) => activateAiTx(tx, input.ticketId)))) return false;
+    if (!(await withActor(system, (tx) => activateAiTx(tx, input.ticketId)))) return false;
   } catch (error) {
     console.error(`Помощник не включён в обращении ${input.ticketId}: ${error instanceof Error ? error.message : 'ошибка'}`);
     return false;
@@ -54,7 +55,7 @@ export async function startAssistant(input: { ticketId: string; orgId: string })
  */
 export async function startTriage(input: { ticketId: string; orgId: string }): Promise<boolean> {
   try {
-    if (!(await triageEligible(SYSTEM, { orgId: input.orgId }))) return false;
+    if (!(await triageEligible({ ...SYSTEM, orgId: input.orgId }, { orgId: input.orgId }))) return false;
     await enqueue('ai.triage', { ticketId: input.ticketId });
     return true;
   } catch (error) {
@@ -272,9 +273,9 @@ export async function silentAssistantTickets(actor: SystemActor, now: Date, limi
 }
 
 /** Клиент ответил в обращении с включённым помощником: помощник отвечает снова (FR-AI-09), сторож проверит через 60 секунд. */
-export async function assistantOnClientReply(ticketId: string): Promise<void> {
+export async function assistantOnClientReply({ ticketId, orgId }: { ticketId: string; orgId: string }): Promise<void> {
   try {
-    const active = await withActor(SYSTEM, async (tx) => (await tx.select({ aiState: tickets.aiState }).from(tickets).where(eq(tickets.ticketId, ticketId)).limit(1))[0]?.aiState === 'active');
+    const active = await withActor({ ...SYSTEM, orgId }, async (tx) => (await tx.select({ aiState: tickets.aiState }).from(tickets).where(eq(tickets.ticketId, ticketId)).limit(1))[0]?.aiState === 'active');
     if (!active) return;
   } catch (error) {
     console.error(`Помощник не поставлен после ответа клиента ${ticketId}: ${error instanceof Error ? error.message : 'ошибка'}`);

@@ -24,7 +24,7 @@ const SYSTEM = { type: 'system', job: 'identity.invitation' } as const;
  * только да или нет. Принятие проверяет то же самое ещё раз в своей транзакции.
  */
 async function isStaffEmail(email: string): Promise<boolean> {
-  const rows = await withIdentity(SYSTEM, (tx) =>
+  const rows = await withIdentity({ ...SYSTEM, wide: 'entry' }, (tx) =>
     tx.select({ userId: staff.userId }).from(staff).innerJoin(authUser, eq(authUser.id, staff.userId)).where(eq(authUser.email, email)).limit(1),
   );
   return rows.length > 0;
@@ -110,7 +110,7 @@ export async function createGuestInvitation(
   input: { orgId: string; email: string; guestUserId: string },
 ): Promise<{ invitationId: string; token: string }> {
   const { token, hash } = newToken();
-  const invitationId = await withIdentity(SYSTEM, async (tx) => {
+  const invitationId = await withIdentity({ ...SYSTEM, orgId: input.orgId }, async (tx) => {
     await revokeReplacedTx(tx, input.orgId, input.email);
     const [row] = await tx
       .insert(invitations)
@@ -175,7 +175,7 @@ export async function revokeOrgInvitation(actor: ClientActor | StaffActor, orgId
 
 /** Действующее приглашение по хешу токена: организация, адрес и есть ли уже учётная запись с этим адресом. */
 export async function findPendingInvitation(tokenHash: string): Promise<{ orgName: string; email: string; hasAccount: boolean } | null> {
-  return withIdentity(SYSTEM, async (tx) => {
+  return withIdentity({ ...SYSTEM, wide: 'entry' }, async (tx) => {
     const row = (
       await tx
         .select({ orgName: organizations.name, email: invitations.email })
@@ -209,7 +209,7 @@ export type AcceptResult =
  * Гостевое членство становится обычным.
  */
 export async function acceptInvitationTx(tokenHash: string, name: string, sessionUserId: string | null, ip?: string | null): Promise<AcceptResult> {
-  return withIdentity({ ...SYSTEM, ip }, async (tx) => {
+  return withIdentity({ ...SYSTEM, ip, wide: 'entry' }, async (tx) => {
     const invitation = (
       await tx
         .select({

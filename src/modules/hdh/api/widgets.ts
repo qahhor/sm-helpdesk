@@ -21,7 +21,7 @@ export type { AccountProfile };
 export { ACCOUNT_PURPOSES };
 export const PROFILE_QUEUES = QUEUES;
 
-const SYSTEM: SystemActor = { type: 'system', job: 'channel.widgets' };
+const SYSTEM: SystemActor = { type: 'system', job: 'channel.widgets', wide: 'portal' };
 
 /** Портал на стенде разработчика: сайт виджета может быть http://localhost. */
 function allowLoopback(): boolean {

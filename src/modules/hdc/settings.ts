@@ -9,7 +9,7 @@ import { appSettings } from './schema';
 // Модуль hdc: настройки портала, которые администратор меняет без выкладки (hdc_settings, раздел 10.5).
 // Читает система: клиенту таблица не видна, а значения нужны и его страницам (например, срок повторного открытия).
 
-const SYSTEM = { type: 'system', job: 'settings.read' } as const;
+const SYSTEM = { type: 'system', job: 'settings.read', wide: 'portal' } as const;
 
 /** Значение настройки по коду. Нет строки: пусто. */
 export async function readSetting(code: string): Promise<unknown> {

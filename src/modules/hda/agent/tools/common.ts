@@ -42,7 +42,7 @@ async function allTerms(orgIds: readonly string[], userIds: readonly string[]): 
   const peoplePages = pages([...new Set(userIds)], PEOPLE_PAGE);
   const merged: AgentRedactionTerms = { orgs: new Map(), staffNames: [], otherNames: [] };
   for (let i = 0; i < Math.max(1, orgPages.length, peoplePages.length); i++) {
-    const page = await agentRedactionTerms(SYSTEM, { orgIds: orgPages[i] ?? [], userIds: peoplePages[i] ?? [] });
+    const page = await agentRedactionTerms({ ...SYSTEM, wide: 'cross' }, { orgIds: orgPages[i] ?? [], userIds: peoplePages[i] ?? [] });
     for (const [orgId, entry] of page.orgs) merged.orgs.set(orgId, entry);
     merged.staffNames.push(...page.staffNames);
     merged.otherNames.push(...page.otherNames);
@@ -52,7 +52,7 @@ async function allTerms(orgIds: readonly string[], userIds: readonly string[]): 
 
 /** Обезличивание текстов одного ответа по охвату scope. Транзакции системы идут одна за другой, без вложения. */
 export async function redactorFor(scope: RedactScope): Promise<Redactor> {
-  const facts = await withActor(SYSTEM, async (tx) => {
+  const facts = await withActor({ ...SYSTEM, wide: 'cross' }, async (tx) => {
     const candidateIds = [...new Set(scope.candidateIds ?? [])];
     const sources = candidateIds.length
       ? await tx.select({ orgId: candidateSources.orgId, ticketId: candidateSources.ticketId }).from(candidateSources).where(inArray(candidateSources.candidateId, candidateIds))

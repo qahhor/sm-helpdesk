@@ -12,7 +12,7 @@ import { staff } from '../schema';
 // Таблица auth.session принадлежит библиотеке входа;
 // удаление строки завершает сессию на следующем запросе (кеша сессии в куке нет).
 
-const SYSTEM = { type: 'system', job: 'identity.sessions' } as const;
+const SYSTEM = { type: 'system', job: 'identity.sessions', wide: 'self' } as const;
 
 /** Завершает все сессии пользователя внутри транзакции действия. Возвращает число завершённых. */
 export async function revokeUserSessions(tx: Tx, userId: string): Promise<number> {

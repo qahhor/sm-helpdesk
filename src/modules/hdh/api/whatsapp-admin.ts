@@ -17,7 +17,7 @@ import { whatsappFor } from '../core/whatsapp-clients';
 // шаблонов: 4", CH-33, CH-34; план C5, решения 5, 6, 9). Расходы месяца по категориям, цены категорий и предел видит и
 // меняет только администратор; изменение цен и предела пишется в журнал аудита общим событием настроек.
 
-const SYSTEM: SystemActor = { type: 'system', job: 'channel.whatsapp' };
+const SYSTEM: SystemActor = { type: 'system', job: 'channel.whatsapp', wide: 'portal' };
 export const WA_CATEGORIES = ['service', 'utility', 'marketing', 'authentication'] as const;
 export type WaCategory = (typeof WA_CATEGORIES)[number];
 

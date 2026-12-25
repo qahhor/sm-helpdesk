@@ -47,7 +47,7 @@ export async function searchIndexSnapshot(ctx: StaffContext): Promise<SearchInde
   const provider = env.SEARCH_PROVIDER;
   if (provider !== 'typesense') return { provider, queue: null, rebuild: null };
   const [queue, rebuild] = await Promise.all([
-    searchQueueState({ type: 'system', job: 'search.monitor' }).catch(() => null),
+    searchQueueState({ type: 'system', job: 'search.monitor', wide: 'portal' }).catch(() => null),
     withActor(ctx.actor, lastRebuild).catch(() => undefined),
   ]);
   if (rebuild === undefined) return { provider, queue: null, rebuild: null };

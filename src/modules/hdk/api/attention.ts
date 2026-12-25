@@ -50,7 +50,7 @@ const listInput = z.strictObject({
   reason: z.enum(ATTENTION_REASONS).optional(),
 });
 
-const SYSTEM: SystemActor = { type: 'system', job: 'kb.attention' };
+const SYSTEM: SystemActor = { type: 'system', job: 'kb.attention', wide: 'portal' };
 const uuidArray = (ids: readonly string[]): SQL => sql`ARRAY[${sql.join(ids.map((id) => sql`${id}`), sql`, `)}]::uuid[]`;
 
 type Raw = { article_id: string; number: string; title: string; locale: Locale; space_id: string; owner_id: string | null; modified_on: Date | string } & Record<AttentionReason, boolean>;

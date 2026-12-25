@@ -13,7 +13,7 @@ import { requireAdmin } from './guards';
 // Синхронизация с кабинетом Meta: название, язык, категория, состояние утверждения, текст и число переменных. Раз в
 // сутки задачей и кнопкой администратора. Шаблоны, которых в Meta больше нет, удаляются из списка.
 
-const SYSTEM: SystemActor = { type: 'system', job: 'channel.whatsapp' };
+const SYSTEM: SystemActor = { type: 'system', job: 'channel.whatsapp', wide: 'portal' };
 
 export type WaTemplateRow = { name: string; locale: string; category: string; status: string; variables: number; syncedOn: Date };
 

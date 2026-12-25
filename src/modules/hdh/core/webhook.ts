@@ -13,7 +13,7 @@ import { inboundGroup, insertInboundOnce } from './receive';
 // нет адаптера, неверная подпись, большое тело, не событие канала) отвечает одинаково: 404 без тела. Повтор того же
 // события отвечает 200 и ничего не пишет.
 
-const SYSTEM: SystemActor = { type: 'system', job: 'channel.webhook' };
+const SYSTEM: SystemActor = { type: 'system', job: 'channel.webhook', wide: 'entry' };
 const notFound = () => new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
 
 export async function receiveChannelWebhook(request: Request, key: string): Promise<Response> {

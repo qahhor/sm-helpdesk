@@ -27,7 +27,7 @@ import { streamMediaResponse } from './media';
 // Клиент не читает hdk_articles, hdk_media и hdk_deflection_events: страница "больше не действует", выдача
 // файла после проверки копии, счётчики "помогло" и исход подсказки идут от имени системы.
 
-const SYSTEM: SystemActor = { type: 'system', job: 'kb.client' };
+const SYSTEM: SystemActor = { type: 'system', job: 'kb.client', wide: 'portal' };
 
 
 export type ClientSolutionPage =

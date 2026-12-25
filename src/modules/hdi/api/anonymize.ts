@@ -22,7 +22,7 @@ const { requireAdmin } = adminGuards(HdiError);
 // администратор мог бы подписать идеи действующего клиента чужим значком. Замена и запись user.ideas_anonymized
 // идут одной транзакцией; повтор, которому менять нечего, записи не делает.
 
-const SYSTEM: SystemActor = { type: 'system', job: 'identity.anonymize' };
+const SYSTEM: SystemActor = { type: 'system', job: 'identity.anonymize', wide: 'self' };
 const input = z.strictObject({ userId: z.uuid(), name: z.string().regex(/^#[0-9a-f]{8}$/) });
 
 export async function anonymizeIdeaAuthor(ctx: StaffContext, raw: unknown): Promise<{ ideas: number; comments: number }> {

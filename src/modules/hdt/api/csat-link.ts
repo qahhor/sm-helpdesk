@@ -76,7 +76,7 @@ type RateOutcome = 'rated' | 'invalid' | 'already_rated' | 'refused' | 'refused_
  * отключённый участник и несуществующее обращение дают одно invalid. Отказ перехода у закрытого обращения отдельный.
  */
 async function rateAsAuthor(number: number, userId: string, rating: Parameters<typeof rateTx>[2], opts: Parameters<typeof rateTx>[3]): Promise<RateOutcome> {
-  const ticket = (await withActor(SYSTEM, (tx) => tx.select({ orgId: tickets.orgId, authorId: tickets.authorId, status: tickets.status }).from(tickets).where(eq(tickets.number, number)).limit(1)))[0];
+  const ticket = (await withActor({ ...SYSTEM, wide: 'entry' }, (tx) => tx.select({ orgId: tickets.orgId, authorId: tickets.authorId, status: tickets.status }).from(tickets).where(eq(tickets.number, number)).limit(1)))[0];
   if (!ticket || ticket.authorId !== userId) return 'invalid';
   const role = await replyRole(userId, ticket.orgId);
   if (!role) return 'invalid';

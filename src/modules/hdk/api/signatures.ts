@@ -46,12 +46,14 @@ export const ticketSignatureRecorder: TicketSignatureRecorder = {
     // Утверждённые шаблоны знаний из кода, затем 11.5 (веха M8c, решение 8).
     const found = await resolveErrorSignature({ text: input.description, errorCode: input.context?.errorCode, errorText: input.context?.errorText });
     if (!found) return null;
-    const profile = await orgAiProfile(SYSTEM, { orgId: input.orgId, userIds: input.authorId ? [input.authorId] : [] });
+    // Область: обращение и люди только этой организации. Счётчики сигнатур организаций общие и к ней не привязаны.
+    const system: SystemActor = { ...SYSTEM, orgId: input.orgId };
+    const profile = await orgAiProfile(system, { orgId: input.orgId, userIds: input.authorId ? [input.authorId] : [] });
     const sample = sampleOf(found, {
       names: profile?.people.map((person) => person.name) ?? [],
       orgTerms: [profile?.name, profile?.inn].filter((term): term is string => Boolean(term)),
     });
-    await withActor(SYSTEM, async (tx) => {
+    await withActor(system, async (tx) => {
       await setTicketErrorSignatureTx(tx, { ticketId: input.ticketId, signature: found.signature });
       await noteSignatureTx(tx, { signature: found.signature, code: found.code, sample, orgId: input.orgId, moduleId: input.moduleId, countOrg: input.countOrg ?? true });
     });

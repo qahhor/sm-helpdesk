@@ -165,7 +165,7 @@ export async function replyChannelChoice(actor: StaffActor, input: { ticketId: s
   // Предел расходов WhatsApp (веха C5, CH-34): канал недоступен с причиной, ответ уйдёт письмом. Считается после
   // транзакции сотрудника: своя транзакция системы внутри чужой не открывается.
   const waAccount = rows.find((row) => row.kind === 'whatsapp_number')?.accountId;
-  const spendStop = waAccount ? await spendLimitReached(SYSTEM, waAccount, new Date()) : false;
+  const spendStop = waAccount ? await spendLimitReached({ ...SYSTEM, wide: 'portal' }, waAccount, new Date()) : false;
   const options = rows.flatMap((row): ReplyChannelOption[] => {
     if (!isMessaging(row.kind)) return [];
     // Группа, перепривязанная к другой организации, в поле ответа не предлагается (проверка C2).

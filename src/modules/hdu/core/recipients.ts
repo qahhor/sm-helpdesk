@@ -15,7 +15,7 @@ const SYSTEM = { type: 'system', job: 'identity.recipient' } as const;
 export type MailRecipient = { address: string; locale: Locale | null; name: string };
 
 export async function mailRecipientTx(userId: string): Promise<MailRecipient | null> {
-  return withIdentity(SYSTEM, async (tx) => {
+  return withIdentity({ ...SYSTEM, wide: 'self' }, async (tx) => {
     const user = (
       await tx
         .select({ name: authUser.name, email: authUser.email, emailVerified: authUser.emailVerified, claimedEmail: authUser.claimedEmail, locale: authUser.locale })
@@ -66,7 +66,7 @@ export async function mailAddressesTx(userIds: string[]): Promise<Map<string, st
  */
 export async function lineLeadsTx(line: 'l1' | 'l2' | 'sales'): Promise<string[]> {
   const roles = line === 'l1' ? (['agent_l1'] as const) : line === 'sales' ? (['sales'] as const) : (['agent_l2', 'care'] as const);
-  const rows = await withIdentity(SYSTEM, (tx) =>
+  const rows = await withIdentity({ ...SYSTEM, wide: 'portal' }, (tx) =>
     tx
       .select({ userId: staff.userId })
       .from(staff)
@@ -88,7 +88,7 @@ export async function adminIdsTx(): Promise<string[]> {
 
 /** Действующие сотрудники роли (план M7, задача 8): сводка модерации идей роли product; Customer Care о признаках клиента (план ST1). */
 export async function staffIdsWithRoleTx(role: 'product' | 'admin' | 'care'): Promise<string[]> {
-  const rows = await withIdentity(SYSTEM, (tx) =>
+  const rows = await withIdentity({ ...SYSTEM, wide: 'portal' }, (tx) =>
     tx
       .select({ userId: staff.userId })
       .from(staff)
@@ -99,7 +99,7 @@ export async function staffIdsWithRoleTx(role: 'product' | 'admin' | 'care'): Pr
 
 /** Название организации для служебного сообщения дежурным (решение 8). */
 export async function organizationNameTx(orgId: string): Promise<string | null> {
-  const rows = await withIdentity(SYSTEM, (tx) => tx.select({ name: organizations.name }).from(organizations).where(eq(organizations.orgId, orgId)).limit(1));
+  const rows = await withIdentity({ ...SYSTEM, orgId }, (tx) => tx.select({ name: organizations.name }).from(organizations).where(eq(organizations.orgId, orgId)).limit(1));
   return rows[0]?.name ?? null;
 }
 
@@ -109,7 +109,7 @@ export async function organizationNameTx(orgId: string): Promise<string | null> 
  * входе (signInMembership); гость входа не имеет, у него сервера нет, его ответ принимается по членству guest.
  */
 export async function replyRoleTx(userId: string, orgId: string): Promise<'client_user' | 'client_admin' | null> {
-  const rows = await withIdentity(SYSTEM, (tx) =>
+  const rows = await withIdentity({ ...SYSTEM, orgId }, (tx) =>
     tx
       .select({ role: memberships.role })
       .from(memberships)
@@ -135,7 +135,7 @@ export async function replyRoleTx(userId: string, orgId: string): Promise<'clien
  * Нет привязки или человек заблокировал бота: null.
  */
 export async function telegramChatTx(userId: string): Promise<{ chatId: string; locale: Locale | null } | null> {
-  const rows = await withIdentity(SYSTEM, (tx) =>
+  const rows = await withIdentity({ ...SYSTEM, wide: 'self' }, (tx) =>
     tx
       .select({ chatId: contactIdentities.externalId, locale: authUser.locale })
       .from(contactIdentities)
@@ -169,7 +169,7 @@ export async function markTelegramBlockedTx(chatId: string): Promise<void> {
  */
 export async function replyRolesTx(userIds: string[], orgId: string): Promise<Map<string, 'client_user' | 'client_admin'>> {
   if (userIds.length === 0) return new Map();
-  const rows = await withIdentity(SYSTEM, (tx) =>
+  const rows = await withIdentity({ ...SYSTEM, orgId }, (tx) =>
     tx
       .select({ userId: memberships.userId, role: memberships.role })
       .from(memberships)
@@ -192,7 +192,7 @@ export async function replyRolesTx(userIds: string[], orgId: string): Promise<Ma
 /** У кого из пользователей действует привязка Telegram (есть и бот не заблокирован): одним запросом. */
 export async function telegramLinkedManyTx(userIds: string[]): Promise<Set<string>> {
   if (userIds.length === 0) return new Set();
-  const rows = await withIdentity(SYSTEM, (tx) =>
+  const rows = await withIdentity({ ...SYSTEM, wide: 'self' }, (tx) =>
     tx
       .select({ userId: contactIdentities.userId })
       .from(contactIdentities)

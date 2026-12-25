@@ -34,7 +34,7 @@ import { resolveErrorSignature } from './signature-text';
 // словам, событие в журнале, форма работает. Клиент не читает сигнатуры, организации сигнатур и исходы: точное
 // совпадение, число организаций и исход пишет и читает система, клиенту уходит только число и только от трёх.
 
-const SYSTEM: SystemActor = { type: 'system', job: 'kb.suggest' };
+const SYSTEM: SystemActor = { type: 'system', job: 'kb.suggest', wide: 'self' };
 
 // Диагностика FR-SOL-14 передаёт подписчику только длительность и имя этапа.
 // parallel измеряет всё ожидание параллельных ветвей, их длительности не складываются.
@@ -91,7 +91,7 @@ export async function queryVector(text: string): Promise<number[] | null> {
 
 /** Точное совпадение сигнатуры: решение привязано к сигнатуре и видно актору; число организаций для клиента. */
 async function exactMatch(actor: ClientActor | StaffActor, signature: string, locales: readonly Locale[], audiences: readonly KbAudience[], usage: Usage): Promise<{ hit: ExactHit | null; orgCount: number }> {
-  const row = await withActor(SYSTEM, async (tx) => {
+  const row = await withActor({ ...SYSTEM, wide: 'cross' }, async (tx) => {
     const [found] = await tx
       .select({ signatureId: kbErrorSignatures.signatureId, articleId: kbErrorSignatures.articleId, orgCount: kbErrorSignatures.orgCount })
       .from(kbErrorSignatures)

@@ -232,7 +232,7 @@ export async function ownLinkVerified(actor: ClientActor, kind: LinkKind): Promi
 
 /** Язык писем и сообщений бота в учётной записи. */
 export async function setUserLocale(userId: string, locale: Locale): Promise<void> {
-  await withIdentity(SYSTEM, (tx) => tx.update(authUser).set({ locale }).where(eq(authUser.id, userId)));
+  await withIdentity({ ...SYSTEM, wide: 'self' }, (tx) => tx.update(authUser).set({ locale }).where(eq(authUser.id, userId)));
 }
 
 
@@ -298,7 +298,7 @@ export async function createLoginCode(externalId: string): Promise<{ token: stri
  * с адресом запроса (угроза T30). Возвращает пользователя или пусто.
  */
 export async function consumeLoginCode(codeHash: string, ip: string | null): Promise<string | null> {
-  return withIdentity(SYSTEM, async (tx) => {
+  return withIdentity({ ...SYSTEM, wide: 'entry' }, async (tx) => {
     const code = (
       await tx
         .select({ loginCodeId: loginCodes.loginCodeId, userId: loginCodes.userId })

@@ -15,7 +15,7 @@ import { withRecording } from './recordings';
 // OnlinePBX нет (не подтверждено): новый звонок подтверждает фоновый разбор обратным запросом к АТС. Обработчик
 // только записывает событие в общем виде (без ссылки на запись), разбор идёт в фоновом процессе. Любая ошибка: 404.
 
-const SYSTEM: SystemActor = { type: 'system', job: 'channel.webhook' };
+const SYSTEM: SystemActor = { type: 'system', job: 'channel.webhook', wide: 'entry' };
 const notFound = () => new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
 const ok = () => new Response(null, { status: 200, headers: { 'Cache-Control': 'no-store' } });
 

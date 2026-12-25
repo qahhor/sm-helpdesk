@@ -9,7 +9,7 @@ import { contactIdentities, guestMerges, type IdentityKind, type IdentityVerifie
 // Внешний идентификатор из этого слоя наружу не уходит как есть: слой api показывает номер частично, а идентификатор
 // Telegram не показывает совсем.
 
-const MERGE_SYSTEM: SystemActor = { type: 'system', job: 'identity.guest-merge' };
+const MERGE_SYSTEM: SystemActor = { type: 'system', job: 'identity.guest-merge', wide: 'self' };
 
 /**
  * Организация карточки: название и вид. Без соединения с сервером: у служебной организации "Неопознанные" сервера

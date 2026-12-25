@@ -64,6 +64,6 @@ export async function flagArticle(ctx: StaffContext, input: unknown): Promise<{ 
     await writeAudit(tx, { action: 'kb.flagged_from_ticket', objectType: 'article', objectId: found.articleId, diff: { number: found.number, ticket: ticket.number, noteId } });
     return found;
   });
-  const marked = await withActor(SYSTEM, (tx) => markNeedsReviewTx(tx, { reason: 'feedback', articleIds: [article.articleId] }, ctx.actor.userId));
+  const marked = await withActor({ ...SYSTEM, wide: 'portal' }, (tx) => markNeedsReviewTx(tx, { reason: 'feedback', articleIds: [article.articleId] }, ctx.actor.userId));
   return { marked: marked > 0 };
 }

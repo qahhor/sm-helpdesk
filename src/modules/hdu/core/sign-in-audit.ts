@@ -10,7 +10,7 @@ export { TRUSTED_SIGN_IN_WAYS };
 /** Способы входа клиента: сервер Smartup, ссылка на email, приглашение, бот Telegram. */
 export type ClientSignInMethod = 'smartup' | 'email_link' | TrustedSignInWay | 'other';
 
-const SYSTEM = { type: 'system', job: 'auth.sign-in' } as const;
+const SYSTEM = { type: 'system', job: 'auth.sign-in', wide: 'self' } as const;
 
 /** Запись user.signed_in: способ входа и адрес запроса. Ни адреса почты, ни токена в записи нет. */
 export async function noteClientSignIn(userId: string, method: ClientSignInMethod, ip: string | null): Promise<void> {

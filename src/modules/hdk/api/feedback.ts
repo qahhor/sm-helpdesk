@@ -56,7 +56,7 @@ export async function recordFeedbackOf(actor: ClientActor, data: ClientFeedback)
     });
     return { articleId: copy.articleId, counted: added.counted };
   });
-  await withActor(SYSTEM, async (tx) => {
+  await withActor({ ...SYSTEM, wide: 'portal' }, async (tx) => {
     if (counted) await applyFeedbackTx(tx, new Date(), { articleId });
     if (data.sessionId)
       await tx

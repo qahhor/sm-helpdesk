@@ -114,7 +114,7 @@ export async function decideCycle(ctx: StaffContext, input: unknown): Promise<{ 
 export async function draftCycleExplanation(ctx: StaffContext, input: unknown): Promise<{ uz: string | null; en: string | null; machine: true }> {
   requireModerator(ctx);
   const { text } = parseInput(z.strictObject({ text: z.string().transform((v) => cleanUserText(v).trim()).pipe(z.string().min(1).max(EXPLANATION_MAX)) }), input);
-  const system = { type: 'system' as const, job: 'ideas.explanation_draft' };
+  const system = { type: 'system' as const, job: 'ideas.explanation_draft', wide: 'portal' as const };
   const draft = async (to: 'uz' | 'en') => {
     const outcome = await requestExplanationDraft(system, { from: 'ru', to, text });
     return outcome.status === 'ok' ? outcome.value.slice(0, EXPLANATION_MAX) : null;

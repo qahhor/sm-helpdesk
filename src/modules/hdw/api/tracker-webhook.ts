@@ -76,7 +76,7 @@ export async function handleTrackerWebhook(request: Request, opts: { now?: Date 
     logEvent('warn', 'devtask.unknown_status', { ref: data.ref, status: (data.status ?? '').slice(0, 60) });
     return accepted();
   }
-  const result = await applyTrackerUpdate(SYSTEM, data.ref, { status, ...(data.version ? { version: data.version } : {}) });
+  const result = await applyTrackerUpdate({ ...SYSTEM, wide: 'cross' }, data.ref, { status, ...(data.version ? { version: data.version } : {}) });
   // Письма исполнителям о закрытой задаче уже в очереди исходящих: отправка будится после фиксации.
   if (result && result.reminded > 0) await wakeOutbox();
   return accepted();

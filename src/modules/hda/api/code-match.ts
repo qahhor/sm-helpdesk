@@ -10,7 +10,7 @@ import { logEvent } from '@/lib/log';
 // (32 знака хеша) или пусто: ни условий, ни "что проверить", ни шаблонов. Поэтому система, помощник и подсказка
 // знаний из кода не получают. Шаблоны не хранятся в памяти процесса: сопоставление каждый раз в базе.
 
-const SYSTEM = { type: 'system', job: 'code.match' } as const;
+const SYSTEM = { type: 'system', job: 'code.match', wide: 'portal' } as const;
 /** Сколько строк сопоставляется: строка ошибки и строки описания (решение 8). */
 export const CODE_MATCH_LINES = 31;
 const LINE_MAX = 500;

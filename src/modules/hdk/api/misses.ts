@@ -15,7 +15,7 @@ import { kbSuggestMisses } from '../schema';
 // Хранится 90 дней. Видят администратор и роли публикации решений: сводка за неделю по модулю и языку и последние
 // тексты. Кеша нет.
 
-const SYSTEM: SystemActor = { type: 'system', job: 'kb.suggest_misses' };
+const SYSTEM: SystemActor = { type: 'system', job: 'kb.suggest_misses', wide: 'self' };
 export const MISSES_KEEP_DAYS = 90;
 export const MISSES_RECENT = 50;
 const MAX_TEXT = 500;

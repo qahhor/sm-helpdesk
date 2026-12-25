@@ -98,7 +98,7 @@ export async function publishRelease(ctx: StaffContext, input: unknown): Promise
     return true;
   });
   // Очереди уже записаны. При сбое после COMMIT их подберут фоновые задачи.
-  await processReleaseReviews(system, releaseId).catch(() => logEvent('error', 'kb.release_review_pending', { releaseId }));
+  await processReleaseReviews({ ...system, wide: 'portal' }, releaseId).catch(() => logEvent('error', 'kb.release_review_pending', { releaseId }));
   if (published) await wakeOutbox();
   return { published };
 }

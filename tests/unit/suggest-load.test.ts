@@ -124,7 +124,7 @@ test.each([['портал', suggestForClient], ['виджет', suggestForWidget
   });
   const tx = { execute } as unknown as Tx;
   const transaction = vi.spyOn(db, 'withActor').mockImplementation((actor, run) => {
-    expect(actor).toEqual({ type: 'system', job: 'rate-limit' });
+    expect(actor).toEqual({ type: 'system', job: 'rate-limit', wide: 'portal' });
     vi.advanceTimersByTime(2);
     return run(tx);
   });

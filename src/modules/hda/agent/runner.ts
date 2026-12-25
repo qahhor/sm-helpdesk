@@ -24,7 +24,7 @@ import { argsDigest, toolLabel } from './util';
 // строка журнала пишется второй транзакцией агента. Транзакции не вкладываются: вызов держит одно соединение пула.
 // Аргументов и текста ответов нет ни в журналах, ни в журнале работы: только хеш аргументов, имя и номера объектов.
 
-const SYSTEM = { type: 'system', job: 'mcp.call' } as const;
+const SYSTEM = { type: 'system', job: 'mcp.call', wide: 'portal' } as const;
 const REFS_MAX = 100;
 
 function errorResult(code: HdaAgentErrorCode, retryAfterSec?: number | null): McpToolResult {

@@ -48,18 +48,19 @@ export async function ticketOrgForAi(actor: StaffActor, ticketId: string): Promi
  * Клиент ответил в решённое обращение и код счёл ответ благодарностью (FR-TK-14): если AI-обработка организации
  * включена, задание ai.thanks уточнит это у модели. Модель может только открыть обращение заново.
  */
-export async function thanksOnClientReply(ticketId: string): Promise<void> {
+export async function thanksOnClientReply({ ticketId, orgId }: { ticketId: string; orgId: string }): Promise<void> {
+  const system: SystemActor = { ...SYSTEM, orgId };
   try {
-    const [last] = await withActor(SYSTEM, (tx) =>
+    const [last] = await withActor(system, (tx) =>
       tx
-        .select({ messageId: ticketMessages.messageId, orgId: ticketMessages.orgId, isThanks: ticketMessages.isThanks, authorType: ticketMessages.authorType })
+        .select({ messageId: ticketMessages.messageId, isThanks: ticketMessages.isThanks, authorType: ticketMessages.authorType })
         .from(ticketMessages)
         .where(eq(ticketMessages.ticketId, ticketId))
         .orderBy(desc(ticketMessages.createdOn), desc(ticketMessages.messageId))
         .limit(1),
     );
     if (!last || last.authorType !== 'client' || !last.isThanks) return;
-    const profile = await orgAiProfile(SYSTEM, { orgId: last.orgId, userIds: [] });
+    const profile = await orgAiProfile(system, { orgId, userIds: [] });
     if (!profile?.isAiEnabled) return;
     await enqueue('ai.thanks', { messageId: last.messageId });
   } catch (error) {

@@ -36,7 +36,7 @@ export type ClientAccess = { isStaff: boolean; orgs: MyOrganization[] };
  * Гостевое членство (source = 'guest', появится в M4 с приёмом почты) входа не даёт и здесь не учитывается.
  */
 export async function loadClientAccess(userId: string): Promise<ClientAccess> {
-  return withIdentity(SYSTEM, async (tx) => {
+  return withIdentity({ ...SYSTEM, wide: 'entry' }, async (tx) => {
     const staffRow = await tx.select({ userId: staff.userId }).from(staff).where(eq(staff.userId, userId)).limit(1);
     if (staffRow.length > 0) return { isStaff: true, orgs: [] };
     const rows = await signInMemberships(tx, eq(memberships.userId, userId)).orderBy(asc(organizations.name), asc(organizations.orgId));
@@ -49,7 +49,7 @@ export async function loadClientAccess(userId: string): Promise<ClientAccess> {
  * организация действующие, сервер отключён (ТЗ 14.7, решение 0560). Для понятной причины на экране "нет организации".
  */
 export async function hasDisabledServerMembership(userId: string): Promise<boolean> {
-  return withIdentity(SYSTEM, async (tx) => {
+  return withIdentity({ ...SYSTEM, wide: 'entry' }, async (tx) => {
     const rows = await tx
       .select({ orgId: memberships.orgId })
       .from(memberships)
@@ -78,7 +78,7 @@ export async function setActiveOrganization(
   orgId: string,
   opts: { remember: boolean },
 ): Promise<void> {
-  await withIdentity(SYSTEM, async (tx) => {
+  await withIdentity({ ...SYSTEM, wide: 'self' }, async (tx) => {
     await tx
       .update(authSession)
       .set({ activeOrgId: orgId })

@@ -204,8 +204,8 @@ async function publishReply(actor: SystemActor, letter: Letter, ticket: Ticket, 
   await afterCommit(attached ? queued : []);
   // Благодарность на решённое уточняется у модели (FR-TK-14, план M5b, решение 24), как у ответа в портале.
   // Ответ письмом будит помощника, как ответ в портале (HDA2, Б1, FR-AI-09).
-  if (result === 'reply') await assistantOnClientReply(ticket.ticketId);
-  if (result === 'reply') await thanksOnClientReply(ticket.ticketId);
+  if (result === 'reply') await assistantOnClientReply({ ticketId: ticket.ticketId, orgId: ticket.orgId });
+  if (result === 'reply') await thanksOnClientReply({ ticketId: ticket.ticketId, orgId: ticket.orgId });
   return result;
 }
 

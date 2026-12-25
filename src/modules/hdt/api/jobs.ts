@@ -51,10 +51,10 @@ const SLA_ACTOR: SystemActor = { type: 'system', job: 'sla.after_client' };
  * Обращение, решённое кнопкой "Помогло" и открытое клиентом снова, той же транзакцией системы переходит в "После AI"
  * (независимая проверка M5b, I3): клиент менять состояние помощника не может, как и сроки.
  */
-export async function refreshSlaAfterClient(ticketId: string): Promise<void> {
+export async function refreshSlaAfterClient({ ticketId, orgId }: { ticketId: string; orgId: string }): Promise<void> {
   try {
     const now = new Date();
-    const reopened = await withActor(SLA_ACTOR, async (tx) => {
+    const reopened = await withActor({ ...SLA_ACTOR, orgId }, async (tx) => {
       await refreshSla(tx, ticketId, now);
       return aiReopenedTx(tx, { ticketId, now });
     });

@@ -48,8 +48,8 @@ export async function setAvailability(ctx: Pick<StaffContext, 'actor'>, input: u
   await setOwnAvailabilityTx(ctx.actor, data.status, now);
   // Сбой распределения не превращает сохранённое состояние в ошибку (проверка C3, находка 13).
   // Сбой пишется в журнал работы: чаты, оставшиеся за ушедшим, снимет следующий шаг chat.tick (HDT2, К14, К24).
-  if (data.status === 'online') await distributeWaitingChats({ type: 'system', job: 'chat.assign' }, now).catch(logFailure('chat.distribute_failed', 0));
-  else await releaseLiveChatsOf({ type: 'system', job: 'chat.assign' }, [ctx.actor.userId], now).catch(logFailure('chat.release_failed', 0));
+  if (data.status === 'online') await distributeWaitingChats({ type: 'system', job: 'chat.assign', wide: 'cross' }, now).catch(logFailure('chat.distribute_failed', 0));
+  else await releaseLiveChatsOf({ type: 'system', job: 'chat.assign', wide: 'cross' }, [ctx.actor.userId], now).catch(logFailure('chat.release_failed', 0));
 }
 
 /**
@@ -93,7 +93,7 @@ export async function setMaxLiveChats(ctx: Pick<StaffContext, 'actor'>, input: u
   // Только сотрудник с ролью чата (проверка C3, находка 9): не клиент и не несуществующий пользователь.
   if (!(await staffRoster()).some((m) => m.userId === data.userId && canGoLive(m.role))) throw new HdtError('invalid_input');
   // Строки ещё нет (сотрудник не выходил на линию): система заводит её "Не на линии", дальше предел ставит администратор.
-  await withActor({ type: 'system', job: 'chat.availability' }, (tx) => tx.insert(agentAvailability).values({ userId: data.userId }).onConflictDoNothing());
+  await withActor({ type: 'system', job: 'chat.availability', wide: 'portal' }, (tx) => tx.insert(agentAvailability).values({ userId: data.userId }).onConflictDoNothing());
   await setMaxLiveChatsTx(ctx.actor, data.userId, data.max);
 }
 

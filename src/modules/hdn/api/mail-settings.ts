@@ -24,7 +24,7 @@ export { HDN_ERROR_CODES, type HdnErrorCode, isHdnError } from '../error';
 
 /** Отметка проверочного письма в теме: по ней разбор писем узнаёт его и не создаёт обращение. */
 const TEST_MARK = /HUB-TEST-[0-9a-f]{12}/;
-const SYSTEM = { type: 'system', job: 'settings.mail' } as const;
+const SYSTEM = { type: 'system', job: 'settings.mail', wide: 'portal' } as const;
 
 const address = z.email().max(320).transform((value) => value.toLowerCase());
 const supportInput = z

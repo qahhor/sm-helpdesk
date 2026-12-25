@@ -59,7 +59,7 @@ export function setSearchKeysForTests(keys: ParentSearchKeys | null): void {
   keysOverride = keys;
 }
 
-const SYSTEM: SystemActor = { type: 'system', job: 'search.health' };
+const SYSTEM: SystemActor = { type: 'system', job: 'search.health', wide: 'portal' };
 const FALLBACK_COUNTER = 'ops:search-fallbacks';
 const ISOLATION_COUNTER = 'ops:search-isolation';
 /** Окно счёта откатов и отброшенных идентификаторов: час (решение 14, сигнал search_unavailable). */

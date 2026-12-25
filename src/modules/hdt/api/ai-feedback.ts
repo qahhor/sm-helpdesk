@@ -78,7 +78,7 @@ export async function aiFeedback(ctx: { actor: ClientActor }, raw: unknown): Pro
     // Выбор клиента ставит выбранное решение ответом без нового вызова модели (решение 9).
     // Предел по виду канала последнего сообщения клиента (веха C4, 19.10).
     if (ticket.aiReplyCount >= (await withActor(scoped, (tx) => aiReplyLimitTx(tx, ticket.ticketId)))) {
-      await aiHandoff(SYSTEM, { ticketId: ticket.ticketId, reason: 'reply_limit', questionIds: [], now });
+      await aiHandoff({ ...SYSTEM, wide: 'cross' }, { ticketId: ticket.ticketId, reason: 'reply_limit', questionIds: [], now });
       return 'need_staff';
     }
     const locale = last.payload.locale as 'ru' | 'uz' | 'en';
@@ -93,6 +93,6 @@ export async function aiFeedback(ctx: { actor: ClientActor }, raw: unknown): Pro
     });
     return 'picked';
   }
-  await aiHandoff(SYSTEM, { ticketId: ticket.ticketId, reason: data.choice === 'not_helped' ? 'not_helped' : 'customer_request', questionIds: [], now });
+  await aiHandoff({ ...SYSTEM, wide: 'cross' }, { ticketId: ticket.ticketId, reason: data.choice === 'not_helped' ? 'not_helped' : 'customer_request', questionIds: [], now });
   return data.choice === 'not_helped' ? 'not_helped' : 'need_staff';
 }

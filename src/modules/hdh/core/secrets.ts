@@ -45,7 +45,7 @@ function envFallback(account: Pick<ChannelAccount, 'kind' | 'secretRef'>, name: 
 
 /** Секрет аккаунта: из базы, иначе из окружения по secret_ref. Нет нигде: null. */
 export async function accountSecret(account: Pick<ChannelAccount, 'accountId' | 'kind' | 'secretRef'>, name: AccountSecretName): Promise<string | null> {
-  const [row] = await withActor(SYSTEM, (tx) =>
+  const [row] = await withActor({ ...SYSTEM, wide: 'portal' }, (tx) =>
     tx
       .select({ sealed: accountSecrets.sealed })
       .from(accountSecrets)
@@ -60,7 +60,7 @@ export async function accountSecret(account: Pick<ChannelAccount, 'accountId' | 
 export async function storedSecretNames(accountIds: string[]): Promise<Map<string, AccountSecretName[]>> {
   const result = new Map<string, AccountSecretName[]>();
   if (accountIds.length === 0) return result;
-  const rows = await withActor(SYSTEM, (tx) => tx.select({ accountId: accountSecrets.accountId, name: accountSecrets.name }).from(accountSecrets));
+  const rows = await withActor({ ...SYSTEM, wide: 'portal' }, (tx) => tx.select({ accountId: accountSecrets.accountId, name: accountSecrets.name }).from(accountSecrets));
   for (const row of rows) {
     if (!accountIds.includes(row.accountId)) continue;
     result.set(row.accountId, [...(result.get(row.accountId) ?? []), row.name]);
@@ -76,7 +76,7 @@ export async function saveAccountSecretsTx(staff: StaffActor, accountId: string,
   const entries = Object.entries(values).filter((e): e is [AccountSecretName, string] => typeof e[1] === 'string' && e[1].length > 0);
   if (entries.length === 0) return;
   const box = getSecretBox();
-  await withActor(SYSTEM, async (tx) => {
+  await withActor({ ...SYSTEM, wide: 'portal' }, async (tx) => {
     for (const [name, value] of entries) {
       const sealed = box.seal(value, accountSecretContext(accountId, name));
       await tx
@@ -125,7 +125,7 @@ export async function secretsOrRollback(actor: StaffActor, accountId: string, va
   try {
     await saveAccountSecretsTx(actor, accountId, values);
   } catch (error) {
-    await deleteUnusedAccountTx(actor, SYSTEM, accountId, 'secrets_failed').catch(() => 'in_use');
+    await deleteUnusedAccountTx(actor, { ...SYSTEM, wide: 'cross' }, accountId, 'secrets_failed').catch(() => 'in_use');
     throw error;
   }
 }

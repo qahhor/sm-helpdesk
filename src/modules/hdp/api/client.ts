@@ -23,7 +23,7 @@ import { problemsPublic } from '../schema';
 // закрыта: какая активная проблема у ошибки, находит система, а показ всё равно идёт через представление от имени
 // клиента. Обходной путь только решением, опубликованным для клиентов (hdk_published).
 
-const SYSTEM: SystemActor = { type: 'system', job: 'problems.client' };
+const SYSTEM: SystemActor = { type: 'system', job: 'problems.client', wide: 'portal' };
 
 /** Карточка проблемы для клиента: баннер, блок в обращении, строка страницы проблем. */
 export type PublicProblemCard = {

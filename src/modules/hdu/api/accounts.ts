@@ -161,7 +161,7 @@ export async function anonymizeAccount(ctx: StaffContext, raw: unknown, now: Dat
     if (invitationIds.length > 0) {
       const anonEmail = sql`'anon-' || ${invitations.invitationId}::text || '@anonymized.invalid'`;
       // Только строки, где ещё есть что стирать: повтор по очищенным строкам ничего не пишет.
-      await withIdentity(SYSTEM, (tx) =>
+      await withIdentity({ ...SYSTEM, wide: 'self' }, (tx) =>
         tx
           .update(invitations)
           .set({ email: anonEmail, name: null })
@@ -170,12 +170,12 @@ export async function anonymizeAccount(ctx: StaffContext, raw: unknown, now: Dat
     }
     // Гости, уже слитые с человеком (hdu_guest_merges читает только система): их имя и адрес тоже стираются.
     // Повтор находит их снова: поиск идёт по пользователю, а не по адресу (план HDU1, Г3).
-    await withIdentity(SYSTEM, async (tx) => {
+    await withIdentity({ ...SYSTEM, wide: 'self' }, async (tx) => {
       const merged = await tx.select({ id: guestMerges.guestUserId }).from(guestMerges).where(eq(guestMerges.userId, userId));
       if (merged.length > 0) await anonymizeGuestsTx(tx, merged.map((row) => row.id), now);
     });
     // Повтор по уже обезличенной записи адресов не знает: дочищается очередь исходящих (она ищется по пользователю).
-    await forgetMailTraces(SYSTEM, { userId, addresses });
+    await forgetMailTraces({ ...SYSTEM, wide: 'self' }, { userId, addresses });
   } catch (error) {
     logEvent('error', 'identity.anonymize_traces_failed', { userId, invitationIds, error });
     throw error;
@@ -189,6 +189,6 @@ export async function anonymizeAccount(ctx: StaffContext, raw: unknown, now: Dat
  */
 export async function anonymizedAccountName(userId: string): Promise<string | null> {
   if (!z.uuid().safeParse(userId).success) return null;
-  const [user] = await withIdentity(SYSTEM, (tx) => tx.select({ email: authUser.email, name: authUser.name }).from(authUser).where(eq(authUser.id, userId)).limit(1));
+  const [user] = await withIdentity({ ...SYSTEM, wide: 'self' }, (tx) => tx.select({ email: authUser.email, name: authUser.name }).from(authUser).where(eq(authUser.id, userId)).limit(1));
   return user && ANON_EMAIL.test(user.email) ? user.name : null;
 }

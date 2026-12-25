@@ -31,5 +31,5 @@ export async function triageEligible(system: SystemActor, input: { orgId: string
  * берётся из актора клиента, проверка идёт от имени системы.
  */
 export async function assistantAnswersFirst(ctx: { actor: ClientActor }): Promise<boolean> {
-  return assistantEligible({ type: 'system', job: 'ai.hint' }, { orgId: ctx.actor.orgId });
+  return assistantEligible({ type: 'system', job: 'ai.hint', orgId: ctx.actor.orgId }, { orgId: ctx.actor.orgId });
 }

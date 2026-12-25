@@ -62,7 +62,7 @@ type Event = { title: string; kind: 'queue' | 'status'; payload: Record<string, 
  *   на вторую линию в 04:30 (правилом), возврат в 05:00, снова на вторую в 05:30, "В разработке" в 06:00, решено
  *   в 10:00 (360 минут). Первая линия 60 минут, вторая 60, разработка 240. Решены, возвратов 20.
  * Г, 141-170: организация Б, портал, модуль 1. Создано в пятницу 06.11 в 05:00, ответ в 05:20 (20 минут), не решены.
- *   Срок решения прошёл 10.11: у 141-150 стоит отметка нарушения, у 151-160 нет, 161-170 ждут клиента (пауза).
+ *   Срок решения прошёл 10.11: у 141-150 стоит отметка нарушения, у 151-160 её ещё нет (тоже нарушение, решение 0673), 161-170 ждут клиента (пауза).
  * Д, 171-190: организация Б, почта, модуль 2. Создано в субботу 07.11 в 05:00, ответа нет. У 171-180 срок первого
  *   ответа нарушен, у 181-190 он ещё не наступил.
  * Е, 191-200: организация А, портал, модуль 1. Создано в воскресенье 08.11 в 18:59 (последняя минута периода).
@@ -246,8 +246,8 @@ test('сводка сходится с ручным пересчётом на н
   expect(o.finished).toBe(141);
   // Первый ответ: исход известен у А 80, Б 40, В 20, Г 30 и у Д 171-180; нарушен у Б 40 и Д 10. 130 из 180.
   expect(o.firstResponse).toEqual({ total: 180, ok: 130, percent: 72.2 });
-  // Решение: А 80, Б 40, В 20, Г 141-160 (у 161-170 пауза, у Д срок не наступил); нарушен у Б 10 и Г 10. 140 из 160.
-  expect(o.resolution).toEqual({ total: 160, ok: 140, percent: 87.5 });
+  // Решение: А 80, Б 40, В 20, Г 141-160 (у 161-170 пауза, у Д срок не наступил); нарушен у Б 10 и Г 20. 130 из 160.
+  expect(o.resolution).toEqual({ total: 160, ok: 130, percent: 81.3 });
   // Время первого ответа: В 20 по 10, Г 30 по 20, А 80 по 30, Б 40 по 120. Сумма 8000 на 170, медиана 30.
   expect(o.firstResponseTime.count).toBe(170);
   expect(o.firstResponseTime.averageMinutes).toBeCloseTo(8000 / 170, 6);
@@ -364,13 +364,13 @@ test('срез по организациям и модулям сходится 
   expect(orgs.items.map((item) => ({ ...item, csatAverage: item.csatAverage === null ? null : Math.round(item.csatAverage * 1000) / 1000 }))).toEqual([
     // А: 80 + 40 + 10 дублей. Первый ответ: 80 из 120. Решение: 110 из 120. 45 оценок, среднее 3,778.
     { key: f.orgA.orgId, name: 'ACME Trade', created: 130, resolved: 120, firstResponsePercent: 66.7, resolutionPercent: 91.7, csatCount: 45, csatAverage: 3.778 },
-    // Б: 20 + 30 + 20. Первый ответ: 50 из 60. Решение: 30 из 40. Оценок нет.
-    { key: f.orgB.orgId, name: 'Globex', created: 70, resolved: 20, firstResponsePercent: 83.3, resolutionPercent: 75, csatCount: 0, csatAverage: null },
+    // Б: 20 + 30 + 20. Первый ответ: 50 из 60. Решение: 20 из 40. Оценок нет.
+    { key: f.orgB.orgId, name: 'Globex', created: 70, resolved: 20, firstResponsePercent: 83.3, resolutionPercent: 50, csatCount: 0, csatAverage: null },
   ]);
   const modules = await getMetricsBreakdown(care, { ...WEEK, by: 'module', locale: 'en' }, NOW);
   expect(modules.items).toEqual([
-    // Модуль 1: А 80, Г 30, Е 10. Первый ответ 110 из 110, решение 90 из 100, оценки А: 100 на 25.
-    { key: s.m1, name: 'Orders', created: 120, resolved: 80, firstResponsePercent: 100, resolutionPercent: 90, csatCount: 25, csatAverage: 4 },
+    // Модуль 1: А 80, Г 30, Е 10. Первый ответ 110 из 110, решение 80 из 100, оценки А: 100 на 25.
+    { key: s.m1, name: 'Orders', created: 120, resolved: 80, firstResponsePercent: 100, resolutionPercent: 80, csatCount: 25, csatAverage: 4 },
     // Модуль 2: Б 40, Д 20. Первый ответ 0 из 50, решение 30 из 40, оценки Б: 70 на 20.
     { key: s.m2, name: 'Склад', created: 60, resolved: 40, firstResponsePercent: 0, resolutionPercent: 75, csatCount: 20, csatAverage: 3.5 },
     { key: null, name: null, created: 20, resolved: 20, firstResponsePercent: 100, resolutionPercent: 100, csatCount: 0, csatAverage: null },
@@ -563,13 +563,13 @@ test('выгрузка организаций: формула в названи�
   expect(out).toMatchObject({ report: 'orgs', truncated: false, columns: ['org', 'created', 'resolved', 'firstResponsePercent', 'resolutionPercent', 'csatCount', 'csatAverage'] });
   expect(out.rows).toEqual([
     ['=HYPERLINK("http://evil.example";"ACME")', 130, 120, '66,7', '91,7', 45, '3,78'],
-    ['+7 (71) 200-00-00; "Глобекс"', 70, 20, '83,3', '75', 0, ''],
+    ['+7 (71) 200-00-00; "Глобекс"', 70, 20, '83,3', '50', 0, ''],
   ]);
   const csv = buildCsv(out.columns, out.rows);
   expect(csv).toBe(
     '﻿org;created;resolved;firstResponsePercent;resolutionPercent;csatCount;csatAverage\r\n' +
       `"'=HYPERLINK(""http://evil.example"";""ACME"")";130;120;66,7;91,7;45;3,78\r\n` +
-      `"'+7 (71) 200-00-00; ""Глобекс""";70;20;83,3;75;0;\r\n`,
+      `"'+7 (71) 200-00-00; ""Глобекс""";70;20;83,3;50;0;\r\n`,
   );
   // Ни одна ячейка файла не начинается со знака формулы.
   for (const line of csv.slice(1).trimEnd().split('\r\n')) for (const cell of line.split(';')) expect(cell.replace(/^"/, ''), cell).not.toMatch(/^[=+\-@\t\r]/);
@@ -600,7 +600,7 @@ test('выгрузка обращений: строка на обращение,
   expect(text).not.toMatch(/M-\d/);
 
   const modules = await exportMetrics(care, { ...WEEK, report: 'modules', locale: 'en' }, NOW);
-  expect(modules.rows).toEqual([['Orders', 120, 80, '100', '90', 25, '4'], ['Склад', 60, 40, '0', '75', 20, '3,5'], ['', 20, 20, '100', '100', 0, '']]);
+  expect(modules.rows).toEqual([['Orders', 120, 80, '100', '80', 25, '4'], ['Склад', 60, 40, '0', '75', 20, '3,5'], ['', 20, 20, '100', '100', 0, '']]);
 
   const low = await exportMetrics(care, { ...WEEK, report: 'low_ratings' }, NOW);
   expect(low.rows).toHaveLength(15);

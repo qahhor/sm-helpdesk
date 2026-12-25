@@ -4,6 +4,7 @@ import type { Tx } from '@/db/client';
 import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
 import { ticketMessages, tickets } from '../schema';
 import { count, firstResponseDecided, inPeriod, type Range, type RespondedRow } from './metrics';
+import { firstResponseBreach } from './sla';
 
 // Модуль hdt, слой core: отчёт "Каналы". Вынесено из metrics.ts (HDT2, К21); определения периода и счётчиков
 // общие, в metrics.ts.
@@ -58,13 +59,13 @@ export function channelTicketCountersTx(
       aiResolved: count(sql`${tickets.aiState} = 'resolved_by_ai'`),
       firstResponseTotal: count(decided),
       firstResponseOk: count(
-        sql`${decided} and ${tickets.firstResponseBreachedOn} is null`,
+        sql`${decided} and ${firstResponseBreach(now)} is null`,
       ),
       callbackTotal: count(
         sql`${decided} and ${tickets.callbackSlaOn} is not null`,
       ),
       callbackOk: count(
-        sql`${decided} and ${tickets.callbackSlaOn} is not null and ${tickets.firstResponseBreachedOn} is null`,
+        sql`${decided} and ${tickets.callbackSlaOn} is not null and ${firstResponseBreach(now)} is null`,
       ),
     })
     .from(tickets)

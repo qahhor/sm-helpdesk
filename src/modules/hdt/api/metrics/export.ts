@@ -297,7 +297,7 @@ export async function openMetricsExport(
         const { found: page, orgs, modules } = await withActor(
           ctx.actor,
           async (tx) => {
-            const requests = await requestRowsTx(tx, range, take, after);
+            const requests = await requestRowsTx(tx, range, take, now, after);
             return {
               found: requests,
               orgs: await orgNames(

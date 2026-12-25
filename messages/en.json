@@ -9814,7 +9814,7 @@
         "firstResponseSla": "First response on time",
         "resolutionSla": "Resolution on time",
         "slaOf": "{ok} of {total}",
-        "slaHint": "SLA compliance: the share of tickets without a breach mark among those whose outcome is already known. First response: answered or the deadline has passed. Resolution: resolved or the deadline has passed; tickets waiting for the client and merged duplicates are not counted.",
+        "slaHint": "SLA compliance: the share of tickets without a breach among those whose outcome is already known. First response: answered or the deadline has passed. Resolution: resolved or the deadline has passed; tickets waiting for the client and merged duplicates are not counted.",
         "firstResponseTime": "Time to first response",
         "resolutionTime": "Time to resolution",
         "average": "Average",

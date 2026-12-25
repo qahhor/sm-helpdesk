@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, gte, isNotNull, isNull, lte, ne, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { Tx } from '@/db/client';
 import type { ClientCategory, SlaConfig } from '@/modules/hdr/api';
@@ -14,6 +14,7 @@ import {
   type Priority,
   SALES_SLA_DEFAULT_MIN,
   SALES_SLA_SETTING,
+  SETTLED_STATUSES,
   type TicketStatus,
 } from '../pref';
 import { readTimingSettingTx } from '@/modules/hdc/api';
@@ -134,6 +135,25 @@ export type SlaStarts = {
  */
 export const FIRST_RESPONSE_SLA_RUNS: SQL = or(ne(tickets.orgId, SERVICE_ORG_ID), isNotNull(tickets.callbackSlaOn), and(eq(tickets.mode, 'live'), isNotNull(tickets.liveSlaOn)))!;
 export const RESOLUTION_SLA_RUNS: SQL = ne(tickets.orgId, SERVICE_ORG_ID);
+
+/**
+ * Срок прошёл, нарушения ещё не отмечено (решение 0673). Одно условие на минутную задачу, которая ставит отметку, и на
+ * показатели, которые её не ждут. Первый ответ: пока отвечает помощник, нарушения нет, передача начнёт срок заново
+ * (план M5b, решение 15). Решение: на паузе срок не нарушается, при выходе из паузы он сдвинется.
+ */
+export const firstResponseOverdue = (now: Date): SQL =>
+  and(isNull(tickets.firstRespondedOn), isNull(tickets.firstResponseBreachedOn), lt(tickets.firstResponseDueOn, now), ne(tickets.aiState, 'active'), notInArray(tickets.status, [...SETTLED_STATUSES]), FIRST_RESPONSE_SLA_RUNS)!;
+export const resolutionOverdue = (now: Date): SQL =>
+  and(isNull(tickets.resolutionBreachedOn), lt(tickets.resolutionDueOn, now), isNull(tickets.slaPausedOn), notInArray(tickets.status, [...SETTLED_STATUSES]), RESOLUTION_SLA_RUNS)!;
+
+/**
+ * Время нарушения: отметка или, пока её нет, сам прошедший срок. Задача пишет в отметку тот же срок, поэтому значение
+ * до и после её запуска одно. Пусто, если нарушения нет.
+ */
+export const firstResponseBreach = (now: Date) =>
+  sql<Date | null>`coalesce(${tickets.firstResponseBreachedOn}, case when ${firstResponseOverdue(now)} then ${tickets.firstResponseDueOn} end)`.mapWith(tickets.firstResponseBreachedOn);
+export const resolutionBreach = (now: Date) =>
+  sql<Date | null>`coalesce(${tickets.resolutionBreachedOn}, case when ${resolutionOverdue(now)} then ${tickets.resolutionDueOn} end)`.mapWith(tickets.resolutionBreachedOn);
 
 /**
  * Начала сроков одной формулой для пересчёта, очереди и страницы обращения (аудит 06.12.2026, С4; решение 0320): подсветка

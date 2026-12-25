@@ -14,6 +14,7 @@ import { parseInput } from '../input';
 import { REPORT_REVIEW_ROLES } from '../pref';
 import { careCases, careEvents, careSignals, npsResponses, tickets, ticketEvents } from '../schema';
 import { inPeriod } from '../core/metrics';
+import { firstResponseBreach, resolutionBreach } from '../core/sla';
 import { careHealthTx, competitorWords, orgHealth } from './client-health';
 import { careDataAlertTx, careJobsTx } from '../core/care-control';
 import { calendarTx, observeTx, preventionConfig } from '../core/care-observation';
@@ -359,8 +360,8 @@ export async function runCare(actor: SystemActor, now: Date) {
               const [t] = await tx
                 .select({
                   id: tickets.ticketId,
-                  first: tickets.firstResponseBreachedOn,
-                  resolution: tickets.resolutionBreachedOn,
+                  first: firstResponseBreach(now),
+                  resolution: resolutionBreach(now),
                 })
                 .from(tickets)
                 .where(
@@ -371,13 +372,13 @@ export async function runCare(actor: SystemActor, now: Date) {
                     }),
                     isNull(tickets.mergedIntoId),
                     kind === 'sla_breaches'
-                      ? sql`(${tickets.firstResponseBreachedOn} is not null or ${tickets.resolutionBreachedOn} is not null)`
+                      ? sql`(${firstResponseBreach(now)} is not null or ${resolutionBreach(now)} is not null)`
                       : undefined,
                   ),
                 )
                 .orderBy(
                   kind === 'sla_breaches'
-                    ? desc(sql`greatest(${tickets.firstResponseBreachedOn},${tickets.resolutionBreachedOn})`)
+                    ? desc(sql`greatest(${firstResponseBreach(now)},${resolutionBreach(now)})`)
                     : desc(tickets.createdOn),
                   desc(tickets.ticketId),
                 )

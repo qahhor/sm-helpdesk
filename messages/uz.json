@@ -9814,7 +9814,7 @@
         "firstResponseSla": "Birinçi javob muddatida",
         "resolutionSla": "Yeçim muddatida",
         "slaOf": "{total} tadan {ok} ta",
-        "slaHint": "Muddatga rioya: natijasi allaqaçon ma'lum bõlgan murojaatlar orasida buziliş belgisi yõq murojaatlar uluşi. Birinçi javob: javob berilgan yoki muddat õtgan. Yeçim: murojaat hal qilingan yoki muddat õtgan; mijoz javobini kutayotgan murojaatlar va birlaştirilgan nusxalar hisoblanmaydi.",
+        "slaHint": "Muddatga rioya: natijasi allaqaçon ma'lum bõlgan murojaatlar orasida muddati buzilmagan murojaatlar uluşi. Birinçi javob: javob berilgan yoki muddat õtgan. Yeçim: murojaat hal qilingan yoki muddat õtgan; mijoz javobini kutayotgan murojaatlar va birlaştirilgan nusxalar hisoblanmaydi.",
         "firstResponseTime": "Birinçi javob vaqti",
         "resolutionTime": "Hal qiliş vaqti",
         "average": "Õrtaça",

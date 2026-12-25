@@ -5,7 +5,7 @@ import { pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
 
 // Срез нарушений сроков по линиям и исполнителям (аудит удобства 06.12.2026, С11; план UX4, решение 0317). Счёт тот же,
-// что у обзора: доля без отметки нарушения среди обращений с известным исходом по сроку. Обращение, закрытое по
+// что у обзора: доля без нарушения среди обращений с известным исходом по сроку. Обращение, закрытое по
 // просьбе клиента (итог withdrawn), в долю "решено в срок" не входит.
 
 const NOW = new Date('2026-11-20T10:00:00Z');
@@ -68,15 +68,15 @@ test('срез по линиям и исполнителям: доля в сро
   const l2 = byLine.items.find((i) => i.key === 'l2');
   expect(l1).toMatchObject({ created: 4, firstResponse: { total: 4, breached: 1 }, resolution: { total: 3, breached: 1 } });
   expect(l2).toMatchObject({ created: 2, firstResponse: { total: 2, breached: 2 } });
-  // У B-5 срок решения 05.11 прошёл, отметки нарушения нет: исход известен, обращение в срок, как в обзоре.
-  expect(l2?.resolution.total).toBe(2);
+  // У B-5 срок решения 05.11 прошёл, а отметки ещё нет: это уже нарушение, как и в обзоре (решение 0673).
+  expect(l2?.resolution).toMatchObject({ total: 2, breached: 1 });
 
   const byAssignee = await getSlaBreakdown(admin, { ...WEEK, by: 'assignee' }, NOW);
   expect(byAssignee.items.find((i) => i.key === azizId)).toMatchObject({ name: f.l1.name, created: 3, firstResponse: { breached: 1 }, resolution: { breached: 1 } });
-  expect(byAssignee.items.find((i) => i.key === kamilaId)).toMatchObject({ name: f.care.name, created: 2, firstResponse: { breached: 2 } });
+  expect(byAssignee.items.find((i) => i.key === kamilaId)).toMatchObject({ name: f.care.name, created: 2, firstResponse: { breached: 2 }, resolution: { breached: 1 } });
   expect(byAssignee.items.find((i) => i.key === null)).toMatchObject({ created: 1, resolution: { total: 0 } });
-  // Больше нарушений выше; при равенстве (у обоих по 2) выше тот, у кого больше обращений: Азиз (3) раньше Камилы (2).
-  expect(byAssignee.items.slice(0, 2).map((i) => i.key)).toEqual([azizId, kamilaId]);
+  // Больше нарушений выше: у Камилы 3, у Азиза 2, хотя обращений у него больше.
+  expect(byAssignee.items.slice(0, 2).map((i) => i.key)).toEqual([kamilaId, azizId]);
 
   // Суммы по линиям совпадают с обзором.
   const overview = (await getMetrics(admin, WEEK, NOW)).overview;
@@ -84,6 +84,7 @@ test('срез по линиям и исполнителям: доля в сро
   expect(sum((i) => i.firstResponse.total)).toBe(overview.firstResponse.total);
   expect(sum((i) => i.firstResponse.total - i.firstResponse.breached)).toBe(overview.firstResponse.ok);
   expect(sum((i) => i.resolution.total)).toBe(overview.resolution.total);
+  expect(sum((i) => i.resolution.total - i.resolution.breached)).toBe(overview.resolution.ok);
 });
 
 test('срез видят Customer Care, продукт и администратор; первая линия без руководства нет', async () => {

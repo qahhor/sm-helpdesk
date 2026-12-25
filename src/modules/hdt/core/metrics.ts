@@ -21,6 +21,7 @@ import { HdtError } from '../error';
 import type { AdditiveCounters, Counters, LineEvent } from '../metrics-util';
 import { SETTLED_STATUSES } from '../pref';
 import { ticketEvents, ticketMessages, tickets } from '../schema';
+import { firstResponseBreach, resolutionBreach } from './sla';
 
 // Модуль hdt, слой core: запросы показателей (FR-MET-01, 03, 04, 07, 10, FR-LINE-08; план M8, задача 9, решение 15;
 // каналы FR-MET-10: план M6, задача 8).
@@ -31,10 +32,10 @@ import { ticketEvents, ticketMessages, tickets } from '../schema';
 // Исключение одно: счётчик "завершено за период" (finishedTx) считает обращения, решённые или закрытые в периоде,
 // когда бы они ни были созданы: FR-MET-01 просит новые и закрытые обращения.
 //
-// Соблюдение SLA: доля обращений периода без отметки нарушения (колонки *_breached_on, их ставит задача раз в минуту)
-// среди тех, у кого исход по сроку уже известен. Первый ответ: ответ дан, либо отметка стоит, либо срок прошёл.
+// Соблюдение SLA: доля обращений периода без нарушения среди тех, у кого исход по сроку уже известен. Первый ответ: ответ дан, либо отметка стоит, либо срок прошёл.
 // Решение: обращение решено, либо отметка стоит, либо срок прошёл и не стоит на паузе. Объединённые дубли в расчёт
-// сроков и в "решено" не входят: их закрывает объединение, а не работа над ними.
+// сроков и в "решено" не входят: их закрывает объединение, а не работа над ними. Нарушение это отметка (колонки
+// *_breached_on) или прошедший срок, до которого минутная задача ещё не дошла (решение 0673).
 
 /**
 /**
@@ -95,11 +96,11 @@ export const counters = (now: Date) => ({
   ),
   firstResponseTotal: count(firstResponseDecided(now)),
   firstResponseOk: count(
-    sql`${firstResponseDecided(now)} and ${tickets.firstResponseBreachedOn} is null`,
+    sql`${firstResponseDecided(now)} and ${firstResponseBreach(now)} is null`,
   ),
   resolutionTotal: count(resolutionDecided(now)),
   resolutionOk: count(
-    sql`${resolutionDecided(now)} and ${tickets.resolutionBreachedOn} is null`,
+    sql`${resolutionDecided(now)} and ${resolutionBreach(now)} is null`,
   ),
   rated: sql<number>`count(${tickets.csatScore})::int`,
   csatAverage: sql<number | null>`avg(${tickets.csatScore})::float8`,
@@ -388,12 +389,14 @@ export type RequestRow = {
 
 /**
  * Обращения периода для выгрузки: по строке на обращение, без темы, описания и переписки (решение 16). after: ключ
- * последней строки прошлой пачки (HDT2, М23), следующая пачка без смещения.
+ * последней строки прошлой пачки (HDT2, М23), следующая пачка без смещения. now: момент отчёта, по нему видно
+ * нарушение без отметки, как в сводке.
  */
 export function requestRowsTx(
   tx: Tx,
   range: Range,
   limit: number,
+  now: Date,
   after?: { createdKey: string; ticketId: string },
 ): Promise<RequestRow[]> {
   return tx
@@ -412,8 +415,8 @@ export function requestRowsTx(
       resolvedOn: tickets.resolvedOn,
       pausedMinutes: tickets.slaPausedMinutes,
       merged: sql<boolean>`${tickets.mergedIntoId} is not null`,
-      firstResponseBreached: sql<boolean>`${tickets.firstResponseBreachedOn} is not null`,
-      resolutionBreached: sql<boolean>`${tickets.resolutionBreachedOn} is not null`,
+      firstResponseBreached: sql<boolean>`${firstResponseBreach(now)} is not null`,
+      resolutionBreached: sql<boolean>`${resolutionBreach(now)} is not null`,
       score: tickets.csatScore,
     })
     .from(tickets)

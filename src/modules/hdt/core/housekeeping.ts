@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lt, lte, or, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { emitEventTx, readSetting } from '@/modules/hdc/api';
@@ -30,7 +30,7 @@ import { lineLeadsOrAdmins } from './automation';
 import { lineSettings } from './lines';
 import { notifyTicketTx } from './notify';
 import { markPickupBreachedTx, overduePickupsTx } from './pickup';
-import { calendarFor, FIRST_RESPONSE_SLA_RUNS, needsSlaRefreshTx, refreshSla, RESOLUTION_SLA_RUNS, slaPhase, slaStarts, soonMoment } from './sla';
+import { calendarFor, FIRST_RESPONSE_SLA_RUNS, firstResponseOverdue, needsSlaRefreshTx, refreshSla, RESOLUTION_SLA_RUNS, resolutionOverdue, slaPhase, slaStarts, soonMoment } from './sla';
 import { jobStepRunner, logEvent } from '@/lib/log';
 import { withTicketsPeople } from './notice-identity';
 
@@ -146,25 +146,14 @@ async function markBreaches(actor: SystemActor, now: Date, failures: RowFailures
     const first = await tx
       .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, queue: tickets.queue })
       .from(tickets)
-      .where(
-        and(
-          isNull(tickets.firstRespondedOn),
-          isNull(tickets.firstResponseBreachedOn),
-          lt(tickets.firstResponseDueOn, now),
-          // Пока отвечает помощник, нарушение не ставится: передача начнёт срок заново (план M5b, решение 15).
-          ne(tickets.aiState, 'active'),
-          notInArray(tickets.status, SETTLED),
-          FIRST_RESPONSE_SLA_RUNS,
-        ),
-      )
+      .where(firstResponseOverdue(now))
       .orderBy(asc(tickets.firstResponseDueOn))
       .limit(SWEEP_BATCH)
       .for('update', { skipLocked: true });
-    // На паузе срок решения не нарушается: при выходе из паузы он сдвинется.
     const resolution = await tx
       .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, queue: tickets.queue })
       .from(tickets)
-      .where(and(isNull(tickets.resolutionBreachedOn), lt(tickets.resolutionDueOn, now), isNull(tickets.slaPausedOn), notInArray(tickets.status, SETTLED), RESOLUTION_SLA_RUNS))
+      .where(resolutionOverdue(now))
       .orderBy(asc(tickets.resolutionDueOn))
       .limit(SWEEP_BATCH)
       .for('update', { skipLocked: true });

@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { buildCsv, exportQueue, getQueueView, listQueue, saveQueueView } from '@/modules/hdt/api';
 import type { StaffContext } from '@/modules/hdu/api';
 import { staffCtx, staffWithRole } from './helpers/auth';

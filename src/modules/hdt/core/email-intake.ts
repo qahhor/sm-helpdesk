@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
 import { consumeRateLimit, enqueue, rateKey, recordTicketSignature, wakeAutomation } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../api/rate-rules';
 import {
   classifyAuto,
   cleanSubject,

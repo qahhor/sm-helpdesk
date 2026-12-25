@@ -2,7 +2,7 @@ import 'server-only';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { env } from '@/env';
 import { consumeRateLimit, enqueue, getStorage, isSameOriginJson, problemResponse, rateKey, readLimited, sweepPendingScans } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '@/modules/hdc/api/rate-rules';
 import { type ClientContext, currentClient } from '@/modules/hdu/api';
 import { createUploadTx, ownUploadTx, pendingUploads, rejectStuckUploads, rejectUpload } from '../core/files';
 import { HdiError, isHdiError } from '../error';

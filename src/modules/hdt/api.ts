@@ -2,7 +2,7 @@ import 'server-only';
 import { withActor } from '@/db/with-actor';
 import { type ClientContext, clientChatEnabled, namesOf, otherOrganizationActors } from '@/modules/hdu/api';
 import { consumeRateLimit, rateKey, recordTicketSignature, wakeAutomation } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './api/rate-rules';
 import { isActiveModule, loadSlaConfigForRequest } from '@/modules/hdr/api';
 import { refreshSlaAfterClient } from './api/jobs';
 import { assistantOnClientReply, startAssistant } from './api/ai';

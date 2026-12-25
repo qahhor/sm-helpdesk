@@ -1,6 +1,6 @@
 import 'server-only';
 import { describeCspReports } from '@/security/csp-report';
-import { RATE_RULES } from './pref';
+import { RATE_RULES } from './api/rate-rules';
 import { consumeRateLimit } from './rate-limit';
 import { ipRateKey, problemResponse, readLimited } from './util';
 

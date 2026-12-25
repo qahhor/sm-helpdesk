@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { createTicket } from '@/modules/hdt/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { clientCtx } from './helpers/auth';
 import { pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';

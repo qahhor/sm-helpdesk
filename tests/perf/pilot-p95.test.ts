@@ -3,7 +3,7 @@ import { QUERIES, suggestionCase } from './suggest-load';
 import { profileSuggestionPairs } from './suggest-pairs';
 import { afterAll, expect, test } from 'vitest';
 import { loadTicketPage } from '@/app/[locale]/(agent)/agent/tickets/[number]/loader';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { listComments } from '@/modules/hdi/api/comments';
 import { ideaPage, listIdeas } from '@/modules/hdi/api/board';
 import { similarIdeas } from '@/modules/hdi/api/similar';

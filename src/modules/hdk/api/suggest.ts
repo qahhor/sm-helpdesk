@@ -9,7 +9,7 @@ import { env } from '@/env';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { logEvent } from '@/lib/log';
 import { consumeClientRateLimits, noteIsolationDrop, pendingEntities, type StaffContext } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { type TicketSearchKey, ticketSearchKey, ticketSearchKeyFor } from '@/modules/hdt/api/solution-source';
 import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import type { ClientContext } from '@/modules/hdu/api/orgs';

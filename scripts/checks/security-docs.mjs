@@ -1,6 +1,6 @@
 // Документы безопасности (план M9, задача 6; ASVS V13.1.1, V16.3.3). docs/security/policies.md называет каждый внешний
 // узел, к которому обращается портал или его страница (адреса https в исходниках src и переменные адресов
-// .env.example), и каждый код события безопасности журналов (журнал аудита src/modules/hdc/pref.ts и журнал процесса
+// .env.example), и каждый код события безопасности журналов (журнал аудита src/modules/*/api/audit-actions.ts и журнал процесса
 // logEvent): входы, отказы в правах, сессии, сотрудники, токены AI-сотрудников. Лишний пункт перечня тоже ошибка:
 // документ не обещает того, чего в коде нет. Узлы примеров (example.com, .example, .invalid, .test, localhost) не
 // считаются. src/security/outbound.ts своего списка узлов не держит: адреса серверов Smartup и вебхуков вводит
@@ -37,9 +37,9 @@ export function logCodesInSource(text) {
   return [...new Set(codes)];
 }
 
-/** @param {string} text @returns {string[]} коды перечня AUDIT_ACTIONS */
+/** @param {string} text @returns {string[]} коды перечня <МОДУЛЬ>_AUDIT_ACTIONS (решение 0672) */
 function auditCodes(text) {
-  const start = text.indexOf('export const AUDIT_ACTIONS = [');
+  const start = text.search(/export const HD[A-Z]_AUDIT_ACTIONS = \[/);
   const end = text.indexOf('] as const;', start);
   if (start < 0 || end < 0) return [];
   return [...text.slice(start, end).matchAll(/^\s*'([a-z]+\.[a-z_]+)',/gm)].map((m) => m[1]);
@@ -107,7 +107,7 @@ export function collectSources() {
   return {
     hosts: [...new Set(files.flatMap(hostsInSource))].sort(),
     urlVars: urlVarsInEnvExample(readFileSync(resolve(root, '.env.example'), 'utf8')),
-    codes: [...new Set([...auditCodes(readFileSync(resolve(root, 'src/modules/hdc/pref.ts'), 'utf8')), ...files.flatMap(logCodesInSource)])],
+    codes: [...new Set([...files.flatMap(auditCodes), ...files.flatMap(logCodesInSource)])],
   };
 }
 

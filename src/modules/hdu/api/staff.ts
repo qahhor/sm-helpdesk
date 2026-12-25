@@ -5,7 +5,7 @@ import { encode as encodeQr } from 'uqr';
 import * as z from 'zod';
 import { withIdentity } from '@/db/with-identity';
 import { clientIp, consumeRateLimit, ipRateKey, noteStaffSignInFailure, rateKey, resetRateLimit, writeAudit } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { cookieValue } from '@/lib/cookies';
 import { getBotCheck } from '@/security/bot-check';
 import { getAuth } from '../auth/instance';

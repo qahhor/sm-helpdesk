@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test } from 'vitest';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { completeLoginLink } from '@/modules/hdu/api/login-link';
 import { acceptInvitation } from '@/modules/hdu/api/invitations';
 import { confirmEmail } from '@/modules/hdu/api/email';

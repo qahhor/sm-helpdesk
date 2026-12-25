@@ -1,6 +1,6 @@
 import 'server-only';
 import { consumeRateLimit, ipBucket, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 
 // Предел попыток одноразовых ссылок и токенов с одного адреса (ТЗ 14.5, V6 ASVS). Токены длинные и случайные,
 // перебор безнадёжен, но поток попыток с одного адреса всё равно останавливается: общий счётчик для входа по ссылке,

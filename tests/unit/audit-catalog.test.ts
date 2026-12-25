@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
+import { AUDIT_ACTIONS } from '@/audit-registry';
 import { AUDIT_GROUP_KEYS, auditActionGroups, auditGroupActions } from '@/modules/hdc/audit-groups';
-import { AUDIT_ACTIONS, AUDIT_OBJECT_TYPES, AUDIT_READ_ACTIONS } from '@/modules/hdc/pref';
+import { AUDIT_OBJECT_TYPES, AUDIT_READ_ACTIONS } from '@/modules/hdc/pref';
 import { SECTION_AUDIT_GROUP, SETTINGS_GROUPS } from '@/ui/shell/agent/settings-groups';
 
 // Аудит удобства 06.12.2026, А1, А2, А5: экран журнала знал 25 видов объектов из примерно 60, действия шли списком из

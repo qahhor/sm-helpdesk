@@ -3,7 +3,7 @@ import { redeemAllowed } from './redeem-limit';
 import { isAPIError } from 'better-auth/api';
 import { z } from 'zod';
 import { DEFAULT_LOCALE, isLocale, type Locale } from '@/i18n/locales';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { clientIp, consumeRateLimit, ipRateKey, rateKey } from '@/modules/hdc/api';
 import { logEvent } from '@/lib/log';
 import { getBotCheck } from '@/security/bot-check';

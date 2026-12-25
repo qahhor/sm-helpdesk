@@ -4,7 +4,7 @@ import { loadSlaConfigForRequest } from '@/modules/hdr/api';
 import { type QueueAfter, queueCountUpToTx, type QueueExportRecord, queueExportBatchTx, type QueueKey, queueViewTx, saveQueueViewTx } from '../core/agent-queues';
 import { HdtError } from '../error';
 import { can, consumeRateLimit, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { CSV_BOM, CSV_MAX_ROWS, CSV_SEPARATOR, csvCell, type CsvValue, localMinute } from '../metrics-util';
 import { auditAsStaff } from '../core/metrics';
 import { parseInput, queueInput, queueViewInput } from '../input';

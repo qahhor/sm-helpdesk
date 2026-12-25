@@ -1,6 +1,6 @@
 import 'server-only';
 import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { HdpError } from '../error';
 
 /**

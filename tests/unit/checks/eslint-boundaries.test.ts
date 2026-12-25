@@ -47,7 +47,7 @@ test('модуль берёт у другого модуля только api и
   expect(await lint('src/modules/hdu/util.ts', "import { rateKey } from '../hdc/util';")).toContain('no-restricted-imports');
   expect(await lint('src/modules/hdt/core.ts', "import { findStaff } from '@/modules/hdu/core/staff';")).toContain('no-restricted-imports');
   expect(await lint('src/modules/hdu/core/staff.ts', "import { writeAudit } from '@/modules/hdc/api';")).not.toContain('no-restricted-imports');
-  expect(await lint('src/modules/hdu/api/staff.ts', "import { RATE_RULES } from '@/modules/hdc/pref';")).not.toContain('no-restricted-imports');
+  expect(await lint('src/modules/hdu/api/staff.ts', "import { cleanUserText } from '@/modules/hdc/pref';")).not.toContain('no-restricted-imports');
   // Свои внутренности модулю видны.
   expect(await lint('src/modules/hdu/api/staff.ts', "import { findStaff } from '@/modules/hdu/core/staff';")).not.toContain('no-restricted-imports');
   // Импорт типа связи во время работы не создаёт.

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { beforeEach, expect, test } from 'vitest';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { CHANNEL_EXPORT_COLUMNS, exportChannelReport, getChannelReport } from '@/modules/hdh/api/usage-view';
 import { webhookKeyHash } from '@/modules/hdh/testing';
 import { buildCsv, getMetrics } from '@/modules/hdt/api';

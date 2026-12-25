@@ -4,7 +4,7 @@ import { redeemAllowed } from './redeem-limit';
 import { getEnv } from '@/env';
 import { isLocale, type Locale } from '@/i18n/locales';
 import { resolveLocale } from '@/i18n/resolve-locale';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { clientIp, consumeRateLimit, csatCallback, rateKey, tezFeedback } from '@/modules/hdc/api';
 import {
   botText,

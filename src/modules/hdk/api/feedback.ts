@@ -7,7 +7,7 @@ import { withActor } from '@/db/with-actor';
 import { env } from '@/env';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { clientIp, consumeRateLimit, ipBucket, ipRateKey, problemResponse, rateKey, readLimited } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { addFeedbackTx, applyFeedbackTx } from '../core/feedback';
 import { HdkError } from '../error';

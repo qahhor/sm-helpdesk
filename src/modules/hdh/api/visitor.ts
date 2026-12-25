@@ -3,7 +3,7 @@ import * as z from 'zod';
 import type { ClientActor, SystemActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
 import { consumeRateLimit, sniffFileType, wakeAutomation } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import type { AnswerDeps, AskResult } from '@/modules/hdk/api/answer';
 import { helpSiteCodeById } from '@/modules/hdk/api/help-sites';
 import { publicAskFromChat, publicRateFromChat, publicReadAnswer, publicSearchKb } from '@/modules/hdk/api/public';

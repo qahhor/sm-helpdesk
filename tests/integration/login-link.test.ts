@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
 import { setLogSinkForTests } from '@/lib/log';
 import { ipRateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { setMailerForTests } from '@/modules/hdn/testing';
 import { completeLoginLink, requestLoginLink } from '@/modules/hdu/api/login-link';
 import { rememberServer } from '@/modules/hdu/api/sso';

@@ -7,7 +7,7 @@ import { STAFF_SESSION_TTL_SEC } from '@/modules/hdu/pref';
 import { buildAuthOptions } from '@/modules/hdu/auth/options';
 import { getAuth, resetAuth } from '@/modules/hdu/auth/instance';
 import { handleAuthRequest } from '@/modules/hdu/api/auth-route';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { totp } from '../helpers/totp';
 import {
   addServerFixture,

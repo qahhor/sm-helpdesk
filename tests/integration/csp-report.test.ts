@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { handleCspReport } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 
 // Приём отчётов о нарушениях CSP (проверка main, S9): открытый адрес без входа, поэтому тип, размер
 // и частота ограничены, а в журнал попадает только разобранная строка.

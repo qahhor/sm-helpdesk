@@ -1,7 +1,7 @@
 import 'server-only';
 import { withActor } from '@/db/with-actor';
 import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { isActiveModule } from '@/modules/hdr/api';
 import type { ClientContext } from '@/modules/hdu/api';
 import { type FindingKind, ideaFindings } from '../core/findings';

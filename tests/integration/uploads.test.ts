@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { MemoryJobQueue, MemoryStorage, setJobQueueForTests, setStorageForTests } from '@/modules/hdc/testing';
 import { completeStaffUpload, completeUpload, createTicket, presignStaffUpload, presignUpload, replyToTicket } from '@/modules/hdt/api';
 import { MAX_FILE_BYTES, MAX_VIDEO_BYTES } from '@/modules/hdt/pref';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';

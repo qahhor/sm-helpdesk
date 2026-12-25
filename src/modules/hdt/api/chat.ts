@@ -1,7 +1,7 @@
 import 'server-only';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { consumeRateLimit, rateKey, wakeAutomation } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import type { ClientContext } from '@/modules/hdu/api';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
 import { type ClientMessageSource, replyTx } from '../core/actions';

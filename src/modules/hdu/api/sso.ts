@@ -3,7 +3,7 @@ import { logEvent } from '@/lib/log';
 import { isAPIError } from 'better-auth/api';
 import { getEnv } from '@/env';
 import type { Locale } from '@/i18n/locales';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { clientIp, consumeRateLimit, ipRateKey } from '@/modules/hdc/api';
 import { getBotCheck } from '@/security/bot-check';
 import { getAuth } from '../auth/instance';

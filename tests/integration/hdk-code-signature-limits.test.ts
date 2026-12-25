@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { setCodeMatchProbeForTests } from '@/modules/hda/api/code-match';
 import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { suggestForWidget } from '@/modules/hdk/api/suggest';
 import { publicProblemForText } from '@/modules/hdp/api/client';
 import { clientCtx } from './helpers/auth';

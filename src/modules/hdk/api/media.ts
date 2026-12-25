@@ -4,7 +4,7 @@ import type { Tx } from '@/db/client';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { consumeRateLimit, contentDisposition, enqueue, getStorage, problemResponse, rateKey, scanQuarantinedImage, type StaffContext, StorageObjectMissingError, writeAudit } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '@/modules/hdc/api/rate-rules';
 import { articleByNumberTx } from '../core/editor';
 import { cleanImageSize, finishScanTx } from '../core/files';
 import { createMediaTx, deleteMediaTx, duplicateMediaTx, listMediaTx, markReplacedTx, mediaByIdTx, type MediaRow, updateMediaMetaTx } from '../core/media';

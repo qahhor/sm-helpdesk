@@ -1,7 +1,7 @@
 import 'server-only';
 import { getEnv } from '@/env';
 import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { queueMail, whatsappLinkedMail } from '@/modules/hdn/api';
 import { consumeLinkCode, createLinkCode, findOwnWhatsApp, unlinkOwnWhatsApp } from '../core/telegram';
 import { tokenInput } from '../input';

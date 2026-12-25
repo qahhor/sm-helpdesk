@@ -1,7 +1,7 @@
 import 'server-only';
 import { env } from '@/env';
 import { consumeRateLimit, enqueue, getStorage, isSameOriginJson, problemResponse, rateKey, readLimited } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '@/modules/hdc/api/rate-rules';
 import type { ClientActor, StaffActor } from '@/db/with-actor';
 import { type ClientContext, currentClient, currentStaff, orgSummaries, type StaffContext } from '@/modules/hdu/api';
 import { embedRequestActor, hasBearer } from '@/modules/hdu/api/embed';

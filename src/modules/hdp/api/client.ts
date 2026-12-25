@@ -5,7 +5,7 @@ import type { Tx } from '@/db/client';
 import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
 import { FALLBACKS, type Locale, LOCALES } from '@/i18n/locales';
 import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '@/modules/hdk/api/rate-rules';
 import { clientSolutionRefs } from '@/modules/hdk/api/refs';
 import { errorSignatureOf } from '@/modules/hdk/api/signature-text';
 import { createTicket, createWidgetTicket } from '@/modules/hdt/api';

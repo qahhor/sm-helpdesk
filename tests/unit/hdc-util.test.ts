@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { AUDIT_ACTIONS, RATE_RULES } from '@/modules/hdc/pref';
+import { AUDIT_ACTIONS } from '@/audit-registry';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { clientIp, ipBucket, ipRateKey, isSameOriginJson } from '@/modules/hdc/util';
 
 test('адрес посетителя берётся из первого значения заголовка и проверяется', () => {

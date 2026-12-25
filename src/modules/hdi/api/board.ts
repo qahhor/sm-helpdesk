@@ -3,7 +3,7 @@ import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { LOCALES } from '@/i18n/locales';
 import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import type { ClientContext } from '@/modules/hdu/api';
 import { ideaTextIds } from '../core/text-search';
 import { type BoardCard, boardTx, ideaOfMonthTx, type IdeaView, ideaViewTx, setFollowTx } from '../core/board';

@@ -3,7 +3,7 @@ import * as z from 'zod';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { getBilling } from '../billing';
 import { type BillingInstanceSummary, BillingUnavailableError } from '../billing/types';
 import { linkOrgBillingTx, linksForSyncTx, markSyncErrorTx, type OrgBillingRow, orgBillingTx, orgOfInstanceTx, orgTinTx, saveSnapshotTx, unlinkOrgBillingTx } from '../core/billing';

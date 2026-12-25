@@ -1,6 +1,6 @@
 import 'server-only';
 import { consumeRateLimit } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../api/rate-rules';
 
 // Пределы вызовов сервера MCP (веха M8b, задача 4; FR-AGT-09, 14.5; план M8b, решение 12; независимая проверка M8b,
 // находка I4, решение 0122). Счётчики общие для всех процессов web (hdc_rate_limits). На токен: 60 вызовов tools/call

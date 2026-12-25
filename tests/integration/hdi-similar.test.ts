@@ -5,7 +5,7 @@ import { setEmbedderForTests } from '@/modules/hdk/embeddings';
 import { runIdeaIndexJob } from '@/modules/hdi/api/jobs';
 import { similarIdeas } from '@/modules/hdi/api/similar';
 import { voteIdea } from '@/modules/hdi/api/votes';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { createStubSearch, setSearchForTests, setSearchKeysForTests } from '@/modules/hdc/testing';
 import { clientCtx, staffWithRole } from './helpers/auth';
 import { captureQueries } from './helpers/bulk';

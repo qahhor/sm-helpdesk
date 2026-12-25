@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import { type Actor, afterCommit, type SystemActor, withActor } from '@/db/with-actor';
 import type { AuditEntry } from './audit';
 import { enqueue } from './jobs';
-import type { AuditAction } from './pref';
+import type { AuditAction } from '@/audit-registry';
 
 // Сигналы о действиях администратора (план HDC2, 0.2; решение 0656). Отбор идёт по записи журнала аудита: действие из
 // закрытого списка ставит задачу ops.admin_action сразу после фиксации своей транзакции. Откатилось действие: нет ни

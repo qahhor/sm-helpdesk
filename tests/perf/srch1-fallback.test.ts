@@ -1,6 +1,6 @@
 import { channel } from 'node:diagnostics_channel';
 import { expect, test, vi } from 'vitest';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { readBatch } from '@/modules/hdc/search/batch';
 import { createBreaker } from '@/modules/hdc/search/breaker';
 import { searchCounters } from '@/modules/hdc/search';

@@ -5,7 +5,7 @@ import { getEnv } from '@/env';
 import { LOCALES } from '@/i18n/locales';
 import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
 import { POLICY_VERSION_PATTERN } from '@/modules/hdc/pref';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { confirmEmailMail, queueMail } from '@/modules/hdn/api';
 import { confirmEmailToken, createEmailToken, hintsPendingFor, markHintsSeen, markOnboarded, setPolicyVersion } from '../core/email';
 import { HduError } from '../error';

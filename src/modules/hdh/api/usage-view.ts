@@ -2,7 +2,7 @@ import 'server-only';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { consumeRateLimit, rateKey, type StaffContext, writeAudit } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '@/modules/hdt/api/rate-rules';
 import { canSeeBreakdown, type ChannelStatRow, type ChannelTicketStats, channelTicketStats, type CsvValue, decimal, metricsPeriod } from '@/modules/hdt/api/metrics';
 import { noProtoKeys } from '@/lib/no-proto';
 import { type CallCounters, callCountersTx, groupTicketSql, type TranscriptQualityRow, transcriptQualityTx, usageTotalsTx } from '../core/channel-metrics';

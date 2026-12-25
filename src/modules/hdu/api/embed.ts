@@ -6,7 +6,7 @@ import { getEnv } from '@/env';
 import { EMBED_SESSION_HEADER } from '@/lib/embed-session';
 import { logEvent } from '@/lib/log';
 import { clientIp, consumeRateLimit, ipBucket, isSameOriginJson, peekRateLimit, problemResponse, rateKey, readLimited } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { contextKeySource } from '../core/context-keys';
 import { ADDRESS_FAULTS, ContextRejected, unverifiedIssuer, verifyContextToken } from '../core/context-token';
 import { embedMembership, findOrCreateSmartupUser, noteEmbedSession, rememberContextToken } from '../core/embed';

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vitest';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { KB_EXPORT_PENDING_MAX, requestKbExport } from '@/modules/hdk/api/exports';
 import { asActor, pools } from './helpers/db';
 import { article, readerStaff, section } from './helpers/kb-reader';

@@ -5,7 +5,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { type AgentActor, withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { clientIp, consumeRateLimit, ipBucket, peekRateLimit, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../api/rate-rules';
 import type { AgentTool } from '../pref';
 import { agentTokens, agentToolCalls } from '../schema';
 import { hashToken, ipAllowed, parseBearer } from './auth';

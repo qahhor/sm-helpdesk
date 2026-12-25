@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'vitest';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { buildCsv, exportMetrics, getAgentTicket, getMetrics, getMetricsBreakdown, getTicket, listTickets, saveCsatReview } from '@/modules/hdt/api';
 import type { StaffContext } from '@/modules/hdu/api';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';

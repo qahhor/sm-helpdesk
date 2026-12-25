@@ -5,7 +5,8 @@ import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
 import { resolveLocale } from '@/i18n/resolve-locale';
 import { logEvent } from '@/lib/log';
 import { consumeRateLimit, deleteInBatches, enqueue, peekRateLimit, rateKey, writeAudit } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES as TICKET_RATE_RULES } from '@/modules/hdt/api/rate-rules';
+import { RATE_RULES } from '../api/rate-rules';
 import { enqueueThreadTx, markThreadDeliveryTx, releaseWaitingTx, waitThreadReplyTx, wakeOutbox } from '@/modules/hdn/api/outbox';
 import {
   appendChannelMessage,
@@ -833,7 +834,7 @@ async function intoTicketOutcome(ctx: Ctx, sender: Sender, pending: Pending | nu
   }
   const guest = sender.state === 'guest';
   // Неопознанному номер не чаще раза в час на отправителя (FR-EM-07), как у писем.
-  const ack = !guest || (await consumeRateLimit(rateKey('channel:ack', `${ctx.account.accountId}:${ev.sender.externalId}`), RATE_RULES.unidentifiedAckPerSender)).allowed;
+  const ack = !guest || (await consumeRateLimit(rateKey('channel:ack', `${ctx.account.accountId}:${ev.sender.externalId}`), TICKET_RATE_RULES.unidentifiedAckPerSender)).allowed;
   const title = cut((text || body).replace(/\s+/gu, ' ').trim(), TITLE_MAX) || body.slice(0, TITLE_MAX);
   // Профиль аккаунта (план EXT1-3): очередь нового обращения и запуск помощника первой линии.
   const profile = await profileOf(ctx.system, ctx.account.accountId);

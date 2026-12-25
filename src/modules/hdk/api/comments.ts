@@ -5,7 +5,7 @@ import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { LOCALES } from '@/i18n/locales';
 import { consumeRateLimit, rateKey, type StaffContext, writeAudit } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { anonymizedAccountName } from '@/modules/hdu/api/accounts';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { addCommentTx, clearCommentAuthorNameTx, moderateCommentTx, notifyPendingCommentTx, type PendingComment, pendingCommentsTx, type ShownComment, shownCommentsTx } from '../core/comments';

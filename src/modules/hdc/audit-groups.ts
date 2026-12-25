@@ -1,4 +1,4 @@
-import { AUDIT_ACTIONS, type AuditAction } from './pref';
+import { AUDIT_ACTIONS, type AuditAction } from '@/audit-registry';
 
 // Группы действий журнала аудита (аудит удобства 06.12.2026, А2; решение 0290): вместо списка из сотен пунктов -
 // разделы по смыслу. Группа берётся по началу кода действия (ticket.*, kb.*). Новое начало кода без группы попадает в

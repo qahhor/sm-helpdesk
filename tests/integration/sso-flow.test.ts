@@ -5,7 +5,7 @@ import { addServer, checkServer, disableServer } from '@/modules/hdu/api/servers
 import { startSmartupSignIn } from '@/modules/hdu/api/sso';
 import { isSyntheticEmail } from '@/modules/hdu/util';
 import { buildTestAuth, enrolledStaffFixture, newJar } from './helpers/auth';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { consumeRateLimit } from '@/modules/hdc/rate-limit';
 import { ipRateKey } from '@/modules/hdc/util';
 import { pools } from './helpers/db';

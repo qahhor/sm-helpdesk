@@ -218,7 +218,7 @@ test('visibleItems: пункты группы без пунктов палитр
 });
 
 test('у каждого действия журнала аудита есть подпись на трёх языках', async () => {
-  const { AUDIT_ACTIONS } = await import('@/modules/hdc/pref');
+  const { AUDIT_ACTIONS } = await import('@/audit-registry');
   for (const locale of ['ru', 'uz', 'en']) {
     const actions = JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8')).agent.settings.audit.actions;
     for (const action of AUDIT_ACTIONS) {

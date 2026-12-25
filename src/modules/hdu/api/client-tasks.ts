@@ -1,7 +1,7 @@
 import 'server-only';
 import { withActor } from '@/db/with-actor';
 import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { getTasks } from '../billing';
 import { type ClientTasks } from '../billing/tasks';
 import { BillingUnavailableError } from '../billing/types';

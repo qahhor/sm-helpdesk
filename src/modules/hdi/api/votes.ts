@@ -1,7 +1,7 @@
 import 'server-only';
 import { withActor } from '@/db/with-actor';
 import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import type { ClientContext } from '@/modules/hdu/api';
 import { unvoteTx, type VoteState, voteTx } from '../core/votes';
 import { HdiError } from '../error';

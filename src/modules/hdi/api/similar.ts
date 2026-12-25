@@ -2,7 +2,7 @@ import 'server-only';
 import { withActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
 import { consumeRateLimit, problemResponse, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { searchIdeaDocuments, timeIdeaSearch } from '@/modules/hdk/api/idea-search';
 import { type ClientContext, currentClient } from '@/modules/hdu/api';
 import { ideaCardsTx } from '../core/cards';

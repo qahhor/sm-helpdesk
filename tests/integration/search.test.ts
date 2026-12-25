@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from 'vitest';
 import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { listQueue, listTickets } from '@/modules/hdt/api';
 import { searchOrganizations } from '@/modules/hdu/api/orgs';
 import { findOrgIds, findUserIds } from '@/modules/hdu/api/staff-lookup';

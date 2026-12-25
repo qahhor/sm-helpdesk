@@ -1,5 +1,5 @@
 import 'server-only';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { consumeRateLimit, rateKey, type StaffContext } from '@/modules/hdc/api';
 import { botText, getTelegramBot, TelegramError } from '@/modules/hdn/api';
 import { clientsOfTelegramTx, createStaffLinkCodeTx, type ForwardOption, searchClientMembersTx, staffTelegramTx, unlinkStaffTelegramTx } from '../core/forward';

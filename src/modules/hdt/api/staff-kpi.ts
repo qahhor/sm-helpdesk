@@ -3,7 +3,7 @@ import * as z from 'zod';
 import { type Actor, withActor } from '@/db/with-actor';
 import { noProtoKeys } from '@/lib/no-proto';
 import { consumeRateLimit, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { type Priority, readSlaConfig, type SlaConfig } from '@/modules/hdr/api';
 import { type HrmKpiRow, hrmKpiExportTargets, hrmSettingsView, listStaffDirectory, namesOf, sendHrmKpi, type StaffContext, staffWorkdays } from '@/modules/hdu/api';
 import { auditAsStaff, type Range } from '../core/metrics';

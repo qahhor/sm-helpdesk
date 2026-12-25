@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { measureSuggestWarmup, QUERIES, suggestionCase } from './suggest-load';
 import { afterAll, expect, test } from 'vitest';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from '../helpers/rate-rules';
 import { type Breaker, createBreaker } from '@/modules/hdc/search/breaker';
 import { setSearchForTests } from '@/modules/hdc/testing';
 import { suggestForClient } from '@/modules/hdk/api/suggest';

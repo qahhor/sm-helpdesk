@@ -2,7 +2,7 @@ import 'server-only';
 import * as z from 'zod';
 import { logEvent } from '@/lib/log';
 import { consumeRateLimit, ipRateKey, problemResponse, readLimited } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
 import { applyTrackerUpdate } from '../core/dev-task-sync';
 import { devTrackerSettings } from '../dev-tracker';

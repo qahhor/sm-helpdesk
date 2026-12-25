@@ -36,7 +36,8 @@ export { HDC_SETTINGS } from './setting-defs';
 // Экран "Состояние системы" (план HDC2, 1.5).
 export { type SystemStatus, systemStatus } from './system-status';
 export { lockSettingTx, readSetting, readSettings, readSettingTx, readTimingSettingTx, STAFF_TIMING_SETTINGS, type StaffTimingSetting, writeSettingTx } from './settings';
-export { AUDIT_ACTIONS, AUDIT_OBJECT_TYPES, AUDIT_READ_ACTIONS, type AuditAction, type AuditObjectType } from './pref';
+export { AUDIT_ACTIONS, type AuditAction } from '@/audit-registry';
+export { AUDIT_OBJECT_TYPES, AUDIT_READ_ACTIONS, type AuditObjectType } from './pref';
 // События предметной области (FR-AUTO-02; план M8, задача 2): запись в транзакции действия, разбор фоновой задачей.
 export {
   cleanupDomainEvents,

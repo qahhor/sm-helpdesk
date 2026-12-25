@@ -1,5 +1,5 @@
 import 'server-only';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { consumeRateLimit, ipRateKey, problemResponse } from '@/modules/hdc/api';
 import { getAuth } from '../auth/instance';
 import { clearReauthCookie, reauthStartedSec, withReauth } from '../auth/reauth';

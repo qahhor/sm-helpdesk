@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import * as z from 'zod';
 import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
 import { consumeRateLimit } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { RATE_RULES } from './rate-rules';
 import { replyConfig } from '@/modules/hdn/api/inbound';
 import { replyRole } from '@/modules/hdu/api/recipients';
 import { type AiLinkChoice, parseAiCallbackData, parseAiLinkToken } from '../ai-link';

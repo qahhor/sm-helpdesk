@@ -68,7 +68,8 @@ test('S5: закрытие с отметкой "Опубликовать как 
   await resolve.getByRole('button', { name: 'Отметить решённым' }).click();
   await applyStatusNow(page);
   // Отметка done=from_ticket снимается из адреса после показа итога (план HDK2, У17).
-  await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+(?:\?done=from_ticket)?$/);
+  // Переход ждёт ответа сервера: под нагрузкой полного прогона 25.12.2026 общих 5 с не хватило.
+  await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+(?:\?done=from_ticket)?$/, { timeout: 15_000 });
   const number = Number(/solutions\/(\d+)/.exec(page.url())?.[1]);
 
   // Черновик готовит фоновый процесс: страница обновляется сама и показывает текст модели с пометкой рядом с перепиской.
@@ -105,6 +106,8 @@ test('S5: закрытие с отметкой "Опубликовать как 
 });
 
 test('перевод с AI рядом с оригиналом, публикация, клиент на узбекском видит пометку машинного перевода', async ({ browser }) => {
+  // Общий предел 30 с мал для полного прогона под нагрузкой (25.12.2026): при повторе сценарий проходит. Проверки прежние.
+  test.setTimeout(90_000);
   const ticketNumber = await ticketInProgress();
   const l2 = await browser.newContext({ storageState: storageStateOf('l2') });
   const page = await l2.newPage();

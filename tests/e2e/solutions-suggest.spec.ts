@@ -105,7 +105,8 @@ test('S1: "Не помогло" возвращает к форме с описа
   await page.getByRole('radio', { name: 'Ошибка' }).check();
   await chooseImpact(page);
   await page.getByRole('button', { name: 'Отправить обращение', exact: true }).click();
-  await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
+  // Переход ждёт ответа сервера: под нагрузкой полного прогона 25.12.2026 общих 5 с не хватило.
+  await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/, { timeout: 15_000 });
   const outcome = await outcomeOf(session);
   expect(outcome?.outcome).toBe('ticket_created');
   expect(outcome?.ticket_id).toBeTruthy();

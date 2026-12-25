@@ -192,6 +192,8 @@ test.describe('клиент', () => {
   });
 
   test('черновик и внутреннее решение клиенту не видны; архивное показывает "больше не действует"', async ({ page, browser }) => {
+    // Общий предел 30 с мал для полного прогона под нагрузкой (25.12.2026): при повторе сценарий проходит. Проверки прежние.
+    test.setTimeout(90_000);
     const draft = await writeSolution(browser, { title: `Только черновик ${tag()}`, what: 'Черновой текст', step: 'Черновой шаг', publish: false });
     await page.goto(`/ru/help/a/${draft}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Страница не найдена');

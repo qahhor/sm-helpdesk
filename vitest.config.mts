@@ -33,6 +33,9 @@ export default defineConfig({
           fsModuleCache: !onWindows,
           include: ['tests/unit/**/*.test.{ts,tsx}'],
           exclude: onWindows ? POSIX_ONLY : [],
+          // Тесты, которые разбирают все исходники, на занятой машине идут до шести секунд: с пределом по умолчанию
+          // (5 секунд) каждый полный прогон падал на новой паре таких тестов (24 и 25.12.2026).
+          testTimeout: 20_000,
         },
       },
       {

@@ -52,6 +52,8 @@ test("меню базы знаний: не больше пяти пунктов,
     "reports: report",
     "settings: spaces imports tags links",
   ]);
+  // Прежние адреса справки открыты только администратору портала (план HDK3, Ж2).
+  expect(keys(kbNavFor(5, true)).at(-1)).toBe("settings: spaces imports tags redirects links");
   // Пункт ведёт на первую открытую вкладку, страница знает свой пункт.
   expect(kbNavFor(5).map((group) => group.href)).toEqual(["/agent/kb/read", "/agent/kb/tasks", "/agent/kb/templates", "/agent/kb/report", "/agent/kb/spaces"]);
   expect(kbNavFor(2).at(-1)?.href).toBe("/agent/kb/links");

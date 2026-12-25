@@ -1,6 +1,6 @@
 import 'server-only';
 import { getTranslations } from 'next-intl/server';
-import type { StaffContext } from '@/modules/hdc/api';
+import { can, type StaffContext } from '@/modules/hdc/api';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { type KbNavKey, kbNavFor, kbNavGroupOf } from './sections';
 
@@ -11,7 +11,7 @@ import { type KbNavKey, kbNavFor, kbNavGroupOf } from './sections';
 export async function kbSectionNav(staff: StaffContext, current: KbNavKey, spaces?: { level: number }[]) {
   const t = await getTranslations('agent.kb.sectionNav');
   const levels = (spaces ?? (await visibleSections(staff))).map((space) => space.level);
-  const nav = kbNavFor(Math.max(0, ...levels));
+  const nav = kbNavFor(Math.max(0, ...levels), can(staff, 'settings.manage'));
   const open = kbNavGroupOf(current);
   const name = t(`groups.${open}`);
   const tabs = nav.find((group) => group.key === open)?.items ?? [];

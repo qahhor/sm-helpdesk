@@ -2,6 +2,7 @@ import { type APIRequestContext, type APIResponse, type Browser, expect, type Pa
 import { CLIENT_STATE } from './helpers/client';
 import { CSP_HANDLERS, CSP_PAGES, type CspPage, type CspWho } from './helpers/csp-pages';
 import { dbRows } from './helpers/db';
+import { dropKbSections, kbArticle, type KbSection, kbSection, runMark } from './helpers/kb-reader';
 import { storageStateOf } from './helpers/staff';
 import { createClientTicket } from './helpers/tickets';
 import { contextTokenUrl, HOST, HUB, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
@@ -27,6 +28,7 @@ test.beforeEach(({}, info) => {
 });
 
 let values: Record<string, string> = {};
+let sections: KbSection[] = [];
 /** Значения, которых нет в базе: вместо них несуществующие, страница отвечает 404. */
 const missing = new Set<string>();
 
@@ -51,10 +53,10 @@ test.beforeAll(async ({ browser }, info) => {
     return value ?? fallback;
   };
   const READER = `('solution', 'instruction', 'faq', 'release_note')`;
-  const sectionOf = (audiences: string) =>
-    `select s.number || '-' || t.slug as v from hdk_published p join hdk_sections s on s.section_id = p.section_id
-       join hdk_section_translations t on t.section_id = s.section_id and t.locale = 'ru'
-      where p.audience in (${audiences}) and p.type in ${READER} order by s.number desc`;
+  // Разделы свои: чужой раздел его тест убирает, пока обход идёт по страницам, и адрес перестаёт существовать.
+  const mark = runMark();
+  sections = [await kbSection('help', { ru: `Обход ${mark}` }), await kbSection('internal', { ru: `Обход внутри ${mark}` })];
+  await kbArticle({ title: `Обход политики ${mark}`, section: sections[0]! });
   values = {
     embedKey,
     org: acme ?? NO_ID,
@@ -70,8 +72,8 @@ test.beforeAll(async ({ browser }, info) => {
     // Открытая справка и справка кабинета (веха K3): статья вида для чтения с публичной копией и разделы, в которых есть
     // статья, видимая читателю (раздел без неё отвечает 404, решение 0231).
     publicRef: await found('publicRef', `select article_number || '-' || slug as v from hdk_published where audience = 'public' and locale = 'ru' and type in ${READER} order by article_number desc`, '999999999'),
-    publicSectionRef: await found('publicSectionRef', sectionOf(`'public'`), '999999999'),
-    helpSectionRef: await found('helpSectionRef', sectionOf(`'public', 'clients'`), '999999999'),
+    publicSectionRef: sections[0]!.ref,
+    helpSectionRef: sections[0]!.ref,
     macro: await found('macro', `select macro_id as v from hdw_macros order by created_on desc`, NO_ID),
     module: await found('module', `select module_id as v from hdr_product_modules order by created_on desc`, NO_ID),
     template: await found('template', `select template_id as v from hdr_reply_templates order by created_on desc`, NO_ID),
@@ -79,10 +81,12 @@ test.beforeAll(async ({ browser }, info) => {
     webhook: await found('webhook', `select endpoint_id as v from hdw_webhook_endpoints order by created_on desc`, NO_ID),
     // Повторно используемый блок (веха K1, задача 6): последний созданный, иначе "не найдено".
     reusableBlock: await found('reusableBlock', `select block_id as v from hdk_reusable_blocks order by created_on desc`, NO_ID),
-    // Порядок статей раздела (KB-33): последний раздел "Внутреннего", иначе "не найдено".
-    internalSection: await found('internalSection', `select s.number as v from hdk_sections s join hdk_spaces p on p.space_id = s.space_id where p.code = 'internal' order by s.number desc`, '999999999'),
+    // Порядок статей раздела (KB-33).
+    internalSection: String(sections[1]!.number),
   };
 });
+
+test.afterAll(() => dropKbSections(sections));
 
 /** Код ответа страницы: 200, свой код строки обхода или 404, если значения для адреса в базе нет. */
 const expectedStatus = (page: CspPage): number => page.status ?? ([...page.path.matchAll(/\{(\w+)\}/g)].some((m) => missing.has(m[1] ?? '')) ? 404 : 200);

@@ -153,6 +153,8 @@ In the command palette you can type a request number and open it at once.
 
 **Tags.** A space manager renames and deletes tags in the knowledge base settings, on the "Tags" tab.
 
+**Old addresses.** If an old help link does not open, a portal administrator adds it in the knowledge base settings, on the "Old addresses" tab: the old link and the number of the article it should lead to. The tab also shows how many times the address was used and marks pages closed to visitors.
+
 **A typo in a published release.** Open the release and use "Correct text". Enter the reason and correct the title, the introduction or an item. Emails are not sent again. The version, the date and the audience do not change.
 
 **Releases.** Product owners and admins can search by version, text, task reference or SUP number. Filter by state, audience, module and change type. The back link preserves these filters.

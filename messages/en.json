@@ -4033,7 +4033,8 @@
           "known_problem": "Known problem",
           "announcement": "Announcement",
           "call": "Call",
-          "nps_response": "NPS answer"
+          "nps_response": "NPS answer",
+          "kb_redirect": "Old help address"
         },
         "actionGroups": {
           "tickets": "Tickets",
@@ -4452,7 +4453,9 @@
             "api_spec_published": "API documentation published",
             "site_domain_changed": "Knowledge site domain changed",
             "site_domain_checked": "Knowledge site domain checked",
-            "release_text_corrected": "Published release text corrected"
+            "release_text_corrected": "Published release text corrected",
+            "redirect_added": "Old help address added",
+            "redirect_deleted": "Old help address deleted"
           },
           "channel": {
             "account_created": "Channel connected",
@@ -13793,7 +13796,8 @@
           "imports": "Import materials",
           "links": "Link check",
           "report": "Article performance",
-          "tags": "Tags"
+          "tags": "Tags",
+          "redirects": "Old addresses"
         }
       },
       "number": "No. {number}",
@@ -13943,6 +13947,43 @@
         "openDocs": "Open API documentation",
         "spaceCard": "Methods are published from an OpenAPI file: upload the specification, get it reviewed and publish the version.",
         "otherPublishes": "The version is approved. Someone other than the uploader publishes it."
+      },
+      "redirects": {
+        "title": "Old help addresses",
+        "intro": "Old links that lead to current pages of the public help. The portal adds some of them itself: when a section is renamed and after an import.",
+        "listLabel": "Old addresses",
+        "empty": "There are no old addresses yet.",
+        "notFound": "No addresses match this search.",
+        "columns": {
+          "from": "Old address",
+          "to": "Leads to",
+          "hits": "Visits",
+          "action": "Action"
+        },
+        "article": "Article {number}: {title}",
+        "untitled": "untitled",
+        "closed": "Does not open without sign-in",
+        "delete": "Delete",
+        "deleteOf": "Delete address {path}",
+        "deleteQuestion": "Delete the address? The old link will stop working.",
+        "cancel": "Cancel",
+        "add": "New address",
+        "from": "Old address",
+        "fromHint": "Paste the old help link in full or starting with /kb. The portal keeps article and section addresses itself.",
+        "to": "Leads to",
+        "toHint": "An article number or a link to a help page.",
+        "submit": "Add",
+        "done": {
+          "added": "The address has been added.",
+          "deleted": "The address has been deleted."
+        },
+        "errors": {
+          "invalid_input": "Check the addresses: both must lead to the portal help and differ from each other.",
+          "conflict": "This address is taken or makes a chain of redirects. Enter the final page.",
+          "not_found": "There is no article with this number.",
+          "forbidden": "Only a portal administrator changes help addresses.",
+          "gone": "The address was not found: it may have been deleted already."
+        }
       }
     },
     "account": {

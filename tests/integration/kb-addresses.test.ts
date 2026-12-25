@@ -126,11 +126,13 @@ test('K-I14: redirect to an internal or client article answers null for a visito
     // Ни заголовка, ни адреса из заголовка в ответе нет.
     expect(JSON.stringify(answer)).not.toMatch(/tayn|Тайн/i);
   }
-  // Строку перенаправления не читает ни посетитель, ни клиент, ни сотрудник.
-  for (const actor of [VISITOR, clientA, staff.admin.actor])
+  // Строку перенаправления не читает ни посетитель, ни клиент, ни сотрудник. Администратор портала читает и пишет с
+  // решения 0676 (согласие владельца 25.12.2026), его права держит isolation/redirects-admin.test.ts.
+  for (const actor of [VISITOR, clientA, staff.care.actor, staff.publisher.actor])
     await expect(asActor(pools.app, actor, (c) => c.query(`select 1 from hdk_redirects`)).then((r) => r.rows)).resolves.toEqual([]);
-  // И не пишет: вставка только от системы.
-  await expect(asActor(pools.app, staff.admin.actor, (c) => c.query(`insert into hdk_redirects (from_path, to_path) values ('/kb/x', '/kb')`))).rejects.toMatchObject({ code: '42501' });
+  // И не пишет: вставка только от системы и администратора.
+  for (const actor of [VISITOR, clientA, staff.care.actor, staff.publisher.actor])
+    await expect(asActor(pools.app, actor, (c) => c.query(`insert into hdk_redirects (from_path, to_path) values ('/kb/x', '/kb')`))).rejects.toMatchObject({ code: '42501' });
 });
 
 test('archived public article with a visible replacement moves, without one answers null', async () => {

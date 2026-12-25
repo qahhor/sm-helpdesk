@@ -4033,7 +4033,8 @@
           "known_problem": "Ma'lum muammo",
           "announcement": "E'lon",
           "call": "Qõnğiroq",
-          "nps_response": "NPS javobi"
+          "nps_response": "NPS javobi",
+          "kb_redirect": "Ma'lumotnomaning eski manzili"
         },
         "actionGroups": {
           "tickets": "Murojaatlar",
@@ -4452,7 +4453,9 @@
             "api_spec_published": "API hujjatlari e'lon qilindi",
             "site_domain_changed": "Bilimlar bazasi sayti domeni õzgartirildi",
             "site_domain_checked": "Bilimlar bazasi sayti domeni tekşirildi",
-            "release_text_corrected": "E'lon qilingan reliz matni tuzatildi"
+            "release_text_corrected": "E'lon qilingan reliz matni tuzatildi",
+            "redirect_added": "Ma'lumotnomaning eski manzili qõşildi",
+            "redirect_deleted": "Ma'lumotnomaning eski manzili õçirildi"
           },
           "channel": {
             "account_created": "Kanal ulandi",
@@ -13793,7 +13796,8 @@
           "imports": "Materiallarni import qiliş",
           "links": "Havolalarni tekşiriş",
           "report": "Maqolalar kõrsatkiçlari",
-          "tags": "Teglar"
+          "tags": "Teglar",
+          "redirects": "Eski manzillar"
         }
       },
       "number": "№{number}",
@@ -13943,6 +13947,43 @@
         "openDocs": "API hujjatlarini oçiş",
         "spaceCard": "Metodlar OpenAPI faylidan e'lon qilinadi: spetsifikatsiyani yuklang, kelişing va versiyani e'lon qiling.",
         "otherPublishes": "Versiya tasdiqlandi. Uni faylni yuklagan xodim emas, boşqasi e'lon qiladi."
+      },
+      "redirects": {
+        "title": "Ma'lumotnomaning eski manzillari",
+        "intro": "Oçiq ma'lumotnomaning amaldagi sahifalariga olib boradigan eski havolalar. Bir qismini portal õzi qõşadi: bõlim nomi õzgarganda va importdan keyin.",
+        "listLabel": "Eski manzillar",
+        "empty": "Hozirça eski manzillar yõq.",
+        "notFound": "Bu sõrov bõyiça manzil topilmadi.",
+        "columns": {
+          "from": "Eski manzil",
+          "to": "Qayerga olib boradi",
+          "hits": "Õtişlar",
+          "action": "Amal"
+        },
+        "article": "{number}-maqola: {title}",
+        "untitled": "sarlavhasiz",
+        "closed": "Kirmasdan oçilmaydi",
+        "delete": "Õçiriş",
+        "deleteOf": "{path} manzilini õçiriş",
+        "deleteQuestion": "Manzil õçirilsinmi? Eski havola oçilmay qoladi.",
+        "cancel": "Bekor qiliş",
+        "add": "Yangi manzil",
+        "from": "Eski manzil",
+        "fromHint": "Ma'lumotnomaning eski havolasini tõliq yoki /kb dan boşlab qõying. Maqola va bõlim manzillarini portal õzi yuritadi.",
+        "to": "Qayerga olib boradi",
+        "toHint": "Maqola raqami yoki ma'lumotnoma sahifasiga havola.",
+        "submit": "Qõşiş",
+        "done": {
+          "added": "Manzil qõşildi.",
+          "deleted": "Manzil õçirildi."
+        },
+        "errors": {
+          "invalid_input": "Manzillarni tekşiring: ikkalasi ham portal ma'lumotnomasiga olib borişi va bir-biridan farq qilişi kerak.",
+          "conflict": "Bu manzil band yoki yõnaltirişlar zanjirini hosil qiladi. Oxirgi sahifani kõrsating.",
+          "not_found": "Bunday raqamli maqola yõq.",
+          "forbidden": "Ma'lumotnoma manzillarini faqat portal administratori õzgartiradi.",
+          "gone": "Manzil topilmadi: u allaqaçon õçirilgan bõlişi mumkin."
+        }
       }
     },
     "account": {

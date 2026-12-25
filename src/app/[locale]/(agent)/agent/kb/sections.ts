@@ -37,6 +37,7 @@ export const KB_NAV = [
       { key: 'spaces', href: '/agent/kb/spaces', min: 5 },
       { key: 'imports', href: '/agent/kb/imports', min: 5 },
       { key: 'tags', href: '/agent/kb/tags', min: 5 },
+      { key: 'redirects', href: '/agent/kb/redirects', min: 5, admin: true },
       { key: 'links', href: '/agent/kb/links', min: 2 },
     ],
   },
@@ -51,10 +52,10 @@ export function kbNavGroupOf(key: KbNavKey): KbNavGroupKey {
   return KB_NAV.find((group) => group.items.some((item) => item.key === key))!.key;
 }
 
-/** Пункты и их вкладки для наибольшего уровня сотрудника в пространствах; пункт без вкладок не показывается. */
-export function kbNavFor(maxLevel: number): KbNavGroup[] {
+/** Пункты и их вкладки для наибольшего уровня сотрудника в пространствах; пункт без вкладок не показывается. Вкладки с admin только у администратора. */
+export function kbNavFor(maxLevel: number, admin = false): KbNavGroup[] {
   return KB_NAV.flatMap((group) => {
-    const items = group.items.filter((item) => maxLevel >= item.min).map((item) => ({ key: item.key, href: item.href }));
+    const items = group.items.filter((item) => maxLevel >= item.min && (admin || !('admin' in item))).map((item) => ({ key: item.key, href: item.href }));
     return items.length > 0 ? [{ key: group.key, href: items[0]!.href, items }] : [];
   });
 }

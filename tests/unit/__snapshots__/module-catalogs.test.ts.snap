@@ -121,6 +121,8 @@ exports[`действия журнала аудита: полный перече
   "kb.owner_changed",
   "kb.policy_changed",
   "kb.quality_finding_resolved",
+  "kb.redirect_added",
+  "kb.redirect_deleted",
   "kb.regulation_bound",
   "kb.release_draft_saved",
   "kb.release_published",

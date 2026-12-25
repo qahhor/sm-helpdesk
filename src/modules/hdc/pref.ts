@@ -15,7 +15,7 @@ export const AUDIT_OBJECT_TYPES = [
   'webhook', 'webhook_secret', 'macro', 'dev_task', 'metrics', 'queue', 'ops_backup', 'outbox', 'search', 'audit_log',
   'channel_account', 'channel_secret', 'channel_thread', 'call',
   'agent_token', 'agent_report', 'candidate', 'code_analysis', 'code_entry', 'code_module_note', 'code_scan',
-  'solution', 'solution_file', 'article', 'kb_space', 'kb_section', 'kb_tag', 'kb_template', 'kb_staff_note',
+  'solution', 'solution_file', 'article', 'kb_space', 'kb_section', 'kb_tag', 'kb_redirect', 'kb_template', 'kb_staff_note',
   'kb_reusable_block', 'kb_media', 'kb_gap', 'kb_glossary_term', 'kb_export', 'kb_import', 'kb_import_item', 'kb_release',
   'kb_inventory',
   'idea', 'idea_attachment', 'idea_comment', 'idea_cycle',

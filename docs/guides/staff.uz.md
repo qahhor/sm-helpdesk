@@ -155,6 +155,8 @@ Buyruqlar palitrasida murojaat raqamini yozib, uni darhol oçiş mumkin.
 
 **Teglar.** Boşqaruvçi teglarni bilimlar bazasi sozlamalaridagi "Teglar" bõlimida õzgartiradi va õçiradi.
 
+**Eski manzillar.** Ma'lumotnomaning eski havolasi oçilmasa, portal administratori uni bilimlar bazasi sozlamalaridagi "Eski manzillar" bõlimida qõşadi: eski havolani va u olib borişi kerak bõlgan maqola raqamini kiritadi. Şu yerda manzil bõyiça neça marta õtilgani va sahifa mehmonlarga yopiq bõlsa, belgi kõrinadi.
+
 **E'lon qilingan relizdagi xato.** Relizni oçing va "Matnni tuzatiş" tugmasini bosing. Sababni yozing, sarlavha, kiriş matni yoki bandni tuzating. Xatlar qayta yuborilmaydi. Versiya, sana va auditoriya õzgarmaydi.
 
 **Relizlar.** Mahsulot egasi va administrator versiya, matn, vazifa yoki SUP raqami bõyiça qidiradi. Holat, auditoriya, modul va õzgariş turini tanlang. Rõyxatga qaytganda filtrlar saqlanadi.

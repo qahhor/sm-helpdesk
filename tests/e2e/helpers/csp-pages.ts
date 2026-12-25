@@ -181,6 +181,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/kb/glossary`, path: '/ru/agent/kb/glossary', who: 'admin' },
   // Нерабочие ссылки опубликованных статей (веха K5, задача 12).
   { route: `${A}/kb/tags`, path: '/ru/agent/kb/tags', who: 'admin' },
+  { route: `${A}/kb/redirects`, path: '/ru/agent/kb/redirects', who: 'admin' },
   { route: `${A}/kb/links`, path: '/ru/agent/kb/links', who: 'admin' },
   // Статьи, требующие внимания (веха K8, KB-53).
   { route: `${A}/kb/attention`, path: '/ru/agent/kb/attention', who: 'admin' },

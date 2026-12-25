@@ -396,3 +396,31 @@ test('проверка базы ждёт запуска и не висит', () 
   expect(check.test).toEqual(['CMD-SHELL', 'pg_isready -U postgres']);
   expect(check).toMatchObject({ interval: '10s', timeout: '5s', retries: 5, start_period: '30s' });
 });
+
+// Свои домены баз знаний (план HDK3, Д7; решение 0679). Поведение проверено на Caddy 2.11.9 с подставным порталом.
+const siteBlock = caddyfile.slice(caddyfile.indexOf('\nhttps:// {'));
+const portalBlock = caddyfile.slice(caddyfile.indexOf('\n{$HUB_DOMAIN} {'), caddyfile.indexOf('\nhttps:// {'));
+
+test('сертификат на домен базы выпускается только с разрешения портала, у портала свой сертификат', () => {
+  expect(caddyfile).toMatch(/on_demand_tls \{\s+ask \{\$HUB_CERT_ASK:http:\/\/web:3000\/api\/internal\/kb-domain\}\s+\}/);
+  expect(siteBlock).toMatch(/tls \{\s+on_demand\s+\}/);
+  expect(portalBlock).not.toContain('on_demand');
+  // Адрес разрешения есть в приложении.
+  expect(existsSync('src/app/api/internal/kb-domain/route.ts')).toBe(true);
+});
+
+test('служебные адреса портала закрыты снаружи, правила доступа и журнала общие у портала и доменов баз', () => {
+  expect(caddyfile).toMatch(/@internal path \/api\/internal \/api\/internal\/\*\s+respond @internal 404/);
+  for (const block of [portalBlock, siteBlock]) for (const part of ['guard', 'access_log', 'headers', 'upstream']) expect(block, part).toContain(`import ${part}`);
+});
+
+test('на домене базы открыты страницы, перечисленные файлы и обработчики читателя, остальное 404', () => {
+  expect(siteBlock).toMatch(/respond @site_closed 404/);
+  const api = /method GET HEAD POST\s+path ([^\n]+)/.exec(siteBlock)![1]!.trim().split(' ');
+  expect(api).toEqual(['/api/kb/site', '/api/kb/search', '/api/kb/search/click', '/api/kb/answer', '/api/kb/feedback', '/api/kb/view', '/api/csp-report']);
+  // Каждый адрес перечня есть в приложении.
+  for (const path of api) expect(existsSync(`src/app${path}/route.ts`), path).toBe(true);
+  // Адреса с расширением файла и /api прокси приложения не проходят (matcher в src/proxy.ts): их список совпадает.
+  const own = /not path_regexp \[\.\]\(\?:([a-z0-9|]+)\)\$/.exec(siteBlock)![1];
+  expect(readFileSync('src/proxy.ts', 'utf8')).toContain(`(?:${own})$`);
+});

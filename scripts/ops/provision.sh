@@ -34,8 +34,8 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Сценарии, которые работают на сервере портала. Сценарии узла копирования вложений ставятся отдельно
 # (docs/runbooks/attachment-backup.md).
-SCRIPTS=(backup.sh audit-export.sh wal-ship.sh wal-status.sh base-backup.sh restore-pitr.sh host-watch.sh server-audit.mjs)
-TIMERS_ALWAYS=(hub-host-watch)
+SCRIPTS=(backup.sh audit-export.sh wal-ship.sh wal-status.sh base-backup.sh restore-pitr.sh host-watch.sh domain-certs.sh server-audit.mjs)
+TIMERS_ALWAYS=(hub-host-watch hub-domain-certs)
 TIMERS_COPIES=(hub-backup hub-audit-export)
 TIMERS_WAL=(hub-wal-ship hub-base-backup)
 # Пользователь postgres в образе базы: сегменты журнала пишет он (compose.prod.yaml).

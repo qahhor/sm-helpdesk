@@ -5,7 +5,7 @@ import { localizedPath, resolveLocale } from '@/i18n/resolve-locale';
 import { routing } from '@/i18n/routing';
 import { baseHostOf, siteBaseUrl, siteRequest } from '@/modules/hdk/api/search-paths';
 import { sessionCookieRefresh } from '@/modules/hdu/api/session-cookie';
-import { buildCsp, createNonce, CSP_HEADER, EDGE_CACHE_HEADER, edgeCacheOverride, isVideoPagePath, siteSearchOrigins, storageOriginOf } from '@/security/csp';
+import { buildCsp, createNonce, CSP_HEADER, EDGE_CACHE_HEADER, edgeCacheOverride, isVideoPagePath, siteEdgeCache, siteSearchOrigins, storageOriginOf } from '@/security/csp';
 import { EMBED_KEY_PARAM, embedAncestors, isEmbedPath, isSiteSearchPath, isWidgetPath, siteWidgetAncestors } from '@/security/embed-frame';
 import { NOINDEX_HEADER, publicIndexingOf } from '@/security/indexing';
 import { isPublicPath } from '@/security/public-paths';
@@ -103,8 +103,7 @@ async function baseDomain(request: NextRequest, origin: string): Promise<NextRes
   url.pathname = page;
   const response = NextResponse.rewrite(url, { request: { headers } });
   response.headers.set(CSP_HEADER, csp);
-  const edge = target ? edgeCacheOverride(page, search, request.headers) : 'no-store';
-  if (edge) response.headers.set(EDGE_CACHE_HEADER, edge);
+  response.headers.set(EDGE_CACHE_HEADER, target ? siteEdgeCache(page, search, request.headers) : 'no-store');
   if (!publicIndexingOf(process.env)) response.headers.set(NOINDEX_HEADER.key, NOINDEX_HEADER.value);
   return response;
 }

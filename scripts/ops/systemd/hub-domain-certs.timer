@@ -1,0 +1,10 @@
+# Ставит scripts/ops/provision.sh (план HDK3, Д7; решение 0679).
+[Unit]
+Description=Smartup Hub: сроки сертификатов доменов баз знаний раз в сутки
+
+[Timer]
+OnCalendar=*-*-* 06:10:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

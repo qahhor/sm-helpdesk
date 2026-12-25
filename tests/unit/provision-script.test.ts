@@ -19,8 +19,8 @@ const slow = (name: string, fn: () => void) => anyTest.skipIf(process.platform =
 const OPS = join(process.cwd(), 'scripts/ops');
 const SCRIPT = join(OPS, 'provision.sh');
 const UNITS = join(OPS, 'systemd');
-const SCRIPTS = ['backup.sh', 'audit-export.sh', 'wal-ship.sh', 'wal-status.sh', 'base-backup.sh', 'restore-pitr.sh', 'host-watch.sh', 'server-audit.mjs'];
-const TIMERS = ['hub-backup', 'hub-audit-export', 'hub-wal-ship', 'hub-base-backup', 'hub-host-watch'];
+const SCRIPTS = ['backup.sh', 'audit-export.sh', 'wal-ship.sh', 'wal-status.sh', 'base-backup.sh', 'restore-pitr.sh', 'host-watch.sh', 'domain-certs.sh', 'server-audit.mjs'];
+const TIMERS = ['hub-backup', 'hub-audit-export', 'hub-wal-ship', 'hub-base-backup', 'hub-host-watch', 'hub-domain-certs'];
 
 const unit = (name: string) => readFileSync(join(UNITS, name), 'utf8');
 
@@ -111,6 +111,7 @@ test('файлы таймеров повторяют расписание пам
   expect(unit('hub-wal-ship.timer')).toMatch(/^OnCalendar=minutely$/m);
   expect(unit('hub-base-backup.timer')).toMatch(/^OnCalendar=Sun \*-\*-\* 01:30:00$/m);
   expect(unit('hub-host-watch.timer')).toMatch(/^OnUnitActiveSec=5min$/m);
+  expect(unit('hub-domain-certs.timer')).toMatch(/^OnCalendar=\*-\*-\* 06:10:00$/m);
   // Ночная копия и выгрузка журнала после простоя сервера запускаются при старте: пропуск не остаётся незамеченным.
   for (const name of ['hub-backup', 'hub-audit-export']) expect(unit(`${name}.timer`)).toMatch(/^Persistent=true$/m);
   // Базовая копия тяжёлая: после простоя она ждёт своего окна, а не идёт в рабочее время.
@@ -125,6 +126,7 @@ test('каждая служба запускает один сценарий и�
     'hub-wal-ship': 'wal-ship.sh',
     'hub-base-backup': 'base-backup.sh',
     'hub-host-watch': 'host-watch.sh',
+    'hub-domain-certs': 'domain-certs.sh',
   };
   expect(readdirSync(UNITS).sort()).toEqual(TIMERS.flatMap((name) => [`${name}.service`, `${name}.timer`]).sort());
   const provision = readFileSync(SCRIPT, 'utf8');
@@ -133,7 +135,7 @@ test('каждая служба запускает один сценарий и�
     expect(service).toMatch(/^Type=oneshot$/m);
     expect(service).toContain(`/opt/smartup-hub/${script}`);
     // Настройки копий подключаются так же, как делала строка cron: файл backup.env целиком в окружение.
-    if (name !== 'hub-host-watch') expect(service).toContain('set -a; . /opt/smartup-hub/backup.env; set +a;');
+    if (name !== 'hub-host-watch' && name !== 'hub-domain-certs') expect(service).toContain('set -a; . /opt/smartup-hub/backup.env; set +a;');
     expect(provision).toContain(script);
   }
   for (const script of SCRIPTS) expect(provision).toContain(script);
@@ -169,7 +171,7 @@ test('apply ставит сценарии, таймеры и настройки;
   const installed = box.read('sys/etc/systemd/system/hub-backup.service');
   expect(installed).toContain('/hub/backup.sh');
   expect(installed).not.toContain('/opt/smartup-hub');
-  expect(box.enabled().sort()).toEqual(['hub-audit-export.timer', 'hub-backup.timer', 'hub-host-watch.timer']);
+  expect(box.enabled().sort()).toEqual(['hub-audit-export.timer', 'hub-backup.timer', 'hub-domain-certs.timer', 'hub-host-watch.timer']);
   expect(box.calls()).toMatch(/^systemctl daemon-reload$/m);
   expect(box.calls()).toMatch(/^useradd .*deploy$/m);
   expect(box.calls()).toMatch(/^usermod -aG docker deploy$/m);
@@ -208,7 +210,7 @@ slow('apply --wal готовит каталог архива журнала ба
   // 999 это пользователь postgres в образе базы: сегменты пишет он.
   expect(box.record('own', 'hub/wal-archive')).toBe('999:999');
   expect(box.record('mode', 'hub/wal-archive')).toBe('700');
-  expect(box.enabled().sort()).toEqual(['hub-audit-export.timer', 'hub-backup.timer', 'hub-base-backup.timer', 'hub-host-watch.timer', 'hub-wal-ship.timer']);
+  expect(box.enabled().sort()).toEqual(['hub-audit-export.timer', 'hub-backup.timer', 'hub-base-backup.timer', 'hub-domain-certs.timer', 'hub-host-watch.timer', 'hub-wal-ship.timer']);
 });
 
 slow('без backup.env таймеры копий не включаются, сервер не считается готовым', () => {
@@ -216,7 +218,7 @@ slow('без backup.env таймеры копий не включаются, с�
   const result = box.run('apply');
   expect(result.status).toBe(1);
   expect(result.stdout).toMatch(/^нет\s+.*backup\.env/m);
-  expect(box.enabled()).toEqual(['hub-host-watch.timer']);
+  expect(box.enabled().sort()).toEqual(['hub-domain-certs.timer', 'hub-host-watch.timer']);
 });
 
 slow('чужой daemon.json без ротации журналов не перезаписывается', () => {

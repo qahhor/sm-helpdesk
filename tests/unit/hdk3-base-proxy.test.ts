@@ -39,6 +39,14 @@ test('вход, кабинет, рабочее место и виджет на �
     expect(new URL((await ask(path)).headers.get('x-middleware-rewrite')!).pathname, path).toBe('/ru/kb/not-found/not-found');
 });
 
+test('срок кеша Cloudflare на домене: страницы, но не поиск, файлы, Markdown, строка запроса и данные маршрутизатора (Д7)', async () => {
+  const edge = async (path: string) => (await ask(path)).headers.get('cloudflare-cdn-cache-control');
+  for (const path of ['/ru', '/ru/a/12-kassa', '/ru/a/12-kassa/print', '/ru/s/3-sklad', '/uz/releases', '/ru/releases/5.1.0']) expect(await edge(path), path).toBe('max-age=300');
+  for (const path of ['/ru/search', '/ru/a/12-kassa?x=1', '/ru/a/12/files/ab', '/ru/a/12.md', '/ru/legal/privacy', '/ru/login']) expect(await edge(path), path).toBe('no-store');
+  const router = await proxy(new NextRequest('http://localhost:3000/ru/a/12-kassa', { headers: { host: 'docs.example.com', rsc: '1' } }));
+  expect(router.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+});
+
 test('на адресе портала прежнее поведение', async () => {
   const response = await ask('/ru/kb/a/12-kassa', 'hub.example.com');
   expect(response.headers.get('x-middleware-rewrite')).toBeNull();

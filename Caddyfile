@@ -1,7 +1,18 @@
 # Caddy по разделу 13.4 ТЗ. Перед ним Cloudflare (Full strict).
 # Content-Security-Policy ставит само приложение (src/proxy.ts): в нём одноразовый код запроса.
+#
+# Два сайта: портал на HUB_DOMAIN и свои домены открытых баз знаний (план HDK3, Д7; решение 0679). Общие части вынесены
+# в сниппеты (guard, access_log, headers, upstream), чтобы домен базы не получил ослабленную копию правил портала.
+{
+	# Сертификат на домен базы выпускается при первом обращении и только с разрешения портала: он отвечает 200 на имя из
+	# таблицы доменов баз. Любое другое имя, направленное на этот сервер, сертификата не получает. Сертификат самого
+	# портала выпускается как прежде, по HUB_DOMAIN, и от этого ответа не зависит.
+	on_demand_tls {
+		ask {$HUB_CERT_ASK:http://web:3000/api/internal/kb-domain}
+	}
+}
 
-{$HUB_DOMAIN} {
+(guard) {
 	# Отвечаем только доверенным адресам (план W0, задача 6; аудит 23.11.2026, находка S3): по умолчанию это адреса
 	# Cloudflare из compose.prod.yaml. Запрос в обход Cloudflare получает 403, поэтому заголовку CF-Connecting-IP
 	# (CLIENT_IP_HEADER, решение 0020) можно верить и без сетевого экрана хостинга. Экран остаётся вторым слоем.
@@ -12,9 +23,12 @@
 	@trace method TRACE TRACK
 	respond @trace 405
 
-	@kb_export_internal path /api/internal/kb-export /api/internal/kb-export/*
-	respond @kb_export_internal 404
+	# Служебные адреса портала (печать, разрешение на сертификат) видны только внутри сети Docker.
+	@internal path /api/internal /api/internal/*
+	respond @internal 404
+}
 
+(access_log) {
 	# Журнал доступа строками JSON (ТЗ 13.8): время ответа каждого запроса. Секреты и адреса с токенами в журнал
 	# не пишутся: одноразовые значения и ключи вебхуков из адреса запроса вырезаются, заголовки с секретом вебхука Telegram и подписью
 	# вебхука почты удаляются, Referer и Location удаляются целиком (в них бывает адрес страницы с ?token=).
@@ -34,6 +48,38 @@
 			}
 		}
 	}
+}
+
+(headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		# "?": только если портал не задал свой. Страницы виджета отвечают no-referrer (план M6), его Caddy не трогает.
+		?Referrer-Policy "strict-origin-when-cross-origin"
+		# "?": портал задаёт свой заголовок всем ответам, чату сайта с микрофоном (VC1-4, решение 0444).
+		?Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+}
+
+(upstream) {
+	# Копии портала (аудит 23.11.2026, находка O6): по умолчанию одна, вторая добавляется переменной
+	# HUB_UPSTREAMS="web:3000 web2:3000". Caddy сам проверяет готовность каждой копии и не шлёт запросы той, что не
+	# готова. Если копия не приняла соединение (перезапуск при выкладке), запрос за 5 секунд уходит на другую.
+	reverse_proxy {$HUB_UPSTREAMS:web:3000} {
+		lb_policy least_conn
+		lb_try_duration 5s
+		lb_try_interval 250ms
+		fail_duration 10s
+		health_uri /api/ready
+		health_interval 5s
+		health_timeout 3s
+	}
+}
+
+{$HUB_DOMAIN} {
+	import guard
+	import access_log
 
 	# Поток событий рабочего места (веха C0, ТЗ 19.9, 19.15): без сжатия, иначе ответ копится и событие не доходит до
 	# браузера за 2 секунды. Ответ text/event-stream reverse_proxy отдаёт сразу, без накопления.
@@ -57,25 +103,45 @@
 		max_size 2MB
 	}
 
-	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-		X-Content-Type-Options "nosniff"
-		# "?": только если портал не задал свой. Страницы виджета отвечают no-referrer (план M6), его Caddy не трогает.
-		?Referrer-Policy "strict-origin-when-cross-origin"
-		# "?": портал задаёт свой заголовок всем ответам, чату сайта с микрофоном (VC1-4, решение 0444).
-		?Permissions-Policy "camera=(), microphone=(), geolocation=()"
-		-Server
+	import headers
+	import upstream
+}
+
+# Свои домены открытых баз знаний: только чтение открытой справки. Вход, кабинет, рабочее место, виджет и остальные
+# обработчики портала здесь не отвечают. Страницы отбирает само приложение (src/modules/hdk/site-address.ts), но адреса
+# /api/* и файлы с расширением его прокси не проходят, поэтому их перечень стоит здесь. Чужое имя без сертификата до
+# этих правил не доходит.
+https:// {
+	tls {
+		on_demand
 	}
-	# Копии портала (аудит 23.11.2026, находка O6): по умолчанию одна, вторая добавляется переменной
-	# HUB_UPSTREAMS="web:3000 web2:3000". Caddy сам проверяет готовность каждой копии и не шлёт запросы той, что не
-	# готова. Если копия не приняла соединение (перезапуск при выкладке), запрос за 5 секунд уходит на другую.
-	reverse_proxy {$HUB_UPSTREAMS:web:3000} {
-		lb_policy least_conn
-		lb_try_duration 5s
-		lb_try_interval 250ms
-		fail_duration 10s
-		health_uri /api/ready
-		health_interval 5s
-		health_timeout 3s
+	import guard
+	import access_log
+
+	# Открыто три вида адресов, остальное 404. Страницы: всё без /api, /_next и без расширения файла, "не найдено" на них
+	# показывает приложение. Файлы и обработчики открытой справки: только по перечню. Условие одно, чтобы проксирование
+	# и проверка готовности портала не повторялись на каждый вид.
+	@site_closed {
+		not {
+			method GET HEAD
+			not path /api /api/* /_next /_next/*
+			not path_regexp [.](?:ico|png|jpg|jpeg|gif|webp|svg|woff2|css|js|map|txt|xml|json|webmanifest)$
+		}
+		not {
+			method GET HEAD
+			path /_next/static/* /brand/* /favicon.ico /robots.txt /sitemap.xml /llms.txt /ru/kb/feed.xml /uz/kb/feed.xml /en/kb/feed.xml /ru/releases/feed.xml /uz/releases/feed.xml /en/releases/feed.xml
+		}
+		not {
+			method GET HEAD POST
+			path /api/kb/site /api/kb/search /api/kb/search/click /api/kb/answer /api/kb/feedback /api/kb/view /api/csp-report
+		}
 	}
+	respond @site_closed 404
+
+	encode zstd gzip
+	request_body {
+		max_size 256KB
+	}
+	import headers
+	import upstream
 }

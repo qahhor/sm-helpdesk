@@ -1,0 +1,9 @@
+# Ставит scripts/ops/provision.sh (план HDK3, Д7; решение 0679). Путь /opt/smartup-hub при установке заменяется каталогом портала.
+[Unit]
+Description=Smartup Hub: сроки сертификатов доменов баз знаний
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/smartup-hub/domain-certs.sh

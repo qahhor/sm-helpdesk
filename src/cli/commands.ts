@@ -23,6 +23,8 @@ import { type CorpusEntry, groupCorpus, parseCorpus } from '@/modules/hdk/api/si
 import { transferPlaybooks } from '@/modules/hdk/api/regulations';
 import { checkGlossaryCsv, importGlossary } from '@/modules/hdk/api/glossary';
 import { distributeToModuleSections } from '@/modules/hdk/api/spaces';
+import { domainCertificates } from '@/modules/hdk/api/domain-certs';
+import { sendOpsAlert } from '@/modules/hdn/api/ops';
 import { runIdeaCycle } from '@/modules/hdi/api/cycle-job';
 import { type MessageTree, parseGlossary, pretranslateMessages, uiTranslationCall } from '@/modules/hda/api/ui-translate';
 
@@ -160,6 +162,11 @@ const HELP = `Использование: hub <команда> [ключи]
       процесс шлёт дежурным сигналы host_pressure (80% и выше) и host_mark_stale (отметок нет 15 минут).
       --host: имя сервера, обязательно: имя машины внутри контейнера меняется при каждом пересоздании.
 
+  ops:domain-certs [--at <узел:порт>] [--dry-run]
+      Проверить сроки сертификатов своих доменов баз знаний у Caddy (план HDK3, Д7). Осталось меньше 14 дней или
+      сертификата нет: сигнал дежурным domain_cert. Вызывает таймер hub-domain-certs раз в сутки в контейнере web.
+      --at: адрес Caddy внутри сети Docker, по умолчанию caddy:443. --dry-run: только показать, сигнал не слать.
+
   kb:distribute
       Разложить решения этапа 1 по разделам модулей (веха K0, решение 0191): в "Для клиентов" и "Внутреннем"
       создаёт раздел каждого модуля справочника и ставит в него решения с этим модулем и без раздела. Запустить
@@ -250,6 +257,7 @@ const COMMANDS: Record<string, { options: Options; required: string[] }> = {
   'ops:attachment-inventory': { options: {}, required: [] },
   'ops:backup-mark': { options: { kind: { type: 'string' }, bytes: { type: 'string' } }, required: ['kind'] },
   'ops:host-mark': { options: { disk: { type: 'string' }, mem: { type: 'string' }, cpu: { type: 'string' }, host: { type: 'string' } }, required: ['host', 'disk', 'mem', 'cpu'] },
+  'ops:domain-certs': { options: { at: { type: 'string' }, 'dry-run': { type: 'boolean' } }, required: [] },
   'ideas:cycle': { options: { month: { type: 'string' } }, required: ['month'] },
   'secrets:reseal': { options: {}, required: [] },
   'modules:import': { options: { file: { type: 'string' }, admin: { type: 'string' }, 'dry-run': { type: 'boolean' } }, required: ['file', 'admin'] },
@@ -573,6 +581,19 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         await markHost(ACTOR, { host, diskPct, memPct, cpuPct });
         io.out(`Отметка ресурсов записана: диск ${diskPct}%, память ${memPct}%, процессор ${cpuPct}%.`);
         return 0;
+      }
+      case 'ops:domain-certs': {
+        const at = typeof values.at === 'string' ? values.at : 'caddy:443';
+        if (!/^[a-z0-9][a-z0-9.-]{0,62}:\d{1,5}$/i.test(at)) throw new UsageError('--at: узел и порт, например caddy:443.');
+        const found = await domainCertificates(ACTOR, { at });
+        for (const item of found) io.out(`${item.domain}: ${item.daysLeft === null ? 'сертификата нет' : `осталось дней ${item.daysLeft}`}`);
+        const bad = found.filter((item) => !item.ok);
+        if (found.length === 0) io.out('Работающих доменов баз знаний нет.');
+        if (bad.length === 0 || values['dry-run'] === true) return 0;
+        const kinds = bad.map((item) => (item.daysLeft === null ? item.domain : `${item.domain} (${item.daysLeft})`)).join(', ');
+        const sent = await sendOpsAlert({ code: 'domain_cert', count: bad.length, kinds }, new Date());
+        if (sent === 0) io.err('Сигнал дежурным не ушёл: нет получателей или отправка не удалась.');
+        return sent === 0 ? 1 : 0;
       }
       case 'settings:list': {
         const values = await readSettings(CONSOLE_FUNCTIONS.map((def) => def.code));

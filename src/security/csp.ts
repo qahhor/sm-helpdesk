@@ -173,6 +173,16 @@ export function edgeCacheOverride(pathname: string, search: string, headers: Hea
   return search !== '' || ROUTER_DATA_HEADERS.some((name) => headers.has(name)) ? 'no-store' : null;
 }
 
+/**
+ * Кеш Cloudflare на домене базы (план HDK3, Д7). Правила next.config.ts смотрят на адрес запроса, а короткий адрес домена
+ * под них не подходит, поэтому срок ставит прокси по внутренней странице. Набор тот же: страницы справки без поиска,
+ * файлов и Markdown, список релизов и релиз; строка запроса и данные маршрутизатора не кешируются.
+ */
+export function siteEdgeCache(page: string, search: string, headers: Headers): string {
+  const cached = new RegExp(`^/${LOCALE_PART}/(?:kb(?:/(?!search(?:/|$)|a/[^/]+/(?:files|markdown)(?:/|$)|a/[^/]+[.]md$).*)?|releases(?:/${releaseVersion})?)$`).test(page);
+  return cached && edgeCacheOverride(page, search, headers) === null ? EDGE_CACHE_PUBLIC : 'no-store';
+}
+
 export function staticHeaderRules(locales: readonly string[]): HeaderRule[] {
   if (!locales.every((locale) => /^[a-z]{2}$/.test(locale))) throw new Error('CSP: код языка из двух строчных букв');
   // Без точки после embed: адрес с расширением файла прокси не обрабатывает (matcher в src/proxy.ts), frame-ancestors

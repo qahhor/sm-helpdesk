@@ -161,6 +161,16 @@ const movedHere = async (found: ReaderMoved): Promise<ReaderMoved | null> => {
   return host.unknown ? null : { ...found, to: host.path(found.to) };
 };
 
+/**
+ * Можно ли Caddy выпустить или продлить сертификат на имя: да только для домена открытой базы не в архиве. Читает
+ * посетитель, поэтому закрытая и архивная база имени не получают. Состояние домена не важно: сертификат нужен до
+ * проверки "Работает".
+ */
+export async function domainMayHaveCertificate(name: string): Promise<boolean> {
+  const domain = baseHostOf(name, getEnv().HUB_DOMAIN);
+  return domain !== null && domain === name.toLowerCase() && (await publicSiteByHost(domain)) !== null;
+}
+
 /** Адреса сайта базы: на работающем домене короткие, иначе на портале. */
 function siteUrls(site: HelpSiteRow): { base: string; path: (path: string) => string } {
   const portal = getEnv().HUB_URL;

@@ -62,6 +62,25 @@
 
 Других правил "Cache Everything" для узла портала быть не должно.
 
+## Домены баз
+
+Своим доменам открытых баз (план HDK3, Д7; решение 0679) нужно второе правило: адреса на них короче, а `/ru` на портале это закрытая страница. Поэтому в условии обязательно стоит перечень узлов. Имя правила "Smartup Hub: домены баз знаний", остальные настройки как в пунктах 2-6 выше.
+
+```txt
+(http.host in {"docs.example.com"}
+ and http.request.uri.path matches "^/(ru|uz|en)(/((a|s)/[^/]+(/print)?|releases(/[0-9]{1,2}[.][0-9]{1,3}([.][0-9]{1,4})?)?))?$"
+ and not http.request.uri.path matches "[.]md$"
+ and http.request.uri.query eq ""
+ and not http.request.headers.truncated
+ and not has_key(http.request.headers, "rsc")
+ and not has_key(http.request.headers, "next-router-prefetch")
+ and not has_key(http.request.headers, "next-router-state-tree")
+ and not has_key(http.request.headers, "next-router-segment-prefetch")
+ and (http.request.method eq "GET" or http.request.method eq "HEAD" or http.request.method eq "PURGE"))
+```
+
+Новый домен добавляется в перечень узлов. Проверка: `cdn-probe.mjs` с ключом `--site`, памятка [base-domain.md](../runbooks/base-domain.md).
+
 ## Токен сброса
 
 Токен API с одним правом: Zone, Cache Purge, Purge, только для зоны портала. Значения в `.env.worker`: `CLOUDFLARE_ZONE_ID` (32 шестнадцатеричных знака, Overview зоны) и `CLOUDFLARE_PURGE_TOKEN`; затем `hubc up -d worker`. Портал (`web`) токена не получает. Исходящие запросы `worker` к `api.cloudflare.com` должны быть разрешены.

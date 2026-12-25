@@ -2,7 +2,7 @@ import 'server-only';
 import { searchText } from '@/db/search';
 import { and, desc, eq, gt, inArray, type SQL, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
-import { writeAudit } from '@/modules/hdc/api';
+import { emitEventTx, writeAudit } from '@/modules/hdc/api';
 import { blockSenderTx } from '@/modules/hdn/api/inbound';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import { HdtError } from '../error';
@@ -71,6 +71,10 @@ export async function bindTicketTx(actor: StaffActor, number: number, orgId: str
     // Сроки перед клиентом начинаются после привязки (веха C4, ТЗ 19.18, решение 85; миграция 0275).
     // Отметки нарушения, поставленные до привязки, снимаются: срок перед клиентом считается заново (проверка C4).
     await refreshSla(tx, ticket.ticketId, new Date(), { firstResponseBreachedOn: null, resolutionBreachedOn: null });
+    // P1 из "Неопознанных" стал обращением клиента: предустановленное правило сообщает дежурным (HDT2, Б14, часть 2). Событие
+    // помечено byRule: приоритет не менялся, правила администратора на него не срабатывают.
+    if (ticket.priority === 'p1')
+      await emitEventTx(tx, { orgId, ticketId: ticket.ticketId, kind: 'priority_changed', payload: { from: 'p1', to: 'p1' }, byRule: true });
     return { ticketId: ticket.ticketId, authorId: row.authorId, description: row.description, moduleId: row.moduleId };
   });
 }

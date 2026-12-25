@@ -108,6 +108,9 @@ export async function postStaffMessageTx(
       if (!ticket.assigneeId && ticket.status === 'new' && ownLine) await changeAssigneeTx(tx, actor, ticket, actor.userId, people.myName);
       const target: TicketStatus | null = input.waitForClient ? 'waiting_customer' : ticket.status === 'new' ? 'in_progress' : null;
       if (target && target !== ticket.status) await changeStatusTx(tx, actor, ticket, target);
+      // Обращение уже ждёт, а сотрудник задал новый вопрос: напоминание и автозакрытие считаются заново (HDT2, Б20). Момент
+      // ставит триггер базы, своё значение он не принимает (миграция 0626).
+      else if (target === 'waiting_customer') stageTicket(ticket, { waitingCustomerSince: sql`now()` });
       // Сотрудник ведёт разговор сам: помощник больше не отвечает поверх него (HDA1, часть Б, решение 0564).
       const aiStopped = ticket.aiState === 'active';
       if (aiStopped) stageTicket(ticket, staffRepliedPatch(new Date()));

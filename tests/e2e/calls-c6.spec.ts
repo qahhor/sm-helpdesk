@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
-import { e2eExtension } from './helpers/pbx';
-import { staffAccount, storageStateOf } from './helpers/staff';
+import { e2eExtension, e2ePbxAccount } from './helpers/pbx';
+import { acceptAndEnroll, createStaffInvitation, staffAccount, storageStateOf } from './helpers/staff';
 import { chooseImpact } from './helpers/tickets';
 
 // Веха C6, сценарий SC6 со стороны сотрудника (ТЗ 19.12, 19.14; CH-46, CH-47; решение 0271): у сотрудника, чей
@@ -81,4 +81,49 @@ test('SC6: карточка звонка у сотрудника, разбор �
   await expect(staff.locator('[data-call-row]')).toContainText('Итог добавлен');
   await expect(staff.locator('[data-call-row]')).not.toContainText('1110217');
   await staffContext.close();
+});
+
+test('карточка звонка: "Не клиент" спрашивает подтверждение, отмена ничего не меняет', async ({ page: staff }, info) => {
+  test.skip(info.project.name !== 'desktop', 'ширина телефона проверяется внутри');
+  test.setTimeout(120_000);
+  // Свой сотрудник и свой номер АТС: карточка поверх экрана не должна закрывать кнопки в соседних тестах.
+  const stamp = Date.now();
+  const email = `e2e-not-client-${stamp}@smartup.test`;
+  const token = createStaffInvitation({ email, name: 'Разбор звонков', role: 'agent_l1' });
+  await acceptAndEnroll(staff, { token, email, password: `not-client-${stamp}` });
+  const [user] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [email]);
+  await e2ePbxAccount();
+  await e2eExtension(user!.id, '288');
+  const uuid = `e2e-not-client-${stamp}`;
+  const outcome = async () => (await dbRows<{ outcome: string | null }>(`select outcome from hdh_calls where external_call_id = $1`, [uuid]))[0]!.outcome;
+
+  await staff.goto('/ru/agent/queues');
+  await dbRows(
+    `insert into hdh_calls (account_id, external_call_id, direction, client_number, extension, staff_user_id, status, started_on, answered_on, ended_on, duration_s)
+       select account_id, $1, 'in', '+998901110218', '288', $2, 'ended', now() - interval '60 seconds', now() - interval '50 seconds', now(), 50 from hdh_accounts where kind = 'pbx' and is_primary`,
+    [uuid, user!.id],
+  );
+  const card = staff.locator('[data-call-card]');
+  await expect(card).toContainText('Звонок завершён', { timeout: 20_000 });
+  const open = card.getByRole('button', { name: 'Не клиент' });
+  const dialog = staff.getByRole('dialog', { name: 'Не клиент' });
+
+  // Отмена и Esc: звонок не разобран, фокус возвращается к кнопке.
+  await open.click();
+  await expect(dialog).toContainText('его нельзя будет привязать к обращению');
+  await dialog.getByRole('button', { name: 'Отмена' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await staff.setViewportSize({ width: 375, height: 812 });
+  await open.click();
+  await expect(dialog.getByRole('button', { name: 'Подтвердить' })).toBeInViewport();
+  await staff.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+  expect(await outcome()).toBeNull();
+
+  await open.click();
+  await dialog.getByRole('button', { name: 'Подтвердить' }).click();
+  await expect(card).toHaveCount(0, { timeout: 20_000 });
+  expect(await outcome()).toBe('not_client');
 });

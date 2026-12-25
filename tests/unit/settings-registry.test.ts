@@ -25,7 +25,7 @@ function sources(dir: string): { path: string; tree: ts.SourceFile }[] {
     .map((path) => ({ path, text: readFileSync(path, 'utf8') }))
     // Разбирать все файлы долго: нужны вызовы чтения и записи и константы с кодами.
     .filter(({ text }) => /Setting(?:s|Tx)?\(|const [A-Z][A-Z0-9_]*(?:: [^=]+)? = (?:'[a-z0-9]+\.[a-z0-9_.]+'|\{|\[)/.test(text))
-    .map(({ path, text }) => ({ path, tree: ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true) }));
+    .map(({ path, text }) => ({ path, tree: ts.createSourceFile(path, text, ts.ScriptTarget.Latest) }));
 }
 
 /** Все строки вида "раздел.имя" внутри выражения. */
@@ -39,11 +39,13 @@ function codesIn(node: ts.Node): string[] {
   return found;
 }
 
-test('каждый код из вызовов чтения и записи настроек есть в реестре', () => {
+// Тест разбирает исходники всех модулей: на занятой машине это дольше обычных 5 секунд.
+test('каждый код из вызовов чтения и записи настроек есть в реестре', { timeout: 30_000 }, () => {
   const files = sources(SRC);
   const constants = new Map<string, Set<string>>();
   const links: [Set<string>, ts.Node][] = [];
-  for (const { tree } of files) {
+  const calls: { path: string; tree: ts.SourceFile; arg: ts.Expression }[] = [];
+  for (const { path, tree } of files) {
     const visit = (n: ts.Node) => {
       if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && /^[A-Z][A-Z0-9_]+$/.test(n.name.text) && n.initializer) {
         const own = constants.get(n.name.text) ?? new Set<string>();
@@ -51,6 +53,10 @@ test('каждый код из вызовов чтения и записи на�
         constants.set(n.name.text, own);
         // Таблица кодов из констант: { waitingReminderDays: WAITING_REMINDER_SETTING }.
         links.push([own, n.initializer]);
+      }
+      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && CALLS.has(n.expression.text)) {
+        const arg = n.arguments[n.expression.text.endsWith('Tx') ? 1 : 0];
+        if (arg && !PASS_THROUGH.includes(arg.getText(tree))) calls.push({ path, tree, arg });
       }
       ts.forEachChild(n, visit);
     };
@@ -65,29 +71,18 @@ test('каждый код из вызовов чтения и записи на�
   }
   const known = new Set(SETTINGS.map((def) => def.code));
   const missing: string[] = [];
-  let seen = 0;
-  for (const { path, tree } of files) {
-    const visit = (n: ts.Node) => {
-      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && CALLS.has(n.expression.text)) {
-        const arg = n.arguments[n.expression.text.endsWith('Tx') ? 1 : 0];
-        if (arg && !PASS_THROUGH.includes(arg.getText(tree))) {
-          const codes = new Set(codesIn(arg));
-          const names = (node: ts.Node) => {
-            // Константа из прописных букв; у AI_SETTINGS.enabled берутся все коды объекта: лишнее не мешает.
-            if (ts.isIdentifier(node) && /^[A-Z][A-Z0-9_]+$/.test(node.text)) for (const code of constants.get(node.text) ?? []) codes.add(code);
-            ts.forEachChild(node, names);
-          };
-          names(arg);
-          seen++;
-          if (codes.size === 0) missing.push(`${path.slice(SRC.length + 1)}: непонятный код ${arg.getText(tree)}`);
-          for (const code of codes) if (!known.has(code)) missing.push(`${path.slice(SRC.length + 1)}: ${code}`);
-        }
-      }
-      ts.forEachChild(n, visit);
+  for (const { path, tree, arg } of calls) {
+    const codes = new Set(codesIn(arg));
+    const names = (node: ts.Node) => {
+      // Константа из прописных букв; у AI_SETTINGS.enabled берутся все коды объекта: лишнее не мешает.
+      if (ts.isIdentifier(node) && /^[A-Z][A-Z0-9_]+$/.test(node.text)) for (const code of constants.get(node.text) ?? []) codes.add(code);
+      ts.forEachChild(node, names);
     };
-    visit(tree);
+    names(arg);
+    if (codes.size === 0) missing.push(`${path.slice(SRC.length + 1)}: непонятный код ${arg.getText(tree)}`);
+    for (const code of codes) if (!known.has(code)) missing.push(`${path.slice(SRC.length + 1)}: ${code}`);
   }
-  expect(seen).toBeGreaterThan(80);
+  expect(calls.length).toBeGreaterThan(80);
   expect(missing).toEqual([]);
 });
 

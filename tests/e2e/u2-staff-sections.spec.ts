@@ -15,7 +15,7 @@ test('главная настроек: группы разделов карто�
   await signInStaff(page, staffAccount('admin'));
   await page.goto('/ru/agent/settings');
   const overview = main(page).getByTestId('settings-overview');
-  for (const group of ['Команда', 'Обращения', 'Каналы', 'AI и знания']) await expect(overview.getByRole('heading', { level: 2, name: group })).toBeVisible();
+  for (const group of ['Команда', 'Обращения', 'Каналы', 'AI и знания', 'Портал']) await expect(overview.getByRole('heading', { level: 2, name: group })).toBeVisible();
   const card = overview.getByRole('link', { name: /^Теги/ });
   await expect(card).toContainText('цвета');
   await expect(main(page).getByTestId('settings-recent').or(main(page).getByText('Записей нет'))).toBeVisible();
@@ -39,7 +39,7 @@ test('главная настроек: группа, поиск по терми�
   const field = home.getByRole('searchbox', { name: 'Поиск по разделам настроек' });
   const group = home.getByLabel('Группа разделов');
   const results = home.getByTestId('settings-found');
-  await expect(home.getByTestId('settings-overview').getByRole('link')).toHaveCount(16);
+  await expect(home.getByTestId('settings-overview').getByRole('link')).toHaveCount(19);
   await group.selectOption('team');
   await expect(results.getByRole('link')).toHaveCount(3);
   await field.fill('SLA');
@@ -53,7 +53,7 @@ test('главная настроек: группа, поиск по терми�
   await expect(field).toHaveValue('синонимы');
   await home.getByRole('link', { name: 'Сбросить поиск' }).click();
   await expect(field).toHaveValue('');
-  await expect(home.getByTestId('settings-overview').getByRole('link')).toHaveCount(16);
+  await expect(home.getByTestId('settings-overview').getByRole('link')).toHaveCount(19);
 });
 
 test('главная настроек: длинный запрос без совпадений не растягивает экран телефона', async ({ page }) => {

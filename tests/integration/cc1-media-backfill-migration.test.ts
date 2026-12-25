@@ -9,7 +9,7 @@ import { seedTwoOrgs } from './isolation/fixture';
 
 // RDY1, P0-01а. Проверяем обновление заполненной БД штатной ролью hub_owner.
 // Суперпользователь теста только готовит примеры и независимо сверяет результат.
-async function migrateThrough(version: '0589' | '0591') {
+async function migrateThrough(version: '0589' | '0591' | '0621') {
   const dir = mkdtempSync(join(tmpdir(), 'hub-cc1-media-'));
   try {
     for (const name of readdirSync('drizzle')) {
@@ -42,6 +42,20 @@ async function protection() {
     from pg_class c left join pg_policy p on p.polrelid = c.oid
     where c.oid in ('public.hdt_contacts'::regclass, 'public.hdh_calls'::regclass)
     order by c.relname, p.polname`)).rows;
+}
+
+const SCOPE = 'hdh_calls_system_scope';
+const SCOPE_RULE = 'CASE WHEN (( SELECT app.system_scope() AS system_scope) IS NULL) THEN true ELSE (org_id = ( SELECT app.system_scope() AS system_scope)) END';
+
+/** Права и политики после полного обновления: прежние без изменений и ровно одна новая, ограничивающая, из 0622 (решение 0671). */
+async function expectProtection(before: Awaited<ReturnType<typeof protection>>) {
+  const now = await protection();
+  expect(now.filter((row) => row.polname !== SCOPE)).toEqual(before);
+  const { rows } = await pools.root.query(
+    `select polrelid::regclass::text as rel, polcmd, polpermissive, polroles::regrole[]::text as roles,
+       btrim(regexp_replace(pg_get_expr(polqual, polrelid), '\\s+', ' ', 'g')) as q, btrim(regexp_replace(pg_get_expr(polwithcheck, polrelid), '\\s+', ' ', 'g')) as c
+     from pg_policy where polname = $1`, [SCOPE]);
+  expect(rows).toEqual([{ rel: 'hdh_calls', polcmd: '*', polpermissive: false, roles: '{hub_app}', q: SCOPE_RULE, c: SCOPE_RULE }]);
 }
 
 async function state() {
@@ -89,7 +103,7 @@ test('CC1.36. Обновление с 0589 сохраняет прежние з�
   const at0591 = await flags(calls);
   const access = await protection();
   await migrate();
-  expect(await protection()).toEqual(access);
+  await expectProtection(access);
   expect(await flags(calls), `После 0591: ${JSON.stringify(at0591)}`).toEqual({
     А1: true, А2: true, А3: false, А4: false, Б1: true, Б2: false,
   });
@@ -158,13 +172,13 @@ test('RDY1. Конфликт и ошибка журнала откатывают
     await pools.root.query('alter table migrations.applied drop constraint test_no_0592');
   }
   expect(await state()).toEqual(before);
-  await migrate();
+  // До 0622: ограничивающая политика на звонках появляется там, а 0592 с такими политиками работать отказывается.
+  await migrateThrough('0621');
   const after = await state();
   expect(after.protection).toEqual(before.protection);
   expect(after.contacts).toEqual(before.contacts);
   expect(after.applied).toBe(1);
   expect(await flags(calls)).toEqual({ old: true, already: true, unrelated: false });
-  expect((await migrate()).applied).toBe(0);
   // Отдельно исполняем сам SQL, а не только повторяем проверку журнала.
   const client = await pools.owner.connect();
   const counts: string[] = [];
@@ -186,4 +200,9 @@ test('RDY1. Конфликт и ошибка журнала откатывают
   }
   expect(counts).toEqual(['RDY1 0592 expected=2 blocked=2 changed=0 remaining=0']);
   expect(await state()).toEqual(after);
+  await migrate();
+  await expectProtection(before.protection);
+  expect((await state()).contacts).toEqual(before.contacts);
+  expect(await flags(calls)).toEqual({ old: true, already: true, unrelated: false });
+  expect((await migrate()).applied).toBe(0);
 });

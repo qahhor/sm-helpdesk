@@ -36,6 +36,18 @@ function take(map, name) {
 }
 
 /**
+ * Значение, где ссылка на переменную слоя 3 заменена её числом: письмо переменных CSS не понимает.
+ * @param {Map<string, string>} map
+ * @param {string} name
+ * @param {Map<string, string>} theme
+ */
+function takeResolved(map, name, theme) {
+  const value = take(map, name);
+  const link = /^var\((--[a-z0-9-]+)\)$/.exec(value)?.[1];
+  return link ? take(theme, link) : value;
+}
+
+/**
  * @param {string} css текст src/ui/tokens.css
  */
 export function buildMailTokens(css) {
@@ -66,7 +78,7 @@ export function buildMailTokens(css) {
       size: take(client, '--text-base'),
       lineHeight: take(theme, '--text-base--line-height'),
     },
-    control: { height: take(client, '--spacing-control') },
+    control: { height: takeResolved(client, '--spacing-control', theme) },
     // Шкала отступов Tailwind по умолчанию (0,25rem): её используют экраны портала, своей шкалы в tokens.css нет.
     space: { 1: '4px', 2: '8px', 3: '12px', 4: '16px', 6: '24px', 8: '32px' },
     // Ширина письма, высота логотипа и толщина черты: обычные для почтовых программ значения, в портале их нет.

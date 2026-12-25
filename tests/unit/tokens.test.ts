@@ -20,11 +20,12 @@ test('размеры из раздела 8.11 ТЗ', () => {
     '--spacing-row: 48px',
     '--spacing-control: 40px',
     '--spacing-field: 46px',
+    '--spacing-target: 44px',
     '--radius-card: 14px',
     '--radius-control: 10px',
   ])
     expect(css).toContain(line);
-  expect(css).toMatch(/\[data-zone="client"\]\s*\{[^}]*--spacing-control:\s*44px[^}]*--text-base:\s*16px/);
+  expect(css).toMatch(/\[data-zone="client"\]\s*\{[^}]*--spacing-control:\s*var\(--spacing-target\)[^}]*--text-base:\s*16px/);
 });
 
 test('точки перелома совпадают с поставкой Smartup Web', () => {

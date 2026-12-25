@@ -358,6 +358,8 @@
   --spacing-control: 40px;
   --spacing-control-small: 36px;
   --spacing-field: 46px;
+  /* Наименьшая цель нажатия пальцем (smartup-tokens.scss, "44px minimum touch target on phones"; ТЗ 8.11) */
+  --spacing-target: 44px;
   --spacing-action-bar: 64px;
   /* Наибольшая высота нижнего листа */
   --spacing-sheet: 85dvh;
@@ -527,8 +529,8 @@
 /* Кабинет клиента: сначала телефон. Крупнее текст и цель нажатия не меньше 44 px у кнопок всех размеров
    (аудит 08.12.2026, Н-09). Шкала заголовков на шаг крупнее рабочего места. */
 [data-zone="client"] {
-  --spacing-control: 44px;
-  --spacing-control-small: 44px;
+  --spacing-control: var(--spacing-target);
+  --spacing-control-small: var(--spacing-target);
   --text-base: 16px;
   --text-page-title: 24px;
   --text-section-title: 18px;
@@ -541,8 +543,8 @@
    и полей всех размеров, как у клиента. От 1024 px размеры рабочего места прежние. */
 [data-zone="agent"] {
   @variant max-laptop {
-    --spacing-control: 44px;
-    --spacing-control-small: 44px;
+    --spacing-control: var(--spacing-target);
+    --spacing-control-small: var(--spacing-target);
   }
 }
 
@@ -557,8 +559,8 @@
    Когда страница целиком в зоне клиента, они получают те же размеры. */
 body:has(> [data-zone="client"]) > [data-radix-popper-content-wrapper],
 body:has(> [data-zone="client"]) > [role="dialog"] {
-  --spacing-control: 44px;
-  --spacing-control-small: 44px;
+  --spacing-control: var(--spacing-target);
+  --spacing-control-small: var(--spacing-target);
   --text-base: 16px;
   --text-page-title: 24px;
   --text-section-title: 18px;

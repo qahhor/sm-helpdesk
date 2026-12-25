@@ -20,6 +20,12 @@ test('mail-tokens.json совпадает с tokens.css', () => {
   expect(tokens.radius.card).toBe('14px');
 });
 
+test('в письмо попадают числа, а не ссылки на переменные CSS: почтовые программы их не понимают', () => {
+  expect(buildMailTokens(css).control.height).toBe('44px');
+  expect(json).not.toContain('var(');
+  expect(() => buildMailTokens(css.replace('--spacing-target: 44px;', ''))).toThrow('--spacing-target');
+});
+
 test('расхождение mail-tokens.json ломает проверку', () => {
   const changed = JSON.parse(json);
   changed.color.primary = '#000000';

@@ -391,6 +391,8 @@ export const kbSpaces = pgTable('hdk_spaces', {
   reviewPeriodDays: integer('review_period_days').default(180),
   /** План HDK3, часть В (миграция 0616): help (статьи) или api (методы публикуются из спецификации). */
   kind: text('kind').$type<SpaceKind>().notNull().default('help'),
+  /** План HDK3, Ж2 (миграция 0624): когда база ушла в архив; пусто: действует. */
+  archivedOn: timestamp('archived_on', { withTimezone: true }),
 });
 
 /** Название и описание пространства на языке. */

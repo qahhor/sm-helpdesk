@@ -29,10 +29,10 @@ export async function redirectsTx(tx: Tx, input: { q?: string; locale: Locale; a
   if (input.after) where.push(sql`(r.created_on, r.redirect_id) < (${cursorTime(input.after)}, ${input.after.key}::uuid)`);
   const found = await tx.execute<{ redirect_id: string; from_path: string; to_path: string | null; number: string | null; title: string | null; opens: boolean; hits: string; created_on: Date; micros: string }>(sql`
     select r.redirect_id, r.from_path, r.to_path, a.number, t.title, r.hits, r.created_on, ${microsOf(sql`r.created_on`)} as micros,
-           case when r.to_article_id is not null then exists (select 1 from hdk_published p where p.article_id = r.to_article_id and p.audience = 'public'
+           case when r.to_article_id is not null then exists (select 1 from hdk_published p where p.article_id = r.to_article_id and p.audience = 'public' and p.space_id <> all ((select app.kb_archived_spaces())::uuid[])
                                                                 and p.type in (${sql.join(READER_TYPES.map((type) => sql`${type}`), sql`, `)}))
                 when r.to_path ~ '^/kb/s/[0-9]{1,12}(-|$)' then exists (select 1 from hdk_sections s join hdk_spaces b on b.space_id = s.space_id
-                                                                where s.number = substring(r.to_path from '^/kb/s/([0-9]+)')::bigint and b.max_audience = 'public')
+                                                                where s.number = substring(r.to_path from '^/kb/s/([0-9]+)')::bigint and b.max_audience = 'public' and b.archived_on is null)
                 else true end as opens
       from hdk_redirects r
       left join hdk_articles a on a.article_id = r.to_article_id

@@ -151,8 +151,9 @@ export async function dueVersionsTx(tx: Tx, now: Date, limit: number): Promise<D
     .select({ versionId: kbArticleVersions.versionId, articleNumber: kbArticles.number, locale: kbArticleVersions.locale })
     .from(kbArticleVersions)
     .innerJoin(kbArticles, eq(kbArticles.articleId, kbArticleVersions.articleId))
+    // База в архиве (план HDK3, Ж2): публикация по дате ждёт возврата базы.
     // Статья в архиве по дате не возвращается (Б1, решение 0513): архив отменяет расписание, старые строки пропускаются.
-    .where(and(eq(kbArticleVersions.state, 'scheduled'), ne(kbArticles.status, 'archived'), sql`${kbArticleVersions.scheduledAt} <= ${now.toISOString()}::timestamptz`))
+    .where(and(eq(kbArticleVersions.state, 'scheduled'), ne(kbArticles.status, 'archived'), sql`${kbArticles.spaceId} <> all ((select app.kb_archived_spaces())::uuid[])`, sql`${kbArticleVersions.scheduledAt} <= ${now.toISOString()}::timestamptz`))
     .orderBy(kbArticleVersions.scheduledAt)
     .limit(limit);
 }

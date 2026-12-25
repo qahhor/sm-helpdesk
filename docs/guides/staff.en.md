@@ -155,6 +155,8 @@ In the command palette you can type a request number and open it at once.
 
 **Old addresses.** If an old help link does not open, a portal administrator adds it in the knowledge base settings, on the "Old addresses" tab: the old link and the number of the article it should lead to. The tab also shows how many times the address was used and marks pages closed to visitors.
 
+**Archiving a base.** When a knowledge base is no longer needed, a portal administrator opens its card in the knowledge base settings and archives it. Its articles, site and search close for clients, visitors and staff; the base manager still sees it with an "Archived" mark. Restoring the base opens everything as it was. The default bases (Help, For clients, Internal) cannot be archived.
+
 **A typo in a published release.** Open the release and use "Correct text". Enter the reason and correct the title, the introduction or an item. Emails are not sent again. The version, the date and the audience do not change.
 
 **Releases.** Product owners and admins can search by version, text, task reference or SUP number. Filter by state, audience, module and change type. The back link preserves these filters.

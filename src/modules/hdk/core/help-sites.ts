@@ -1,5 +1,5 @@
 import 'server-only';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { SiteDomainStatus, SiteFooterLink, SiteHomeBlock } from '../pref';
 import { type HelpSiteAccent, kbHelpSites, kbSpaces } from '../schema';
@@ -19,9 +19,9 @@ export const activeDomain = (site: Pick<HelpSiteRow, 'domain' | 'domainStatus'>)
 const siteColumns = { siteId: kbHelpSites.siteId, spaceId: kbHelpSites.spaceId, spaceCode: kbSpaces.code, code: kbHelpSites.code, accent: kbHelpSites.accent,
   domain: kbHelpSites.domain, domainStatus: kbHelpSites.domainStatus, domainCheckedOn: kbHelpSites.domainCheckedOn, homeBlocks: kbHelpSites.homeBlocks, footerLinks: kbHelpSites.footerLinks };
 
-/** Видимые актору справки по порядку пространств. */
-export async function helpSitesTx(tx: Tx): Promise<HelpSiteRow[]> {
-  return tx.select(siteColumns).from(kbHelpSites).innerJoin(kbSpaces, eq(kbSpaces.spaceId, kbHelpSites.spaceId)).orderBy(asc(kbSpaces.position), asc(kbHelpSites.code));
+/** Видимые актору справки по порядку пространств. live: без баз в архиве, для системы (политики архива её не ограничивают). */
+export async function helpSitesTx(tx: Tx, opts: { live?: boolean } = {}): Promise<HelpSiteRow[]> {
+  return tx.select(siteColumns).from(kbHelpSites).innerJoin(kbSpaces, eq(kbSpaces.spaceId, kbHelpSites.spaceId)).where(opts.live ? isNull(kbSpaces.archivedOn) : undefined).orderBy(asc(kbSpaces.position), asc(kbHelpSites.code));
 }
 
 /** Справка по адресу, если она видна актору. */
@@ -47,9 +47,9 @@ export async function helpSiteOfSpaceCodeTx(tx: Tx, spaceCode: string): Promise<
   return row ?? null;
 }
 
-/** Справка по идентификатору (профиль чата сайта читает система). */
+/** Справка по идентификатору (профиль чата сайта читает система). Базы в архиве нет: система политик архива не проходит. */
 export async function helpSiteByIdTx(tx: Tx, siteId: string): Promise<HelpSiteRow | null> {
-  const [row] = await tx.select(siteColumns).from(kbHelpSites).innerJoin(kbSpaces, eq(kbSpaces.spaceId, kbHelpSites.spaceId)).where(eq(kbHelpSites.siteId, siteId)).limit(1);
+  const [row] = await tx.select(siteColumns).from(kbHelpSites).innerJoin(kbSpaces, eq(kbSpaces.spaceId, kbHelpSites.spaceId)).where(and(eq(kbHelpSites.siteId, siteId), isNull(kbSpaces.archivedOn))).limit(1);
   return row ?? null;
 }
 

@@ -31,6 +31,9 @@ export const HDK_AUDIT_ACTIONS = [
   // разделам модулей, перенос решения в другое пространство или раздел.
   'kb.space_created',
   'kb.space_updated',
+  // База ушла в архив и вернулась (план HDK3, Ж2; решение 0677): код и число статей.
+  'kb.space_archived',
+  'kb.space_restored',
   'kb.level_changed',
   'kb.member_changed',
   'kb.section_saved',

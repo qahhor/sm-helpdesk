@@ -25,6 +25,8 @@ export type SpaceRow = {
   reviewPeriodDays: number | null;
   /** План HDK3, часть В (миграция 0616). */
   kind: SpaceKind;
+  /** План HDK3, Ж2 (миграция 0624): когда база ушла в архив. */
+  archivedOn: Date | null;
 };
 
 const spaceColumns = {
@@ -37,6 +39,7 @@ const spaceColumns = {
   aiVisible: kbSpaces.aiVisible,
   reviewPeriodDays: kbSpaces.reviewPeriodDays,
   kind: kbSpaces.kind,
+  archivedOn: kbSpaces.archivedOn,
 };
 
 /** Пространство по коду, если оно видно актору. lock: строка блокируется до конца транзакции (прежнее значение для журнала). */
@@ -431,6 +434,17 @@ export async function shiftArticleTx(tx: Tx, section: { spaceId: string; section
     if (row.position !== position) await tx.update(kbArticles).set({ sectionPosition: position }).where(eq(kbArticles.articleId, row.articleId));
   }
   return moved.place;
+}
+
+/** Архив базы (дата) или возврат (null). Кто может, решает триггер базы t_hdk_spaces_archive_guard. */
+export async function setSpaceArchivedTx(tx: Tx, spaceId: string, archived: boolean): Promise<void> {
+  await tx.update(kbSpaces).set({ archivedOn: archived ? sql`now()` : null }).where(eq(kbSpaces.spaceId, spaceId));
+}
+
+/** Действующие статьи базы: столько перестанут открываться читателям. */
+export async function activeArticlesTx(tx: Tx, spaceId: string): Promise<number> {
+  const rows = await tx.execute<{ n: number }>(sql`select count(*)::int as n from hdk_articles where space_id = ${spaceId}::uuid and status = 'active'`);
+  return Number(rows.rows[0]?.n ?? 0);
 }
 
 export async function deleteSectionTx(tx: Tx, sectionId: string): Promise<boolean> {

@@ -11,6 +11,7 @@ import { saveTag, setArticleTags } from '@/modules/hdk/api/tags';
 import * as publicApi from '@/modules/hdk/api/public';
 import * as readerApi from '@/modules/hdk/api/reader';
 import { KB_LEAK_PATHS, LEAK_SITE, LEAK_SITE_PATHS, type LeakPath, type LeakProbe, type LeakReader, leakRedirectPaths, setLeakEmbedServer } from '../helpers/kb-leak-paths';
+import { rootWithoutTriggers } from './helpers/agent';
 import { staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { seedTwoOrgs, type Fixture } from './isolation/fixture';
@@ -156,6 +157,34 @@ test('every path returns the phrase of an article open to the reader', async () 
       else expect(has(out, kind), `${label}: ${out.slice(0, 200)}`).toBe(true);
     }
   }
+});
+
+// План HDK3, Ж2 (решение 0677): архив базы. Открытая статья лежит в отдельной базе со своим сайтом; после архива ни один путь
+// реестра не отдаёт её фразу, в том числе ответ из кеша и файл, запрошенный до архива. После возврата пути снова её отдают.
+test('an archived base disappears from every path and comes back after restoring', async () => {
+  const { articleId, sectionNumber } = probes.public;
+  await pools.root.query(`delete from hdk_releases`);
+  await pools.root.query(`insert into hdk_spaces (code, max_audience, approval_policy, position) values ('dilery', 'public', '{"steps":1,"self_publish":false}', 40)`);
+  await pools.root.query(`insert into hdk_space_translations (space_id, locale, name) select space_id, 'ru', 'Дилеры' from hdk_spaces where code = 'dilery'`);
+  await pools.root.query(`insert into hdk_help_sites (space_id, code) select space_id, $1 from hdk_spaces where code = 'dilery'`, [LEAK_SITE]);
+  const target = `(select space_id from hdk_spaces where code = 'dilery')`;
+  for (const [table, key] of [['hdk_articles', 'article_id'], ['hdk_published', 'article_id'], ['hdk_search_documents', 'ref_id']] as const)
+    await rootWithoutTriggers(`update ${table} set space_id = ${target} where ${key} = $1`, [articleId]);
+  await rootWithoutTriggers(`update hdk_sections set space_id = ${target} where number = $1`, [sectionNumber]);
+  const open = async () => {
+    await pools.root.query(`delete from hdc_rate_limits`);
+    const found = new Set<string>();
+    for (const path of KB_LEAK_PATHS) if (has(await path.fetch(path.zone === 'public' ? VISITOR : client, 'ru', probes.public), 'public')) found.add(path.name);
+    return found;
+  };
+  const before = await open();
+  // Контроль: до архива фразу отдаёт большинство путей (релизы удалены, файлы и адреса разделов фразы не содержат).
+  expect(before.size).toBeGreaterThan(40);
+  await pools.root.query(`update hdk_spaces set archived_on = now() where code = 'dilery'`);
+  expect([...(await open())]).toEqual([]);
+  for (const path of KB_LEAK_PATHS.filter((row) => FILE.has(row.name))) expect((await path.fetch(path.zone === 'public' ? VISITOR : client, 'ru', probes.public)).startsWith('200\n'), path.name).toBe(false);
+  await pools.root.query(`update hdk_spaces set archived_on = null where code = 'dilery'`);
+  expect([...(await open())].sort()).toEqual([...before].sort());
 });
 
 test('every read function of the public and help api has a row in the registry', () => {

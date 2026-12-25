@@ -4455,7 +4455,9 @@
             "site_domain_checked": "Knowledge site domain checked",
             "release_text_corrected": "Published release text corrected",
             "redirect_added": "Old help address added",
-            "redirect_deleted": "Old help address deleted"
+            "redirect_deleted": "Old help address deleted",
+            "space_archived": "Knowledge base archived",
+            "space_restored": "Knowledge base restored from the archive"
           },
           "channel": {
             "account_created": "Channel connected",
@@ -12175,7 +12177,9 @@
           "sectionSaved": "The section is saved.",
           "sectionMoved": "The section is moved.",
           "sectionDeleted": "The section is deleted.",
-          "articleMoved": "The article is moved."
+          "articleMoved": "The article is moved.",
+          "spaceArchived": "The knowledge base has been archived.",
+          "spaceRestored": "The knowledge base has been restored."
         },
         "errors": {
           "stale_session": "Sign in again to make this change.",
@@ -12322,6 +12326,17 @@
             "invalid_input": "Check the domain: a subdomain without https, a port or a path.",
             "conflict": "The domain changed during the check. Check again."
           }
+        },
+        "archive": {
+          "title": "Archive",
+          "label": "Archived",
+          "state": "The knowledge base has been archived since {date}. Only a portal administrator and its manager see it.",
+          "hint": "The knowledge base, its articles, site and search will stop opening for clients, visitors, Tez and staff. Articles and history are kept, and the base can be restored.",
+          "restoreHint": "After restoring, everything opens for the same readers again. Articles do not need to be published again.",
+          "submit": "Archive",
+          "question": "{count, plural, =0 {Archive the knowledge base? It has no articles.} one {Archive the knowledge base? # article will stop opening.} other {Archive the knowledge base? # articles will stop opening.}}",
+          "confirm": "Yes, archive",
+          "restore": "Restore"
         }
       },
       "tasks": {

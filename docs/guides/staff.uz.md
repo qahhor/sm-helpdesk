@@ -157,6 +157,8 @@ Buyruqlar palitrasida murojaat raqamini yozib, uni darhol oçiş mumkin.
 
 **Eski manzillar.** Ma'lumotnomaning eski havolasi oçilmasa, portal administratori uni bilimlar bazasi sozlamalaridagi "Eski manzillar" bõlimida qõşadi: eski havolani va u olib borişi kerak bõlgan maqola raqamini kiritadi. Şu yerda manzil bõyiça neça marta õtilgani va sahifa mehmonlarga yopiq bõlsa, belgi kõrinadi.
 
+**Baza arxivi.** Bilimlar bazasi endi kerak bõlmasa, portal administratori bilimlar bazasi sozlamalarida uning kartasini oçib, arxivga oladi. Bazaning maqolalari, sayti va qidiruvi mijozlar, mehmonlar va xodimlar uçun yopiladi, baza boşqaruvçisi uni arxiv belgisi bilan kõradi. Baza qaytarilsa, hammasi avvalgidek oçiladi. Standart bazalar (ma'lumotnoma, mijozlar uçun, içki) arxivga olinmaydi.
+
 **E'lon qilingan relizdagi xato.** Relizni oçing va "Matnni tuzatiş" tugmasini bosing. Sababni yozing, sarlavha, kiriş matni yoki bandni tuzating. Xatlar qayta yuborilmaydi. Versiya, sana va auditoriya õzgarmaydi.
 
 **Relizlar.** Mahsulot egasi va administrator versiya, matn, vazifa yoki SUP raqami bõyiça qidiradi. Holat, auditoriya, modul va õzgariş turini tanlang. Rõyxatga qaytganda filtrlar saqlanadi.

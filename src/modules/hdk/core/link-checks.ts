@@ -132,13 +132,13 @@ export async function saveLinkResultsTx(tx: Tx, version: Pick<VersionForCheck, '
 /**
  * Опубликованные версии для ночного обхода: дольше всего не обходившиеся первыми (никогда не обходившиеся раньше всех),
  * затем по времени публикации. Время обхода это отметка hdk_link_sweeps (пишется и при нуле ссылок, решение 0244,
- * B-I3) или последний итог ссылки версии (проверка по кнопке), что позже. Только действующие статьи.
+ * B-I3) или последний итог ссылки версии (проверка по кнопке), что позже. Только действующие статьи баз вне архива.
  */
 export async function nightlyVersionsTx(tx: Tx, limit: number): Promise<string[]> {
   const rows = await tx.execute<{ version_id: string }>(sql`
     select p.version_id::text
       from hdk_published p
-      join hdk_articles a on a.article_id = p.article_id and a.status = 'active'
+      join hdk_articles a on a.article_id = p.article_id and a.status = 'active' and a.space_id <> all ((select app.kb_archived_spaces())::uuid[])
       left join hdk_link_sweeps s on s.version_id = p.version_id
       left join lateral (select max(c.checked_on) as last from hdk_link_checks c where c.version_id = p.version_id) c on true
      order by greatest(s.swept_on, c.last) asc nulls first, p.published_on asc, p.version_id

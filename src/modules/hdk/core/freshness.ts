@@ -60,6 +60,8 @@ export async function markNeedsReviewTx(
   const codes = input.moduleIds ? [...(await moduleCodesTx(tx, input.moduleIds)).values()] : [];
   const scope = [
     eq(kbArticles.status, 'active'),
+    // База в архиве (план HDK3, Ж2): её статьи никого не беспокоят до возврата.
+    sql`${kbArticles.spaceId} <> all ((select app.kb_archived_spaces())::uuid[])`,
     isNull(kbArticles.needsReviewReason),
     sql`exists (select 1 from hdk_published p where p.article_id = ${kbArticles.articleId})`,
       input.moduleIds ? or(
@@ -135,7 +137,7 @@ export async function freshnessSweepTx(tx: Tx, now: Date, calendar: WorkDays): P
   const escalated = await tx
     .update(kbArticles)
     .set({ reviewEscalatedOn: sql`now()` })
-    .where(and(eq(kbArticles.status, 'active'), isNotNull(kbArticles.needsReviewReason), isNull(kbArticles.reviewEscalatedOn), sql`${kbArticles.needsReviewSince} <= ${stale.toISOString()}::timestamptz`))
+    .where(and(eq(kbArticles.status, 'active'), sql`${kbArticles.spaceId} <> all ((select app.kb_archived_spaces())::uuid[])`, isNotNull(kbArticles.needsReviewReason), isNull(kbArticles.reviewEscalatedOn), sql`${kbArticles.needsReviewSince} <= ${stale.toISOString()}::timestamptz`))
     .returning({ articleId: kbArticles.articleId, number: kbArticles.number, spaceId: kbArticles.spaceId, reason: kbArticles.needsReviewReason });
   for (const row of escalated) {
     await writeAudit(tx, { action: 'kb.verify_escalated', objectType: 'solution', objectId: row.articleId, diff: { number: row.number, reason: row.reason } });
@@ -147,7 +149,7 @@ export async function freshnessSweepTx(tx: Tx, now: Date, calendar: WorkDays): P
     .from(kbReviews)
     .innerJoin(kbArticles, eq(kbArticles.articleId, kbReviews.articleId))
     .innerJoin(kbArticleVersions, eq(kbArticleVersions.versionId, kbReviews.versionId))
-    .where(and(eq(kbReviews.kind, 'follow_up'), eq(kbReviews.state, 'requested'), sql`${kbReviews.createdOn} > ${new Date(now.getTime() - 60 * 24 * 60 * 60_000).toISOString()}::timestamptz`));
+    .where(and(eq(kbReviews.kind, 'follow_up'), eq(kbReviews.state, 'requested'), sql`${kbArticles.spaceId} <> all ((select app.kb_archived_spaces())::uuid[])`, sql`${kbReviews.createdOn} > ${new Date(now.getTime() - 60 * 24 * 60 * 60_000).toISOString()}::timestamptz`));
   let reminded = 0;
   for (const row of followUps) {
     if (followUpDueDate(row.createdOn, FOLLOW_UP_WORKING_DAYS, calendar) !== today) continue;

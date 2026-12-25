@@ -17,6 +17,7 @@ import { SectionNav } from '@/ui/components/SectionNav';
 import { kbSectionNav } from '../section-nav';
 import { spaceName } from './names';
 import { Table, THead, Th, Tr, Td } from '@/ui/components/DataTable';
+import { StatusLabel } from '@/ui/components/StatusLabel';
 
 export const generateMetadata = localizedTitle('agent.kb.spaces.title');
 
@@ -78,6 +79,7 @@ export default async function KbSpacesPage({ searchParams }: { searchParams: Pro
                       <Link href={`/agent/kb/spaces/${space.code}`} className="break-words font-semibold text-link underline-offset-2 hover:underline">
                         {spaceName(space.names, locale, space.code)}
                       </Link>
+                      {space.archivedOn && <StatusLabel tone="gray" className="ms-2">{k('archive.label')}</StatusLabel>}
                     </th>
                     <Td className="font-mono">{space.code}</Td>
                     <Td>{k(`audiences.${space.maxAudience}`)}</Td>

@@ -4455,7 +4455,9 @@
             "site_domain_checked": "Bilimlar bazasi sayti domeni tekşirildi",
             "release_text_corrected": "E'lon qilingan reliz matni tuzatildi",
             "redirect_added": "Ma'lumotnomaning eski manzili qõşildi",
-            "redirect_deleted": "Ma'lumotnomaning eski manzili õçirildi"
+            "redirect_deleted": "Ma'lumotnomaning eski manzili õçirildi",
+            "space_archived": "Bilimlar bazasi arxivga olindi",
+            "space_restored": "Bilimlar bazasi arxivdan qaytarildi"
           },
           "channel": {
             "account_created": "Kanal ulandi",
@@ -12175,7 +12177,9 @@
           "sectionSaved": "Bõlim saqlandi.",
           "sectionMoved": "Bõlim kõçirildi.",
           "sectionDeleted": "Bõlim õçirildi.",
-          "articleMoved": "Maqola kõçirildi."
+          "articleMoved": "Maqola kõçirildi.",
+          "spaceArchived": "Baza arxivga olindi.",
+          "spaceRestored": "Baza qaytarildi."
         },
         "errors": {
           "stale_session": "Bu õzgariş uçun qayta kiring.",
@@ -12322,6 +12326,17 @@
             "invalid_input": "Domenni tekşiring: https, port va yõlsiz subdomen kerak.",
             "conflict": "Tekşiruv paytida domen almaştirildi. Yana tekşiring."
           }
+        },
+        "archive": {
+          "title": "Baza arxivi",
+          "label": "Arxivda",
+          "state": "Baza {date} sanasidan arxivda. Uni faqat portal administratori va boşqaruvçi kõradi.",
+          "hint": "Baza, uning maqolalari, sayti va undagi qidiruv mijozlar, mehmonlar, Tez va xodimlarga oçilmay qoladi. Maqolalar va tarix saqlanadi, bazani qaytariş mumkin.",
+          "restoreHint": "Qaytarilgaç, hammasi avvalgi õquvçilarga oçiladi, maqolalarni qayta e'lon qiliş şart emas.",
+          "submit": "Arxivga",
+          "question": "{count, plural, =0 {Baza arxivga olinsinmi? Unda maqola yõq.} other {Baza arxivga olinsinmi? # ta maqola oçilmay qoladi.}}",
+          "confirm": "Ha, arxivga",
+          "restore": "Bazani qaytariş"
         }
       },
       "tasks": {

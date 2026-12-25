@@ -16,7 +16,7 @@ import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { saveSpaceAction } from '../actions';
+import { saveSpaceAction, setSpaceArchivedAction } from '../actions';
 import { spaceName } from '../names';
 import { DomainForm } from './DomainForm';
 import { HelpSiteForm } from './HelpSiteForm';
@@ -26,6 +26,9 @@ import { RefocusMoved } from '../../_flow/RefocusMoved';
 import { SectionsTree } from './SectionsTree';
 import { SectionTitle } from '@/ui/components/typography';
 import { DisclosureSummary } from '@/ui/components/DisclosureSummary';
+import { can } from '@/modules/hdc/api';
+import { ConfirmSubmit } from '@/ui/components/ConfirmSubmit';
+import { getDates } from '@/i18n/dates';
 
 export const generateMetadata = localizedTitle('agent.kb.spaces.title');
 
@@ -38,7 +41,7 @@ const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'invalid_
 /** Части страницы, где стоит итог действия (at в адресе, проверка K0, F1); без at итог вверху страницы. */
 const AREAS = ['levels', 'members', 'sections'] as const;
 type Area = (typeof AREAS)[number] | 'top';
-const DONE = new Set(['spaceCreated', 'spaceSaved', 'levelSaved', 'memberSaved', 'sectionSaved', 'sectionMoved', 'sectionDeleted']);
+const DONE = new Set(['spaceCreated', 'spaceSaved', 'spaceArchived', 'spaceRestored', 'levelSaved', 'memberSaved', 'sectionSaved', 'sectionMoved', 'sectionDeleted']);
 const STAFF_AUDIENCES = ['internal', 'clients'] as const;
 const OPEN_AUDIENCES = ['internal', 'clients', 'public'] as const;
 
@@ -50,6 +53,7 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
   if (!detail || detail.level < KB_LEVEL_MAX) notFound();
   const t = await getTranslations('agent');
   const k = await getTranslations('agent.kb.spaces');
+  const d = await getDates();
   const page = await getLocale();
   const locale: Locale = isLocale(page) ? page : 'ru';
   const { done, error, at: atParam, moved, by, policy, site: siteResult, domain: domainResult } = await searchParams;
@@ -97,6 +101,7 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
       />
       <div className="flex flex-col gap-6" data-testid="kb-space" data-space={detail.code}>
         {noticeAt('top')}
+        {detail.archivedOn && <Alert tone="info" live={false}>{k('archive.state', { date: d.date(detail.archivedOn) })}</Alert>}
         <p className="text-sm text-secondary-foreground">{k('reauthNote')}</p>
 
         <section aria-labelledby="space-settings" className="flex scroll-mt-header flex-col gap-3">
@@ -180,6 +185,19 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
             <RefocusMoved key={noticeKey} row={movedSection} action={by ?? ''} dropParams={['done', 'at', 'moved', 'by']} />
           </>
         ) : noticeAt('sections')} />
+        {!isDefault && can(staff, 'settings.manage') && (
+          <section aria-labelledby="space-archive" className="flex flex-col gap-3" data-testid="space-archive">
+            <SectionTitle id="space-archive">{k('archive.title')}</SectionTitle>
+            <p className="max-w-prose text-sm text-secondary-foreground">{k(detail.archivedOn ? 'archive.restoreHint' : 'archive.hint')}</p>
+            <form action={setSpaceArchivedAction}>
+              <input type="hidden" name="code" value={detail.code} />
+              <input type="hidden" name="archived" value={detail.archivedOn ? 'no' : 'yes'} />
+              {detail.archivedOn ? <SubmitButton variant="secondary">{k('archive.restore')}</SubmitButton> : (
+                <ConfirmSubmit label={k('archive.submit')} question={k('archive.question', { count: detail.activeArticles })} confirm={k('archive.confirm')} cancel={k('sections.cancel')} />
+              )}
+            </form>
+          </section>
+        )}
       </div>
     </>
   );

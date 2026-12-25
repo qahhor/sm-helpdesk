@@ -15,7 +15,7 @@ export type HelpSiteChoice = { siteId: string; code: string; names: Names };
 /** Справки для выбора в профиле чата сайта: адрес и название пространства на языках. */
 export async function helpSiteChoices(): Promise<HelpSiteChoice[]> {
   return withActor(SYSTEM, async (tx) => {
-    const sites = await helpSitesTx(tx);
+    const sites = await helpSitesTx(tx, { live: true });
     const texts = await spaceTextsTx(tx, sites.map((site) => site.spaceId));
     return sites.map((site) => ({ siteId: site.siteId, code: site.code, names: texts.get(site.spaceId)?.names ?? {} }));
   });

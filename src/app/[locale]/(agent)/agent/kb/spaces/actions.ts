@@ -6,7 +6,7 @@ import { getLocale } from 'next-intl/server';
 import { applyPolicyPreset, SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { isLocale } from '@/i18n/locales';
-import { checkSiteDomain, createKnowledgeBase, deleteSection, moveArticle, moveSection, saveHelpSite, saveSection, saveSiteDomain, saveSpace, saveSpaceSettings, setMemberLevel, setRoleLevel } from '@/modules/hdk/api/spaces';
+import { checkSiteDomain, createKnowledgeBase, deleteSection, moveArticle, moveSection, saveHelpSite, saveSection, saveSiteDomain, saveSpace, saveSpaceSettings, setMemberLevel, setRoleLevel, setSpaceArchived } from '@/modules/hdk/api/spaces';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Действия экрана пространств базы знаний (веха K0, задача 5; ТЗ 18.5, 18.11; решения 0191 и 0193). Права, свежий
@@ -84,6 +84,14 @@ export async function saveSpaceAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const code = text(form, 'code');
   await run(code, 'spaceSaved', () => saveSpace(staff, { code, names: namesOf(form), maxAudience: text(form, 'maxAudience'), ...(descriptionsOf(form) ? { descriptions: descriptionsOf(form) } : {}) }));
+}
+
+/** Архив базы и возврат (план HDK3, Ж2): администратор портала, со свежим входом. */
+export async function setSpaceArchivedAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const code = text(form, 'code');
+  const archived = text(form, 'archived') === 'yes';
+  await run(code, archived ? 'spaceArchived' : 'spaceRestored', () => setSpaceArchived(staff, { code, archived }));
 }
 
 /** Уровень роли в пространстве: управляющий, со свежим входом, запись в журнал аудита. */

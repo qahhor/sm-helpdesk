@@ -4,7 +4,7 @@ import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { LOCALES } from '@/i18n/locales';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext, writeAudit } from '@/modules/hdc/api';
+import { FRESH_SIGN_IN_SEC, isFresh, permissionGuard, type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { moduleCatalog } from '@/modules/hdr/api';
 import {
   deleteSectionTx,
@@ -33,6 +33,8 @@ import {
   setSectionModuleTx,
   setSectionParentTx,
   setSpaceSettingTx,
+  activeArticlesTx,
+  setSpaceArchivedTx,
   shiftArticleTx,
   shiftSectionTx,
   siblingNameTakenTx,
@@ -94,6 +96,8 @@ export type SpaceSummary = {
   level: number;
   names: Names;
   kind: SpaceKind;
+  /** База в архиве (план HDK3, Ж2): видят только администратор портала и управляющий. */
+  archivedOn: Date | null;
 };
 
 export type SpaceDetail = SpaceSummary & {
@@ -102,6 +106,8 @@ export type SpaceDetail = SpaceSummary & {
   /** Веха K2, задача 3 (миграция 0162): открыто AI-сотруднику; срок актуальности в сутках, null: без напоминания. */
   aiVisible: boolean;
   reviewPeriodDays: number | null;
+  /** Действующих статей: вопрос перед архивом базы. */
+  activeArticles: number;
   descriptions: Names;
   /** Уровни ролей и личные записи: только управляющему (уровень 5), иначе пусто. */
   roleLevels: Partial<Record<KbSpaceRole, number>>;
@@ -221,7 +227,7 @@ export async function listSpaces(ctx: StaffContext): Promise<SpaceSummary[]> {
 }
 
 function summary(space: SpaceRow, level: number, spaceNames: Names): SpaceSummary {
-  return { spaceId: space.spaceId, code: space.code, maxAudience: space.maxAudience, isDefault: space.isDefault, position: space.position, level, names: spaceNames, kind: space.kind };
+  return { spaceId: space.spaceId, code: space.code, maxAudience: space.maxAudience, isDefault: space.isDefault, position: space.position, level, names: spaceNames, kind: space.kind, archivedOn: space.archivedOn };
 }
 
 /** Уровни сотрудника по кодам видимых ему пространств. */
@@ -255,6 +261,7 @@ export async function spaceDetail(ctx: StaffContext, input: unknown): Promise<Sp
       },
       aiVisible: space.aiVisible,
       reviewPeriodDays: space.reviewPeriodDays,
+      activeArticles: await activeArticlesTx(tx, space.spaceId),
       descriptions: texts.descriptions,
       roleLevels: Object.fromEntries(members.filter((m) => m.role !== null).map((m) => [m.role!, m.level])),
       members: members.filter((m) => m.userId !== null).map((m) => ({ userId: m.userId!, level: m.level })),
@@ -276,6 +283,27 @@ function mergePolicy(
   const finalRoles = input.finalRoles ?? current?.final_roles ?? [];
   const notifyEmail = input.notifyEmail ?? current?.notify_email ?? false;
   return { steps: input.steps, self_publish: input.selfPublish, ...(finalRoles.length > 0 ? { final_roles: finalRoles } : {}), ...(notifyEmail ? { notify_email: true } : {}) };
+}
+
+const adminGuard = permissionGuard(HdkError);
+const archiveInput = z.strictObject({ code, archived: z.boolean() });
+
+/**
+ * Архив базы и возврат (план HDK3, Ж2; решение 0677): администратор портала со свежим входом. Базу перестают видеть клиент,
+ * посетитель, AI-сотрудник и сотрудники ниже управляющего; статьи и история остаются. База по умолчанию не архивируется.
+ * Повтор того же действия ничего не меняет. Кеш открытых страниц сбрасывает триггер базы той же транзакцией.
+ */
+export async function setSpaceArchived(ctx: StaffContext, input: unknown): Promise<void> {
+  const actor = adminGuard(ctx, 'settings.manage', { fresh: true });
+  const data = parseOrThrow(archiveInput, input);
+  await withActor(actor, async (tx) => {
+    const space = await spaceByCodeTx(tx, data.code, { lock: true });
+    if (!space) throw new HdkError('not_found');
+    if (space.isDefault) throw new HdkError('invalid_input');
+    if ((space.archivedOn !== null) === data.archived) return;
+    await setSpaceArchivedTx(tx, space.spaceId, data.archived);
+    await writeAudit(tx, { action: data.archived ? 'kb.space_archived' : 'kb.space_restored', objectType: 'kb_space', objectId: space.spaceId, diff: { code: space.code, articles: await activeArticlesTx(tx, space.spaceId) } });
+  });
 }
 
 /**

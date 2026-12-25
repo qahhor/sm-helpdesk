@@ -87,7 +87,7 @@ export async function findDownloadable(
  * (триггер t_hdt_attachments_client_guard), поэтому меняет фоновая роль, и только строку этого загрузившего в pending.
  */
 export async function rejectUploadTx(actor: ClientActor | StaffActor, attachmentId: string): Promise<void> {
-  const system: SystemActor = { type: 'system', job: 'uploads.complete', ip: actor.ip ?? null };
+  const system: SystemActor = { type: 'system', job: 'uploads.complete', ip: actor.ip ?? null, ...(actor.type === 'client' ? { orgId: actor.orgId } : {}) };
   await withActor(system, (tx) =>
     tx
       .update(attachments)

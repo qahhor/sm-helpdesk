@@ -10,6 +10,7 @@ test.each([
   ['литерал', "export async function a(ctx: StaffContext) { await withActor({ type: 'system', job: 'x' }, (tx) => f(tx)); }"],
   ['константа файла', "const SYSTEM = { type: 'system', job: 'x' } as const;\nexport async function a(ctx: ClientContext) { await withActor(SYSTEM, f); }"],
   ['константа с адресом запроса', "const SYSTEM = { type: 'system', job: 'x' };\nexport async function a(actor: StaffActor) { await withIdentity({ ...SYSTEM, ip: actor.ip }, f); }"],
+  ['константа с областью', "const SYSTEM = { type: 'system', job: 'x' };\nexport async function a(actor: ClientActor) { const scoped: SystemActor = { ...SYSTEM, orgId: actor.orgId }; await withActor(scoped, f); }"],
   ['местная переменная', "export async function a(actor: ClientActor) { const system: SystemActor = { type: 'system', job: 'x' }; await withIdentity(system, f); }"],
   ['помощник', "const system = (job: string) => ({ type: 'system', job }) as const;\nexport const a = async (actor: AgentActor) => withActor(system('x'), f);"],
   ['актор взят внутри', "const SYSTEM = { type: 'system', job: 'x' };\nexport async function a() { const staff = await requireStaffActor(); return withActor(SYSTEM, f); }"],

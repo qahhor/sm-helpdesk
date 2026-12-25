@@ -1,4 +1,4 @@
-// Системный актор на пути запроса (план HDC2, 2.1; решение 0664). Система видит строки всех организаций, поэтому
+// Системный актор на пути запроса (план HDC2, 2.1; решение 0665). Система видит строки всех организаций, поэтому
 // функция, которая получила человека, посетителя или AI-сотрудника, открывает системную транзакцию только через
 // именованное исключение с причиной и областью (system-on-request-allowed.json).
 //
@@ -51,13 +51,12 @@ export function systemOnRequest(path, text) {
   const names = (node) => {
     if (ts.isVariableDeclaration(node) && node.initializer && ts.isIdentifier(node.name)) {
       const value = bare(node.initializer);
-      if (isSystemLiteral(value)) systemNames.add(node.name.text);
+      if (isSystem(value)) systemNames.add(node.name.text);
       else if (isFunction(value) && returnsSystem(value)) systemNames.add(node.name.text);
     }
     if (ts.isFunctionDeclaration(node) && node.name && returnsSystem(node)) systemNames.add(node.name.text);
     ts.forEachChild(node, names);
   };
-  names(source);
   for (const statement of source.statements) {
     if (ts.isFunctionDeclaration(statement)) functions.set(statement.name?.text ?? 'default', statement);
     if (ts.isExportAssignment(statement) && isFunction(bare(statement.expression))) functions.set('default', bare(statement.expression));
@@ -74,6 +73,7 @@ export function systemOnRequest(path, text) {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) return systemNames.has(node.expression.text);
     return false;
   };
+  names(source);
   /** @type {Map<string, { opens: boolean; request: boolean; calls: Set<string>; line: number }>} */
   const facts = new Map();
   for (const [name, node] of functions) {

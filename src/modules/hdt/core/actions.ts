@@ -264,7 +264,7 @@ export async function visibilityTx(actor: ClientActor, number: number, visibilit
     return ticket.ticketId;
   });
   // И при неизменной видимости: так повторное "Только я" чинит прошлую попытку, где снятие подписок сорвалось.
-  if (visibility === 'private') await dropColleagueWatchers(ticketId, actor.ip ?? null);
+  if (visibility === 'private') await dropColleagueWatchers(ticketId, { orgId: actor.orgId, ip: actor.ip ?? null });
 }
 
 /**
@@ -274,8 +274,8 @@ export async function visibilityTx(actor: ClientActor, number: number, visibilit
  * не превращает успешное действие в ошибку: он пишется в журнал процесса, а следующее "Только я" снимает остаток.
  * Коллега личное обращение и так не видит (RLS), оставшаяся строка влияет только на уведомления (решение 0026, пункт 25).
  */
-async function dropColleagueWatchers(ticketId: string, ip: string | null): Promise<void> {
-  const system: SystemActor = { type: 'system', job: 'ticket.visibility', ip };
+async function dropColleagueWatchers(ticketId: string, from: { orgId: string; ip: string | null }): Promise<void> {
+  const system: SystemActor = { type: 'system', job: 'ticket.visibility', ...from };
   try {
     await withActor(system, (tx) =>
       tx

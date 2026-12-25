@@ -115,7 +115,7 @@ export async function requestTicketSummary(ctx: StaffContext, input: unknown): P
   // не меняло ни одной строки, и каждое нажатие после 3 минут ставило задание снова.
   if (result.row && needsRequeue(result.row)) {
     const prior = result.row;
-    const moved = await withActor(REQUEUE_ACTOR, (tx) =>
+    const moved = await withActor({ ...REQUEUE_ACTOR, orgId: source.orgId }, (tx) =>
       // audit-exempt: служебная строка задания, статус задания, а не обращения
       tx
         .update(aiTicketSummaries)

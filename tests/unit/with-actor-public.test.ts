@@ -37,6 +37,7 @@ test('актор public ставит только вид актора, оста�
     'app.client_ip': '',
     'app.agent_token_id': '',
     'app.agent_ticket_id': '',
+    'app.system_org_id': '',
   });
 });
 
@@ -44,7 +45,7 @@ test('лишние поля у актора public в базу не попада
   const { db, queries } = fakeDb();
   const forged = { type: 'public', userId: '019a0000-0000-7000-8000-00000000b001', orgId: '019a1111-1111-7111-8111-111111111111', ip: '10.0.0.1' } as unknown as Actor;
   await createWithActor(db)(forged, async () => null);
-  expect(values(queries)).toMatchObject({ 'app.actor_type': 'public', 'app.user_id': '', 'app.org_id': '', 'app.client_ip': '' });
+  expect(values(queries)).toMatchObject({ 'app.actor_type': 'public', 'app.user_id': '', 'app.org_id': '', 'app.system_org_id': '', 'app.client_ip': '' });
 });
 
 test('подключение hub_auth (withIdentity) актора public не принимает и транзакцию не открывает', async () => {

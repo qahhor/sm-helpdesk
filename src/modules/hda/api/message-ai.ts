@@ -85,7 +85,7 @@ export async function requestMessageTranslation(ctx: StaffContext, input: unknow
   let fresh = found.fresh;
   if (found.row && needsRequeue(found.row)) {
     const prior = found.row;
-    const moved = await withActor(REQUEUE_ACTOR, (tx) =>
+    const moved = await withActor({ ...REQUEUE_ACTOR, orgId: message.orgId }, (tx) =>
       // audit-exempt: служебная строка задания, статус задания, а не обращения
       tx
         .update(aiMessageTranslations)

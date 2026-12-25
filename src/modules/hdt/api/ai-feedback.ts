@@ -63,25 +63,28 @@ export async function aiFeedback(ctx: { actor: ClientActor }, raw: unknown): Pro
   const option = data.choice === 'pick' && last.payload.kind === 'clarify' ? last.payload.options.find((o) => o.articleId === data.articleId) : undefined;
   if (data.choice === 'pick' && !option) throw new HdtError('invalid_input');
 
-  await withActor(SYSTEM, (tx) => aiFeedbackEventTx(tx, { ticketId: ticket.ticketId, orgId: ticket.orgId, userId: actor.userId, choice: data.choice }));
+  // Система ограничена организацией клиента (решение 0671). Передача сотруднику (aiHandoff) идёт без области: назначение
+  // живого чата считает нагрузку сотрудников по обращениям всех организаций.
+  const scoped: SystemActor = { ...SYSTEM, orgId: ticket.orgId };
+  await withActor(scoped, (tx) => aiFeedbackEventTx(tx, { ticketId: ticket.ticketId, orgId: ticket.orgId, userId: actor.userId, choice: data.choice }));
   const now = new Date();
   if (data.choice === 'helped' && last.payload.kind === 'answer') {
     const articleId = last.payload.articleId;
-    await withActor(SYSTEM, (tx) => aiResolveTx(tx, { ticketId: ticket.ticketId, articleId, userId: actor.userId, now }));
+    await withActor(scoped, (tx) => aiResolveTx(tx, { ticketId: ticket.ticketId, articleId, userId: actor.userId, now }));
     await wakeAutomation();
     return 'helped';
   }
   if (data.choice === 'pick' && option && last.payload.kind === 'clarify') {
     // Выбор клиента ставит выбранное решение ответом без нового вызова модели (решение 9).
     // Предел по виду канала последнего сообщения клиента (веха C4, 19.10).
-    if (ticket.aiReplyCount >= (await withActor(SYSTEM, (tx) => aiReplyLimitTx(tx, ticket.ticketId)))) {
+    if (ticket.aiReplyCount >= (await withActor(scoped, (tx) => aiReplyLimitTx(tx, ticket.ticketId)))) {
       await aiHandoff(SYSTEM, { ticketId: ticket.ticketId, reason: 'reply_limit', questionIds: [], now });
       return 'need_staff';
     }
     const locale = last.payload.locale as 'ru' | 'uz' | 'en';
     // Заголовок и шаги для письма: из hdk_published от имени клиента (решение, ставшее внутренним, не найдётся).
     const solution = await assistantSolution(actor, { number: option.articleNumber, locale });
-    await postAiMessage(SYSTEM, {
+    await postAiMessage(scoped, {
       ticketId: ticket.ticketId,
       payload: { kind: 'answer', introId: 'likely_solution', articleId: option.articleId, articleNumber: option.articleNumber, locale },
       now,

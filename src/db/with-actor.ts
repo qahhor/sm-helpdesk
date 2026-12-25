@@ -29,8 +29,13 @@ export type StaffActor = {
   /** Проверенный адрес посетителя: база ставит его в журнал аудита (миграция 0009). */
   ip?: string | null;
 };
-/** ip: адрес запроса, если система действует по запросу человека (принятие приглашения, подтверждение адреса). */
-export type SystemActor = { type: 'system'; job: string; ip?: string | null };
+/**
+ * ip: адрес запроса, если система действует по запросу человека (принятие приглашения, подтверждение адреса).
+ * orgId: область. Система, которая работает для одной организации, передаёт её, и база отдаёт и принимает строки только
+ * этой организации в 15 таблицах (миграция 0622, решение 0671). Не задана: видны все организации, как нужно фоновым
+ * задачам и расчётам по всем обращениям (нагрузка сотрудников, распределение чатов).
+ */
+export type SystemActor = { type: 'system'; job: string; ip?: string | null; orgId?: string };
 /**
  * AI-сотрудник, который работает через сервер MCP (веха M8b, решение 5). Строится только из токена, проверенного в базе
  * на входе сервера MCP. userId: учётная запись agent_bot токена (автор записей агента в служебных колонках и журнале
@@ -149,7 +154,8 @@ export function createWithActor(db: AppDb, pool: TxPool = 'app'): WithActor {
                  set_config('app.staff_role', ${actor.type === 'staff' ? actor.staffRole : ''}, true),
                  set_config('app.client_ip', ${actor.type !== 'public' && actor.ip && isIP(actor.ip) !== 0 ? actor.ip : ''}, true),
                  set_config('app.agent_token_id', ${actor.type === 'agent' ? actor.tokenId : ''}, true),
-                 set_config('app.agent_ticket_id', ${actor.type === 'agent' ? (actor.ticketId ?? '') : ''}, true)`);
+                 set_config('app.agent_ticket_id', ${actor.type === 'agent' ? (actor.ticketId ?? '') : ''}, true),
+                 set_config('app.system_org_id', ${actor.type === 'system' ? (actor.orgId ?? '') : ''}, true)`);
         // Запрос агента не держит базу дольше 5 секунд (решение 31): медленный инструмент не мешает работе портала.
         if (actor.type === 'agent') await tx.execute(sql`select set_config('statement_timeout', ${AGENT_STATEMENT_TIMEOUT}, true)`);
         return fn(tx);

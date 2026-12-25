@@ -14,8 +14,14 @@ test('при подсчёте обращений три проверки акт�
   );
   type Step = { 'Parent Relationship': string; Output?: string[]; 'Actual Loops': number };
   const steps: Step[] = result.rows[0]['QUERY PLAN'][0].Plan.Plans;
-  const checks = steps.filter((s) => s['Parent Relationship'] === 'InitPlan' && s.Output?.some((o) => o.includes('app.actor_type')));
+  const initial = steps.filter((s) => s['Parent Relationship'] === 'InitPlan' && s.Output?.some((o) => o.includes('app.actor_type')));
+  const isScope = (s: Step) => s.Output?.some((o) => o.includes('app.system_org_id')) ?? false;
+  const checks = initial.filter((s) => !isScope(s));
   expect(checks).toHaveLength(3);
+  // Область системы (миграция 0622) добавляет к ним два обращения к app.system_scope(), тоже один раз на запрос.
+  const scope = initial.filter(isScope);
+  expect(scope).toHaveLength(2);
+  expect(Math.max(...scope.map((s) => s['Actual Loops']))).toBeLessThanOrEqual(1);
   // Короткое замыкание OR может оставить часть проверок без вызова.
   expect(Math.max(...checks.map((s) => s['Actual Loops']))).toBe(1);
 });

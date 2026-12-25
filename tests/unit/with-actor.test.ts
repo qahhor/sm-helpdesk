@@ -67,3 +67,16 @@ test('у остальных акторов переменные агента п�
     expect(values['statement_timeout'], actor.type).toBeUndefined();
   }
 });
+
+test('область ставится только системе, у остальных акторов она всегда очищена (план HDC2, 2.2)', async () => {
+  const orgId = '019a1111-1111-7111-8111-111111111111';
+  expect((await settings({ type: 'system', job: 'test', orgId }))['app.system_org_id']).toBe(orgId);
+  for (const actor of [
+    agent,
+    { type: 'staff', userId: 'staff-1', staffRole: 'admin' },
+    { type: 'client', userId: 'client-1', orgId, orgRole: 'client_user' },
+    { type: 'system', job: 'test' },
+    { type: 'public' },
+  ] as Actor[])
+    expect((await settings(actor))['app.system_org_id'], actor.type).toBe('');
+});

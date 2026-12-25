@@ -128,6 +128,16 @@ test('у каждой постоянной службы предел памят�
   for (const name of ['caddy', 'web', 'worker', 'clamav', 'postgres', 'tei', 'typesense']) expect(String(services[name]?.mem_limit ?? ''), name).toMatch(/^\$\{[A-Z_]+:-\d+[mg]\}$/);
 });
 
+test('модель векторов помещается в свой предел памяти: размер пачки ограничен (решение 0675)', () => {
+  // Без ограничения TEI прогревается при запуске на пачке 16384 токена и не помещается ни в 3 ГБ, ни в 8 ГБ: служба
+  // перезапускается по кругу (репетиция рабочего состава 25.12.2026). С пачкой 2048 она занимает около 2 ГБ.
+  // Скачивание весов запускает ту же модель и ждёт строки Ready: ограничение нужно и ему.
+  for (const name of ['tei', 'tei-download']) {
+    const environment = services[name]?.environment as Record<string, string> | undefined;
+    expect(environment?.MAX_BATCH_TOKENS, name).toBe('${TEI_MAX_BATCH_TOKENS:-2048}');
+  }
+});
+
 test('фоновому процессу и порталу хватает времени завершить работу при остановке', () => {
   expect(services.worker?.stop_grace_period).toBe('40s');
   expect(services.web?.stop_grace_period).toBe('20s');

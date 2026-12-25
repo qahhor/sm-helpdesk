@@ -59,6 +59,8 @@ const setCookies = (response: APIResponse) =>
 const ROUTES = [...CSP_PAGES, ...CSP_HANDLERS].map((row) => ({ route: row.route, path: row.path, who: row.who }));
 
 test('every route outside the public zone answers no-store', async () => {
+  // Общий предел 30 с мал для полного прогона под нагрузкой (25.12.2026): один в поток сценарий проходит. Проверки прежние.
+  test.setTimeout(90_000);
   const outside = ROUTES.filter((row) => !PUBLIC_HELP.test(row.path.split('?')[0]!));
   expect(outside.length).toBeGreaterThan(100);
   const problems: string[] = [];

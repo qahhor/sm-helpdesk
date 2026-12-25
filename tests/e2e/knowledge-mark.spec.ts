@@ -164,6 +164,8 @@ test.describe('напоминание при решении', () => {
   });
 
   test('no reminder when the mark is already set, for a bug, or when the assistant answered with a solution', async ({ browser }) => {
+    // Общий предел 30 с мал для полного прогона под нагрузкой (25.12.2026): один в поток сценарий проходит. Проверки прежние.
+    test.setTimeout(90_000);
     const stamp = Date.now().toString(36);
     const ready = await solution(`Напоминание отмечено ${stamp}`, `now() - interval '1 day'`);
     const marked = await openTicket(browser, 'question', `${stamp}-m`);

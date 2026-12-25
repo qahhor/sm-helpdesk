@@ -107,7 +107,8 @@ test('экран домена: ввод, запись CNAME, проверка б
   await look.getByRole('checkbox', { name: 'Создать обращение' }).uncheck();
   await look.getByLabel('Ссылки в подвале').fill('Сайт компании https://example.com/about');
   await look.getByRole('button', { name: 'Сохранить справку' }).click();
-  await expect(look).toContainText('Отдельная справка сохранена');
+  // В полном прогоне 25.12.2026 ответ не появился за 5 с, при повторе появился. Предположительно, нагрузка.
+  await expect(look).toContainText('Отдельная справка сохранена', { timeout: 15_000 });
   await page.goto(`/ru/kb/${site.code}`);
   await expect(page.getByTestId('reader-home-ask')).toHaveCount(0);
   await page.goto(`/ru/agent/kb/spaces/${site.space}`);

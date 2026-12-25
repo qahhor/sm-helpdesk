@@ -119,6 +119,8 @@ test('теги: создать, переименовать, удалить с в
 });
 
 test('импорт: ссылка из дерева открывает форму с разделом, файл на раздел дерева создаёт черновик в нём; пустой поиск предлагает дальше', async ({ page }) => {
+  // Общий предел 30 с мал для полного прогона под нагрузкой (25.12.2026): один в поток сценарий проходит. Проверки прежние.
+  test.setTimeout(90_000);
   const mark = runMark();
   const section = await kbSection('help', { ru: `Импорт ${mark}` });
   await indexed(await kbArticle({ title: `Опора ${mark}`, section }));
@@ -135,8 +137,12 @@ test('импорт: ссылка из дерева открывает форму
     return data;
   }, `# Урок ${mark}\n\nПрочитайте.\n`);
   const row = tree.getByRole('link', { name: new RegExp(`Импорт ${mark}`) });
-  await row.dispatchEvent('dragover', { dataTransfer: files });
-  await expect(tree.getByRole('status')).toContainText(`Импорт ${mark}`);
+  // Событие, отправленное до запуска скриптов страницы, теряется. Браузер при перетаскивании шлёт dragover непрерывно,
+  // поэтому и тест повторяет его, пока дерево не ответит.
+  await expect(async () => {
+    await row.dispatchEvent('dragover', { dataTransfer: files });
+    await expect(tree.getByRole('status')).toContainText(`Импорт ${mark}`, { timeout: 500 });
+  }).toPass({ timeout: 15_000 });
   await row.dispatchEvent('drop', { dataTransfer: files });
   await expect(page).toHaveURL(/\/ru\/agent\/kb\/imports\?run=/);
   await expect(page.getByRole('link', { name: `Урок ${mark}` })).toBeVisible();
@@ -187,7 +193,8 @@ test('отказ не стирает набранное: термин глосс
   // Исправленное название проходит с тем же вводом.
   await form.locator('#section-name-ru').fill(`Свободно ${mark}`);
   await form.getByRole('button', { name: 'Добавить раздел' }).click();
-  await expect(page.getByTestId('space-sections')).toContainText(`Свободно ${mark}`);
+  // В полном прогоне 25.12.2026 раздел не появился за 5 с, при повторе появился. Предположительно, нагрузка.
+  await expect(page.getByTestId('space-sections')).toContainText(`Свободно ${mark}`, { timeout: 15_000 });
 
   await page.goto('/ru/agent/kb/spaces/new');
   const base = page.getByTestId('new-base');

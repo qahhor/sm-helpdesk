@@ -131,6 +131,8 @@ test('reviewer adds a comment to a paragraph with the keyboard and returns the a
 });
 
 test('author sees open comments in the editor and closes them one by one', async ({ browser }) => {
+  // Общий предел 30 с мал для полного прогона под нагрузкой (25.12.2026): один в поток сценарий проходит. Проверки прежние.
+  test.setTimeout(90_000);
   const title = `Остаток не пересчитан ${tag()}`;
   const number = await writeDraft(browser, title);
   const [l2User] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l2').email]);
@@ -205,6 +207,8 @@ test('a publisher who publishes a Help draft from the editor is told to send it 
 });
 
 test('publisher publishes an urgent edit of a published article choosing a second staff member', async ({ browser }) => {
+  // Общий предел 30 с мал для полного прогона под нагрузкой (25.12.2026): один в поток сценарий проходит. Проверки прежние.
+  test.setTimeout(90_000);
   const title = `Срочная правка ${tag()}`;
   const number = await writeDraft(browser, title);
   await releaseLock(number);

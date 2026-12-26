@@ -16,6 +16,13 @@ import { ReaderLink } from './ReaderLink';
 import { SearchSlot } from './SearchSlot';
 import { SiteAddressProvider } from './SiteAddress';
 
+// Начертания первого экрана открытой справки. Файл тот же, что в src/ui/font.css: сборка даёт ему один адрес.
+const FONTS = [
+  new URL('../fonts/montserrat-500.woff2', import.meta.url),
+  new URL('../fonts/montserrat-600.woff2', import.meta.url),
+  new URL('../fonts/montserrat-700.woff2', import.meta.url),
+];
+
 /**
  * Оболочка открытой справки /{язык}/kb (веха K3, задача Б1; ТЗ 18.9, главная и статья; решения 12 и 14 плана K3).
  * Сначала телефон: шапка 52 px с логотипом и названием "Справка", входом и темой; выбор языка на телефоне в меню шапки
@@ -32,6 +39,9 @@ import { SiteAddressProvider } from './SiteAddress';
  * Ширина (план IMP2, решения 7 и 11): тело по токену ширины текста клиента (--container-client-text); страница с
  * оглавлением сбоку помечает свой блок data-reader-wide, и от ширины ноутбука тело расширяется до --container-client.
  * Поле поиска в шапке не шире текста. Печать (решение 13): шапка и подвал на бумагу не выходят.
+ *
+ * Шрифт загружается вместе со стилями, а не после них: посетитель приходит с пустым кешем, и текст, набранный запасным
+ * шрифтом, после подмены переносился бы иначе (CLS поиска 0,16; решение 0390, дополнение 26.12.2026).
  */
 export async function ReaderShell({ children, search }: { children: ReactNode; search?: ReactNode }) {
   const t = await getTranslations();
@@ -42,6 +52,9 @@ export async function ReaderShell({ children, search }: { children: ReactNode; s
   const host = await publicHost();
   return (
     <SiteAddressProvider site={host.address}>
+      {FONTS.map((font) => (
+        <link key={font.pathname} rel="preload" as="font" type="font/woff2" href={font.pathname} crossOrigin="anonymous" />
+      ))}
     <div data-zone="client" data-reader="public" className="group/reader flex min-h-dvh flex-col bg-background text-base text-foreground">
       <a href="#main" className="sr-only z-skip-link rounded-control bg-card px-4 py-3 font-semibold text-link focus:not-sr-only focus:fixed focus:start-2 focus:top-2">
         {t('common.skipToContent')}

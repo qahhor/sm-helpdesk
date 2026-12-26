@@ -39,17 +39,18 @@
  * Запасное начертание на время загрузки Montserrat (план TQ1, задача А; решение 0390). Arial (на Linux метрически
  * совместимые Liberation Sans и Arimo) с поправками под метрики Montserrat, как делает next/font: текст той же ширины
  * и высоты строки, поэтому после загрузки шрифта заголовки не переносятся иначе и кнопки не перескакивают (CLS
- * страницы обращения сотрудника был 0,57). Числа из метрик capsize пакета next: size-adjust это отношение средней
- * ширины знака Montserrat к Arial, ascent и descent это метрики Montserrat, делённые на size-adjust.
- * Обычный и средний (400-500) по Montserrat Regular и Arial; полужирный и жирный (600-700) по Montserrat Bold и Arial Bold.
+ * страницы обращения сотрудника был 0,57). ascent и descent это метрики Montserrat, делённые на size-adjust.
+ * size-adjust свой у каждого веса (решение 0390, дополнение 26.12.2026): отношение ширины текстов messages/*.json в
+ * Montserrat этого веса к Arial (400, 500) и Arial Bold (600, 700). Одно число на пару весов ошибалось на 1,5-2%, и
+ * последнее слово строки перескакивало (CLS поиска справки 0,16). Проверка: tests/e2e/hdk3-search-shift.spec.ts.
  */
 @font-face {
   font-family: "Montserrat Fallback";
   font-style: normal;
-  font-weight: 100 500;
+  font-weight: 100 400;
   src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans"), local("Arimo");
-  size-adjust: 112.83%;
-  ascent-override: 85.79%;
+  size-adjust: 112.8%;
+  ascent-override: 85.82%;
   descent-override: 22.25%;
   line-gap-override: 0%;
 }
@@ -57,10 +58,32 @@
 @font-face {
   font-family: "Montserrat Fallback";
   font-style: normal;
-  font-weight: 600 900;
+  font-weight: 500;
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans"), local("Arimo");
+  size-adjust: 114.5%;
+  ascent-override: 84.54%;
+  descent-override: 21.92%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Montserrat Fallback";
+  font-style: normal;
+  font-weight: 600;
   src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"), local("Arimo Bold"), local("Arimo-Bold");
-  size-adjust: 110.42%;
-  ascent-override: 87.67%;
-  descent-override: 22.73%;
+  size-adjust: 108.1%;
+  ascent-override: 89.55%;
+  descent-override: 23.22%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Montserrat Fallback";
+  font-style: normal;
+  font-weight: 700 900;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"), local("Arimo Bold"), local("Arimo-Bold");
+  size-adjust: 110.1%;
+  ascent-override: 87.92%;
+  descent-override: 22.80%;
   line-gap-override: 0%;
 }
